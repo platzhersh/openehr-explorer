@@ -35,7 +35,7 @@ fn better_template_url(profile: &ServerProfile, suffix: &str) -> Option<String> 
     match profile.server_type {
         ServerType::BetterPlatform => Some(format!(
             "{}/rest/v1/template{}",
-            profile.base_url.trim_end_matches('/'),
+            profile.server_root(),
             suffix
         )),
         ServerType::Ehrbase | ServerType::FerroEhr | ServerType::Generic => None,
@@ -838,6 +838,17 @@ mod template_tag_tests {
         ] {
             assert_eq!(tag_filter_url(&tagged_profile(other), &tags), None);
         }
+    }
+
+    #[test]
+    fn tag_urls_start_at_the_server_root_when_base_url_is_the_api_root() {
+        let mut p = tagged_profile(ServerType::BetterPlatform);
+        p.base_url = "https://cdr.example.com/ehr/rest/openehr/v1".to_string();
+        p.api_path_prefix = Some(String::new());
+        assert_eq!(
+            template_tags_url(&p, "t").as_deref(),
+            Some("https://cdr.example.com/ehr/rest/v1/template/tags?templateId=t")
+        );
     }
 
     #[test]
