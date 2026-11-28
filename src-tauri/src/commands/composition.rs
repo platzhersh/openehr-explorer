@@ -37,6 +37,98 @@ fn template_id_header(server_type: &ServerType) -> &'static str {
     }
 }
 
+/// URL of the endpoint that validates a FLAT composition without storing it,
+/// or `None` where the server type has none.
+///
+/// The openEHR REST API defines no such operation. Better Platform offers its
+/// own `POST <base_url>/rest/v1/composition/validate` (per the Better CDR 5.x
+/// REST API specification; not yet verified against a live server), outside
+/// the openEHR API root. See ADR-0030.
+fn composition_validate_url(profile: &ServerProfile, template_id: &str) -> Option<String> {
+    match profile.server_type {
+        ServerType::BetterPlatform => Some(format!(
+            "{}/rest/v1/composition/validate?templateId={}&format=FLAT",
+            profile.server_root(),
+            urlencoding::encode(template_id)
+        )),
+        ServerType::Ehrbase | ServerType::FerroEhr | ServerType::Generic => None,
+    }
+}
+
+/// Outcome of validating a composition. A rejected composition is a successful
+/// validation run, so it is reported here rather than as a command error.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CompositionValidation {
+    pub valid: bool,
+    /// Vendor error code, e.g. `COMP-1081`.
+    pub code: Option<String>,
+    /// Summary of what is wrong.
+    pub message: Option<String>,
+    /// Specifics, such as the path of the offending value.
+    pub details: Vec<String>,
+}
+
+/// The fields of Better's error body (`code`, `userMessage`,
+/// `developerMessage`, `exceptionMessage`). A body that isn't in that shape is
+/// passed through as the message, so nothing the server said gets lost.
+fn parse_validation_error(body: &str) -> CompositionValidation {
+    let json: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+    let field = |name: &str| {
+        json.get(name)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(String::from)
+    };
+
+    let message = field("userMessage")
+        .or_else(|| field("developerMessage"))
+        .or_else(|| Some(body.trim().to_string()).filter(|b| !b.is_empty()));
+
+    let mut details: Vec<String> = Vec::new();
+    for detail in [field("developerMessage"), field("exceptionMessage")]
+        .into_iter()
+        .flatten()
+    {
+        if Some(&detail) != message.as_ref() && !details.contains(&detail) {
+            details.push(detail);
+        }
+    }
+
+    CompositionValidation {
+        valid: false,
+        code: field("code"),
+        message,
+        details,
+    }
+}
+
+/// Maps the validate response: 2xx (204) is valid, 400 is a rejected
+/// composition, and anything else means validation did not run.
+fn interpret_validation_response(status: u16, body: &str) -> Result<CompositionValidation, String> {
+    match status {
+        200..=299 => Ok(CompositionValidation {
+            valid: true,
+            ..Default::default()
+        }),
+        400 => Ok(parse_validation_error(body)),
+        _ => {
+            let error = parse_validation_error(body);
+            let reason = [error.code, error.message]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(": ");
+            Err(format!(
+                "Could not validate (HTTP {}){}{}",
+                status,
+                if reason.is_empty() { "" } else { ": " },
+                reason
+            ))
+        }
+    }
+}
+
 /// URL of `action` (`meta` or `restore`) on a composition in Better Platform's
 /// own API, which sits outside the openEHR API root. `None` for other server
 /// types: the openEHR REST API has no restore operation (ADR-0030). Based on
@@ -394,6 +486,33 @@ pub async fn get_composition_version_contribution(
         .map(String::from))
 }
 
+/// Checks a FLAT composition against its template without storing it.
+#[tauri::command]
+pub async fn validate_composition(
+    app: tauri::AppHandle,
+    server_id: String,
+    template_id: String,
+    composition_data: Value,
+) -> Result<CompositionValidation, String> {
+    let profile = get_profile_by_id(&server_id)?;
+    let url = composition_validate_url(&profile, &template_id)
+        .ok_or("Validating without saving is not supported for this server type")?;
+    let client = create_client(&profile);
+
+    let resp = send_instrumented(
+        &app,
+        &client,
+        make_request(&client, reqwest::Method::POST, &url, &profile.auth_method)
+            .header("Accept", "application/json")
+            // `.json` sets `Content-Type: application/json`, the only JSON
+            // media type Better's spec lists for this endpoint.
+            .json(&composition_data),
+    )
+    .await?;
+
+    interpret_validation_response(resp.status, &resp.body)
+}
+
 #[tauri::command]
 pub async fn create_composition(
     app: tauri::AppHandle,
@@ -615,6 +734,93 @@ mod tests {
             api_path_prefix: Some("/custom/openehr/v1".to_string()),
             is_default: false,
         }
+    }
+
+    #[test]
+    fn better_validates_outside_the_openehr_api_root() {
+        assert_eq!(
+            composition_validate_url(&profile(ServerType::BetterPlatform), "Vital Signs")
+                .as_deref(),
+            Some(
+                "https://cdr.example.com/ehr/rest/v1/composition/validate\
+                 ?templateId=Vital%20Signs&format=FLAT"
+            )
+        );
+    }
+
+    #[test]
+    fn better_validate_url_starts_at_the_server_root_when_base_url_is_the_api_root() {
+        let mut p = profile(ServerType::BetterPlatform);
+        p.base_url = "https://cdr.example.com/ehr/rest/openehr/v1".to_string();
+        p.api_path_prefix = Some(String::new());
+        assert!(composition_validate_url(&p, "t")
+            .unwrap()
+            .starts_with("https://cdr.example.com/ehr/rest/v1/composition/validate?"));
+    }
+
+    #[test]
+    fn other_server_types_have_no_validate_endpoint() {
+        for server_type in [
+            ServerType::Ehrbase,
+            ServerType::FerroEhr,
+            ServerType::Generic,
+        ] {
+            assert_eq!(composition_validate_url(&profile(server_type), "t"), None);
+        }
+    }
+
+    #[test]
+    fn no_content_means_valid() {
+        let result = interpret_validation_response(204, "").unwrap();
+        assert!(result.valid);
+        assert_eq!(result.message, None);
+    }
+
+    /// The COMP-1081 example from Better's REST error documentation.
+    #[test]
+    fn bad_request_reports_why_the_composition_was_rejected() {
+        let body = r#"{
+            "code": "COMP-1081",
+            "developerMessage": "Composition validation failed (there are missing or invalid values).",
+            "exceptionMessage": "Missing DvCodedText.value at vitals/symptoms:0",
+            "status": 400,
+            "userMessage": "Composition validation failed (there are missing or invalid values)."
+        }"#;
+        let result = interpret_validation_response(400, body).unwrap();
+        assert_eq!(
+            result,
+            CompositionValidation {
+                valid: false,
+                code: Some("COMP-1081".to_string()),
+                message: Some(
+                    "Composition validation failed (there are missing or invalid values)."
+                        .to_string()
+                ),
+                // The developer message repeats the user message, so only once.
+                details: vec!["Missing DvCodedText.value at vitals/symptoms:0".to_string()],
+            }
+        );
+    }
+
+    #[test]
+    fn unrecognised_error_body_is_kept_verbatim() {
+        let result = interpret_validation_response(400, " <h1>Bad</h1> ").unwrap();
+        assert!(!result.valid);
+        assert_eq!(result.message.as_deref(), Some("<h1>Bad</h1>"));
+        assert!(result.details.is_empty());
+    }
+
+    #[test]
+    fn other_statuses_mean_validation_did_not_run() {
+        let body = r#"{"code":"TMPL-3021","userMessage":"Template does not exist."}"#;
+        assert_eq!(
+            interpret_validation_response(404, body).unwrap_err(),
+            "Could not validate (HTTP 404): TMPL-3021: Template does not exist."
+        );
+        assert_eq!(
+            interpret_validation_response(500, "").unwrap_err(),
+            "Could not validate (HTTP 500)"
+        );
     }
 
     #[test]
