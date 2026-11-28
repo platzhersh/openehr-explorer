@@ -21,6 +21,7 @@ Built with [Tauri](https://tauri.app) (Rust) + Vue 3 + TypeScript.
 - **Overview Dashboard** — Landing view with live, refreshable EHR/composition/template counts and connected server info
 - **EHR Browser** — Paginated list with server-side AQL search (subject, namespace, system, modifiable, hasCompositions)
 - **Composition Viewer** — Template-aware "pretty" view with human-readable labels, raw JSON, and FLAT format
+- **Validate Without Saving** — Check a new or edited composition on the server before committing it (Better Platform)
 - **FLAT Path Panel** — One-click copy of FLAT paths for SDK development
 - **Template Browser** — Inspect Web Template trees, view OPT XML, drag-and-drop upload
 - **AQL Query Runner** — Execute AQL queries with 3-layer autocomplete, tabular results, saved queries, CSV export
@@ -164,12 +165,12 @@ See the full, always-up-to-date **[Tool Comparison](https://openehr-explorer.dev
 
 ## Star History
 
-<a href="https://www.star-history.com/#platzhersh/openehr-explorer&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=platzhersh/openehr-explorer&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=platzhersh/openehr-explorer&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=platzhersh/openehr-explorer&type=Date" />
-  </picture>
+<a href="https://www.star-history.com/?repos=platzhersh%2Fopenehr-explorer&type=date&releases=&legend=bottom-right">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=platzhersh/openehr-explorer&type=date&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=platzhersh/openehr-explorer&type=date&legend=bottom-right" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=platzhersh/openehr-explorer&type=date&legend=bottom-right" />
+ </picture>
 </a>
 
 ## Code signing policy
