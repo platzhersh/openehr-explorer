@@ -48,7 +48,7 @@ fn composition_validate_url(profile: &ServerProfile, template_id: &str) -> Optio
     match profile.server_type {
         ServerType::BetterPlatform => Some(format!(
             "{}/rest/v1/composition/validate?templateId={}&format=FLAT",
-            profile.base_url.trim_end_matches('/'),
+            profile.server_root(),
             urlencoding::encode(template_id)
         )),
         ServerType::Ehrbase | ServerType::FerroEhr | ServerType::Generic => None,
@@ -620,6 +620,16 @@ mod tests {
                  ?templateId=Vital%20Signs&format=FLAT"
             )
         );
+    }
+
+    #[test]
+    fn better_validate_url_starts_at_the_server_root_when_base_url_is_the_api_root() {
+        let mut p = profile(ServerType::BetterPlatform);
+        p.base_url = "https://cdr.example.com/ehr/rest/openehr/v1".to_string();
+        p.api_path_prefix = Some(String::new());
+        assert!(composition_validate_url(&p, "t")
+            .unwrap()
+            .starts_with("https://cdr.example.com/ehr/rest/v1/composition/validate?"));
     }
 
     #[test]

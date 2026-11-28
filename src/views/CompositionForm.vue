@@ -832,6 +832,9 @@ watch(
     if (newTemplateId && newTemplateId !== oldTemplateId) {
       console.log(`Template changed from ${oldTemplateId} to ${newTemplateId}, resetting form`);
 
+      // Validate and submit must name the template whose fields are on screen.
+      resolvedTemplateId.value = newTemplateId as string;
+
       // Reset form state
       flatData.value = {};
       error.value = null;
@@ -955,6 +958,8 @@ watch(
           @mb-submit="handleMbSubmit"
           @mb-change="handleMbChange"
           @input="clearValidation"
+          @mb-input="clearValidation"
+          @mb-connect="clearValidation"
         />
       </div>
 

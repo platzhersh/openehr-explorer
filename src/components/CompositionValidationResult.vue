@@ -7,26 +7,26 @@ defineProps<{ result: CompositionValidation }>();
 </script>
 
 <template>
-  <div class="validation-result" :class="result.valid ? 'is-valid' : 'is-invalid'" role="status">
+  <!-- <output> is a live region; it may only hold phrasing content, hence spans. -->
+  <output class="validation-result" :class="result.valid ? 'is-valid' : 'is-invalid'">
     <template v-if="result.valid">
       <strong>Valid.</strong> The server accepts this composition. Nothing was saved.
     </template>
     <template v-else>
-      <p>
+      <span class="line">
         <strong>Not valid.</strong>
         {{ result.message ?? "The server rejected the composition without giving a reason." }}
         <code v-if="result.code">{{ result.code }}</code>
-      </p>
-      <ul v-if="result.details.length">
-        <li v-for="detail in result.details" :key="detail">{{ detail }}</li>
-      </ul>
-      <p>Nothing was saved.</p>
+      </span>
+      <span v-for="detail in result.details" :key="detail" class="line detail">{{ detail }}</span>
+      <span class="line">Nothing was saved.</span>
     </template>
-  </div>
+  </output>
 </template>
 
 <style scoped>
 .validation-result {
+  display: block;
   padding: 12px 16px;
   border: 1px solid;
   border-radius: var(--radius);
@@ -48,11 +48,11 @@ defineProps<{ result: CompositionValidation }>();
   color: var(--color-error);
 }
 
-p {
-  margin: 0;
+.line {
+  display: block;
 }
 
-ul {
+.detail {
   margin: 8px 0;
   padding-left: 20px;
   font-family: var(--font-mono);
