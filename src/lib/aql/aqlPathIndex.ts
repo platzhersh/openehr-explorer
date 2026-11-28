@@ -126,7 +126,7 @@ function findByFlatPath(tree: WebTemplateNode | undefined, flatPath: string): st
     .split("|")[0]
     .split("/")
     .map((segment) => segment.replace(/:\d+$/, ""));
-  if (!tree || tree.id !== rootId) return null;
+  if (tree?.id !== rootId) return null;
 
   let node: WebTemplateNode = tree;
   for (const segment of segments) {

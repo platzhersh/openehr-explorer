@@ -151,7 +151,9 @@ async function runStoredQuery() {
 }
 
 // Build path index when context template changes
+let pathIndexRun = 0;
 watch(contextTemplateId, async (templateId) => {
+  const run = ++pathIndexRun;
   if (!templateId || !serverStore.activeServerId) {
     templatePaths.value = new Map();
     allTemplatePaths.value = [];
@@ -159,6 +161,8 @@ watch(contextTemplateId, async (templateId) => {
   }
 
   await templateStore.fetchWebTemplate(serverStore.activeServerId, templateId);
+  // The selection changed, or was cleared, while this template was loading.
+  if (run !== pathIndexRun) return;
 
   if (templateStore.selectedWebTemplate) {
     allTemplatePaths.value = extractAqlPathIndex(templateStore.selectedWebTemplate);
