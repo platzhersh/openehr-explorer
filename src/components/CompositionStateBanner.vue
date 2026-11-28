@@ -17,7 +17,7 @@ defineEmits<{ restore: []; viewLatest: [] }>();
 </script>
 
 <template>
-  <div v-if="state.deleted || !state.is_latest" class="state-banner" role="status">
+  <output v-if="state.deleted || !state.is_latest" class="state-banner">
     <span v-if="state.deleted" class="badge">Deleted</span>
     <span v-if="!state.is_latest" class="badge">Not latest version</span>
     <span class="state-text">
@@ -40,7 +40,7 @@ defineEmits<{ restore: []; viewLatest: [] }>();
       View latest version
     </button>
     <span v-if="error" class="state-error" role="alert">{{ error }}</span>
-  </div>
+  </output>
 </template>
 
 <style scoped>

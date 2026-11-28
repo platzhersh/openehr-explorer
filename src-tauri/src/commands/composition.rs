@@ -45,7 +45,7 @@ fn better_composition_url(profile: &ServerProfile, uid: &str, action: &str) -> O
     match profile.server_type {
         ServerType::BetterPlatform => Some(format!(
             "{}/rest/v1/composition/{}/{}",
-            profile.base_url.trim_end_matches('/'),
+            profile.server_root(),
             uid,
             action
         )),
@@ -631,6 +631,17 @@ mod tests {
         ] {
             assert_eq!(better_composition_url(&profile(other), "a", "meta"), None);
         }
+    }
+
+    #[test]
+    fn better_urls_start_at_the_server_root_when_base_url_is_the_api_root() {
+        let mut p = profile(ServerType::BetterPlatform);
+        p.base_url = "https://cdr.example.com/ehr/rest/openehr/v1".to_string();
+        p.api_path_prefix = Some(String::new());
+        assert_eq!(
+            better_composition_url(&p, "a", "meta").as_deref(),
+            Some("https://cdr.example.com/ehr/rest/v1/composition/a/meta")
+        );
     }
 
     #[test]
