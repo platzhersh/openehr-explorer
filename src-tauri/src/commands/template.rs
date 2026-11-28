@@ -3,11 +3,141 @@ use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 use super::server::{
     create_client, get_profile_by_id, make_request, AuthMethod, ServerProfile, ServerType,
 };
 use crate::inspector::send_instrumented;
+
+/// Better's template list filtered by tags. Each `tags` entry becomes its own
+/// query parameter, which Better ANDs together; `a:1|a:2` inside one entry means
+/// either. `None` for other server types: the openEHR REST API has no template
+/// tags (ADR-0030). Based on the Better CDR 5.x REST specification; not yet
+/// verified against a live server.
+fn tag_filter_url(profile: &ServerProfile, tags: &[String]) -> Option<String> {
+    let query = tags
+        .iter()
+        .map(|t| format!("tags={}", urlencoding::encode(t)))
+        .collect::<Vec<_>>()
+        .join("&");
+    better_template_url(profile, &format!("?{}", query))
+}
+
+fn template_tags_url(profile: &ServerProfile, template_id: &str) -> Option<String> {
+    better_template_url(
+        profile,
+        &format!("/tags?templateId={}", urlencoding::encode(template_id)),
+    )
+}
+
+fn better_template_url(profile: &ServerProfile, suffix: &str) -> Option<String> {
+    match profile.server_type {
+        ServerType::BetterPlatform => Some(format!(
+            "{}/rest/v1/template{}",
+            profile.base_url.trim_end_matches('/'),
+            suffix
+        )),
+        ServerType::Ehrbase | ServerType::FerroEhr | ServerType::Generic => None,
+    }
+}
+
+/// The `templates` array of Better's template list and tag responses. Both
+/// answer 204 with no body when there is nothing to report.
+fn parse_better_templates(status: u16, body: &str) -> Result<Vec<Value>, String> {
+    if status == 204 {
+        return Ok(Vec::new());
+    }
+    serde_json::from_str::<Value>(body)
+        .map_err(|e| format!("Failed to parse templates: {}", e))?
+        .get_mut("templates")
+        .and_then(Value::as_array_mut)
+        .map(std::mem::take)
+        .ok_or_else(|| "Unexpected response: no templates list".to_string())
+}
+
+fn template_ids(templates: &[Value]) -> Vec<String> {
+    templates
+        .iter()
+        .filter_map(|t| t.get("templateId")?.as_str().map(String::from))
+        .collect()
+}
+
+/// Tag name to values, for the first template in the response.
+fn first_template_tags(templates: &[Value]) -> BTreeMap<String, Vec<String>> {
+    templates
+        .first()
+        .and_then(|t| t.get("tags")?.as_object())
+        .map(|tags| {
+            tags.iter()
+                .map(|(name, values)| {
+                    let values = values
+                        .as_array()
+                        .map(|vs| {
+                            vs.iter()
+                                .filter_map(|v| v.as_str().map(String::from))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    (name.clone(), values)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+async fn fetch_better_templates(
+    app: &tauri::AppHandle,
+    profile: &ServerProfile,
+    url: &str,
+) -> Result<Vec<Value>, String> {
+    let client = create_client(profile);
+    let resp = send_instrumented(
+        app,
+        &client,
+        make_request(&client, reqwest::Method::GET, url, &profile.auth_method)
+            .header("Accept", "application/json"),
+    )
+    .await?;
+
+    if !resp.is_success {
+        return Err(format!(
+            "Server returned HTTP {}: {}",
+            resp.status, resp.body
+        ));
+    }
+
+    parse_better_templates(resp.status, &resp.body)
+}
+
+/// IDs of the templates matching the tag criteria.
+#[tauri::command]
+pub async fn list_template_ids_by_tags(
+    app: tauri::AppHandle,
+    server_id: String,
+    tags: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let profile = get_profile_by_id(&server_id)?;
+    let url = tag_filter_url(&profile, &tags)
+        .ok_or("Template tags are not supported for this server type")?;
+    Ok(template_ids(
+        &fetch_better_templates(&app, &profile, &url).await?,
+    ))
+}
+
+#[tauri::command]
+pub async fn get_template_tags(
+    app: tauri::AppHandle,
+    server_id: String,
+    template_id: String,
+) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let profile = get_profile_by_id(&server_id)?;
+    let url = template_tags_url(&profile, &template_id)
+        .ok_or("Template tags are not supported for this server type")?;
+    Ok(first_template_tags(
+        &fetch_better_templates(&app, &profile, &url).await?,
+    ))
+}
 
 #[tauri::command]
 pub async fn get_template_example(
@@ -668,5 +798,61 @@ mod extract_template_id_tests {
     #[test]
     fn returns_none_without_template_id() {
         assert_eq!(extract_template_id("<template></template>"), None);
+    }
+}
+
+#[cfg(test)]
+mod template_tag_tests {
+    use super::*;
+
+    fn tagged_profile(server_type: ServerType) -> ServerProfile {
+        ServerProfile {
+            id: "p".to_string(),
+            name: "p".to_string(),
+            base_url: "https://cdr.example.com/ehr/".to_string(),
+            server_type,
+            auth_method: AuthMethod::None,
+            admin_auth_method: None,
+            terminology_url: None,
+            api_path_prefix: None,
+            is_default: false,
+        }
+    }
+
+    #[test]
+    fn tag_urls_exist_for_better_only() {
+        let better = tagged_profile(ServerType::BetterPlatform);
+        let tags = ["ward:icu|ward:er".to_string(), "wound".to_string()];
+        assert_eq!(
+            tag_filter_url(&better, &tags).as_deref(),
+            Some("https://cdr.example.com/ehr/rest/v1/template?tags=ward%3Aicu%7Cward%3Aer&tags=wound")
+        );
+        assert_eq!(
+            template_tags_url(&better, "Vital Signs").as_deref(),
+            Some("https://cdr.example.com/ehr/rest/v1/template/tags?templateId=Vital%20Signs")
+        );
+        for other in [
+            ServerType::Ehrbase,
+            ServerType::FerroEhr,
+            ServerType::Generic,
+        ] {
+            assert_eq!(tag_filter_url(&tagged_profile(other), &tags), None);
+        }
+    }
+
+    #[test]
+    fn parses_matching_ids_and_tags() {
+        let body = r#"{"templates":[{"templateId":"Vital Signs","tags":{"ward":["icu","er"],"wound":[]}}]}"#;
+        let templates = parse_better_templates(200, body).unwrap();
+        assert_eq!(template_ids(&templates), ["Vital Signs"]);
+        let tags = first_template_tags(&templates);
+        assert_eq!(tags["ward"], ["icu", "er"]);
+        assert!(tags["wound"].is_empty());
+    }
+
+    #[test]
+    fn no_content_means_no_templates_but_a_wrong_shape_is_an_error() {
+        assert!(parse_better_templates(204, "").unwrap().is_empty());
+        assert!(parse_better_templates(200, "[]").is_err());
     }
 }

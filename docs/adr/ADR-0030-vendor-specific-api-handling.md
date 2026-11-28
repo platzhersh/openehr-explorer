@@ -37,6 +37,7 @@ Adding a new vendor quirk therefore means: write the keyed function (or the norm
 | Template example | Definition API `/example` | own `/rest/v1/template/{id}/example` (fallback after 404) | `commands/template.rs` |
 | FLAT media type | `...wt.flat.schema+json` (EHRBase), `...wt.flat+json` (spec, FerroEHR) | `...wt.flat+json` | `flat_composition_content_type` |
 | Template id header | `openehr-template-id` | `openEHR-TEMPLATE_ID` | `template_id_header` |
+| Template tags | no template tags | own `GET <base_url>/rest/v1/template?tags=…` (filter) and `GET .../template/tags?templateId=` (read), Better only. From the Better CDR 5.x spec and cookbook; **not yet verified against a live server** (an exception to rule 5) | `tag_filter_url`, `template_tags_url` in `commands/template.rs`; `useTemplateTags` |
 | Web Template keys | camelCase, names present | snake_case, `name` missing on `context`/`category` | `normalizeWebTemplate` |
 | Template overwrite | spec defines only `POST` (duplicate → 409); no update operation. EHRBase: `PUT <base_url>/rest/admin/template/{id}` (Admin API, admin role, fails with 422 if a composition uses the template) | no overwrite needed: templates are versioned, a changed upload becomes a new active version and an identical one answers 409 (per the Better CDR 5.x docs; verified on a Better instance: an identical re-upload gave 409, a changed one 201) | `overwrite_target` in `commands/template.rs`, `supportsTemplateOverwrite` in `src/lib/templateOverwrite.ts` |
 
