@@ -24,6 +24,9 @@ import XmlViewer from "../components/XmlViewer.vue";
 import TemplateUploadModal from "../components/TemplateUploadModal.vue";
 import TemplateUploadZone from "../components/TemplateUploadZone.vue";
 import DownloadToast from "../components/DownloadToast.vue";
+import TemplateTagFilter from "../components/TemplateTagFilter.vue";
+import TemplateTags from "../components/TemplateTags.vue";
+import { useTemplateTags } from "../composables/useTemplateTags";
 import { useTemplateUpload } from "../composables/useTemplateUpload";
 import { useFileDownload } from "../composables/useFileDownload";
 import type { TemplateSummary } from "../stores/template";
@@ -65,6 +68,10 @@ const {
 } = useFileDownload();
 
 const selectedTemplateId = computed(() => route.params.templateId as string | undefined);
+const templateTags = useTemplateTags(
+  computed(() => serverStore.activeServer),
+  selectedTemplateId,
+);
 const termBindings = ref<TermBinding[]>([]);
 const resolvedBindingTerms = ref<Record<string, string>>({});
 
@@ -198,11 +205,15 @@ function compareTemplates(a: TemplateSummary, b: TemplateSummary): number {
 }
 
 const filteredTemplates = computed(() => {
+  const taggedIds = templateTags.matchingIds.value;
+  const tagged = taggedIds
+    ? templateStore.templates.filter((t) => taggedIds.has(t.template_id))
+    : templateStore.templates;
   const templates = templateFilterQuery.value
-    ? templateStore.templates.filter((t) =>
+    ? tagged.filter((t) =>
         t.template_id.toLowerCase().includes(templateFilterQuery.value.toLowerCase()),
       )
-    : templateStore.templates;
+    : tagged;
   return [...templates].sort(compareTemplates);
 });
 
@@ -481,6 +492,19 @@ onUnmounted(() => {
         </button>
       </div>
 
+      <TemplateTagFilter
+        v-if="templateTags.supported.value"
+        :key="serverStore.activeServerId ?? ''"
+        :active="templateTags.matchingIds.value !== null"
+        :loading="templateTags.filtering.value"
+        :error="templateTags.filterError.value"
+        @apply="templateTags.applyFilter"
+        @clear="templateTags.clearFilter"
+      />
+      <p v-if="templateTags.matchingIds.value && filteredTemplates.length === 0" class="loading">
+        No templates match these filters.
+      </p>
+
       <div v-if="templateStore.loading && !selectedTemplateId" class="loading">Loading...</div>
       <DismissibleError v-else-if="templateStore.error" @dismiss="templateStore.error = null">
         {{ templateStore.error }}
@@ -613,6 +637,8 @@ onUnmounted(() => {
             </button>
           </div>
         </div>
+
+        <TemplateTags :tags="templateTags.tags.value" />
 
         <!-- Tree view -->
         <div v-if="activeTab === 'tree'" class="tree-view">

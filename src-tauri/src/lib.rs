@@ -230,6 +230,8 @@ pub fn run() {
             template::upload_template,
             template::parse_opt_template_id,
             template::get_template_example,
+            template::list_template_ids_by_tags,
+            template::get_template_tags,
             template::get_term_bindings,
             // AQL Query
             query::execute_aql,
