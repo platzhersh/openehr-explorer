@@ -47,9 +47,9 @@ export function duplicateMayReplace(serverType: ServerType | undefined): boolean
 /**
  * Whether a template can be deleted on this server type. The openEHR REST API has no
  * template delete, so it is a vendor admin route (ADR-0030): EHRbase
- * `DELETE /rest/admin/template/{id}` and FerroEHR's admin extension. Better Platform has
- * not been checked, so nothing is offered there.
+ * `DELETE /rest/admin/template/{id}`, FerroEHR's admin extension and Better's
+ * `DELETE /admin/rest/v1/templates/{id}` (removes all versions).
  */
 export function supportsTemplateDelete(serverType: ServerType | undefined): boolean {
-  return serverType === "ehrbase" || serverType === "ferro_ehr";
+  return serverType === "ehrbase" || serverType === "ferro_ehr" || serverType === "better_platform";
 }

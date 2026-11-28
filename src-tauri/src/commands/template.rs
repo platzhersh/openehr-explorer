@@ -328,7 +328,8 @@ fn ehrbase_overwrite_error(status: u16, body: &str) -> String {
 /// (ADR-0030). EHRbase: `DELETE {server_root}/rest/admin/template/{id}` (202). FerroEHR
 /// nests its admin API under the openEHR API root, as for EHR deletion (204). Both need
 /// the admin API enabled and an admin account. Other types return `None` rather than a
-/// guessed request (Better Platform has not been checked).
+/// guessed request. Better Platform: `DELETE {server_root}/admin/rest/v1/templates/{id}`
+/// (204, removes all versions).
 fn delete_target(profile: &ServerProfile, template_id: &str) -> Option<(String, AuthMethod)> {
     let auth = profile
         .admin_auth_method
@@ -344,6 +345,16 @@ fn delete_target(profile: &ServerProfile, template_id: &str) -> Option<(String, 
             format!(
                 "{}/admin/template/{}",
                 profile.api_root().trim_end_matches('/'),
+                urlencoding::encode(template_id)
+            ),
+            auth,
+        )),
+        // Better's admin API removes all versions of the template ID. How the admin
+        // routes are prefixed on a deployed server is still to be verified (OEH-132).
+        ServerType::BetterPlatform => Some((
+            format!(
+                "{}/admin/rest/v1/templates/{}",
+                profile.server_root().trim_end_matches('/'),
                 urlencoding::encode(template_id)
             ),
             auth,
