@@ -15,6 +15,7 @@ import SearchableSelect, { type SearchableSelectOption } from "../components/Sea
 import { extractAqlPathIndex, buildArchetypePathMap } from "../lib/aql/aqlPathIndex";
 import type { AqlPathEntry } from "../lib/aql/aqlPathIndex";
 import DismissibleError from "../components/DismissibleError.vue";
+import CopyButton from "../components/CopyButton.vue";
 import DownloadToast from "../components/DownloadToast.vue";
 import { useFileDownload } from "../composables/useFileDownload";
 
@@ -217,7 +218,7 @@ async function deleteSavedQuery(id: string) {
 
 function cellToString(cell: unknown): string {
   if (cell === null || cell === undefined) return "";
-  return typeof cell === "object" ? JSON.stringify(cell) : String(cell);
+  return typeof cell === "string" ? cell : JSON.stringify(cell);
 }
 
 type ResultFormat = "csv" | "json" | "tsv";
@@ -261,24 +262,8 @@ async function exportResults(format: "csv" | "json") {
   if (path) void analytics.track("aql_results_exported");
 }
 
-const resultsCopied = ref(false);
-let copiedTimer: ReturnType<typeof setTimeout> | undefined;
-
 // Tab-separated so it pastes straight into Excel / Google Sheets as a grid.
-async function copyResults() {
-  const content = serializeResults("tsv");
-  if (content === null) return;
-  try {
-    await navigator.clipboard.writeText(content);
-  } catch (e) {
-    queryStore.error = `Failed to copy to clipboard: ${String(e)}`;
-    return;
-  }
-  resultsCopied.value = true;
-  clearTimeout(copiedTimer);
-  copiedTimer = setTimeout(() => (resultsCopied.value = false), 2000);
-  void analytics.track("aql_results_copied");
-}
+const copyResultsText = () => serializeResults("tsv");
 
 function formatCellValue(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -529,14 +514,13 @@ const editorStyle = computed(() => ({
                 {{ queryStore.result.execution_time_ms }}ms
               </span>
               <div class="export-actions">
-                <button
-                  type="button"
-                  class="btn btn-sm"
-                  title="Copy results as tab-separated text (pastes into spreadsheets)"
-                  @click="copyResults"
-                >
-                  {{ resultsCopied ? "Copied!" : "Copy" }}
-                </button>
+                <CopyButton
+                  :text="copyResultsText"
+                  title="Copy results (tab-separated, pastes into spreadsheets)"
+                  size="md"
+                  variant="bordered"
+                  @copied="analytics.track('aql_results_copied')"
+                />
                 <button type="button" class="btn btn-sm" @click="exportResults('csv')">
                   Export CSV
                 </button>
