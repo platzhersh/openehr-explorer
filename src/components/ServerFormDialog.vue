@@ -6,6 +6,7 @@ import { useAnalytics } from "../composables/useAnalytics";
 import SearchableSelect, { type SearchableSelectOption } from "./SearchableSelect.vue";
 import LockIcon from "./LockIcon.vue";
 import CollapsibleSection from "./CollapsibleSection.vue";
+import TerminologyServerSelect from "./TerminologyServerSelect.vue";
 import { apiRoot, customApiPrefixLabel, DEFAULT_API_PATH_PREFIX } from "../lib/apiPath";
 import { useEscapeKey } from "../composables/useEscapeKey";
 
@@ -574,11 +575,10 @@ useEscapeKey(() => props.open, handleClose);
 
           <hr class="form-divider" />
           <div class="form-group">
-            <label for="server-terminology-url">Terminology Server URL (optional)</label>
-            <input
-              id="server-terminology-url"
-              class="input"
+            <TerminologyServerSelect
               v-model="form.terminology_url"
+              label="Terminology Server URL (optional)"
+              :fallback-url="globalTerminologyUrl"
               :placeholder="
                 globalTerminologyUrl
                   ? `Using global default: ${globalTerminologyUrl}`

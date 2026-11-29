@@ -4,7 +4,9 @@ pub mod credentials;
 pub mod inspector;
 pub mod settings;
 
-use commands::{composition, contribution, dashboard, ehr, query, server, template, terminology};
+use commands::{
+    composition, contribution, dashboard, ehr, query, server, template, terminology, tx_registry,
+};
 #[cfg(not(target_os = "macos"))]
 use tauri::menu::HELP_SUBMENU_ID;
 use tauri::{
@@ -257,6 +259,8 @@ pub fn run() {
             terminology::expand_valueset,
             terminology::validate_code,
             terminology::test_subsumption,
+            tx_registry::list_tx_servers,
+            tx_registry::test_tx_server,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
