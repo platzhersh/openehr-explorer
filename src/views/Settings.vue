@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useSettingsStore, type GlobalSettings } from "../stores/settings";
 import { useUpdateStore } from "../stores/update";
 import { useTourStore } from "../stores/tour";
@@ -9,6 +9,9 @@ import { APP_INTRO_TOUR_ID } from "../lib/tours";
 import { useWhatsNewStore } from "../stores/whatsNew";
 import { useAnalytics } from "../composables/useAnalytics";
 import ToggleSwitch from "../components/ToggleSwitch.vue";
+import TerminologyServerSelect from "../components/TerminologyServerSelect.vue";
+
+const TX_DOCS_URL = "https://openehr-explorer.dev/docs.html#terminology-servers";
 
 const analytics = useAnalytics();
 
@@ -114,15 +117,15 @@ function viewWhatsNew() {
         <div class="section-divider"></div>
 
         <div class="form-group">
-          <label>Default terminology server URL</label>
-          <input
-            class="input"
+          <TerminologyServerSelect
             v-model="form.terminology_server_url"
+            label="Default terminology server URL"
             placeholder="https://tx.fhir.ch/r4"
           />
           <p class="form-help">
             Used for resolving external codes (SNOMED CT, LOINC, etc.) unless a server profile
             overrides it. Leave empty to disable code resolution globally.
+            <a href="#" @click.prevent="openUrl(TX_DOCS_URL)">Which server should I use?</a>
           </p>
         </div>
       </div>

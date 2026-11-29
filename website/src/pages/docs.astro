@@ -33,6 +33,7 @@ const navGroups = [
     title: "Configuration",
     links: [
       { href: "#server-profiles", label: "Server Profiles" },
+      { href: "#terminology-servers", label: "Terminology Servers" },
       { href: "#keyboard-shortcuts", label: "Keyboard Shortcuts" },
     ],
   },
@@ -535,6 +536,48 @@ const navGroups = [
           <li><strong>None:</strong> No authentication headers sent. Use for local development servers.</li>
           <li><strong>Basic:</strong> HTTP Basic Authentication with username and password. Credentials are stored in the OS keychain, with an AES-256-GCM encrypted-file fallback when no keychain is available.</li>
           <li><strong>Bearer:</strong> Authorization header with a Bearer token. Useful for OAuth2-based CDR deployments.</li>
+        </ul>
+      </section>
+
+      <section id="terminology-servers">
+        <h2><a class="heading-anchor" href="#terminology-servers">Terminology Servers</a></h2>
+        <p>
+          A terminology server resolves external codes (SNOMED CT, LOINC, ICD-10, &hellip;) found in compositions to human-readable terms, and powers the Terminology Browser. openEHR Explorer talks to any FHIR R4 terminology server.
+        </p>
+
+        <h3 id="setting-the-server"><a class="heading-anchor" href="#setting-the-server">Where to set it</a></h3>
+        <ul>
+          <li><strong>Settings &rarr; Terminology &rarr; Default terminology server URL:</strong> the global default. Leave it empty to turn off code resolution.</li>
+          <li><strong>Servers &rarr; Edit Server Profile &rarr; Terminology Server URL (optional):</strong> overrides the global default for one profile. Leave it empty to use the global default.</li>
+        </ul>
+        <p>
+          Both fields are searchable pickers backed by the HL7 registry: type a name, URL or country (for example <code>swiss</code>) and select a server. Anything you type that is not in the list can be used as-is, and the <strong>Test</strong> button calls <code>/metadata</code> on the server. The list is cached for 24 hours; when the registry cannot be reached, a snapshot bundled with the app is used, so the fields keep working offline.
+        </p>
+
+        <h3 id="finding-servers"><a class="heading-anchor" href="#finding-servers">Finding a server</a></h3>
+        <ul>
+          <li><a href="https://tx.fhir.org/tx-reg">HL7 registry (web view)</a>: filter by code system to find the authoritative server.</li>
+          <li><a href="https://fhir.github.io/ig-registry/tx-servers.json">HL7 registry (JSON)</a>: the machine-readable list the app picker uses.</li>
+          <li><a href="https://build.fhir.org/ig/HL7/fhir-tx-ecosystem-ig/approved-servers.html">Approved servers</a>: servers that pass the HL7 terminology test suite.</li>
+        </ul>
+        <p>A few well-known servers:</p>
+        <table>
+          <thead>
+            <tr><th>URL</th><th>Operator / notes</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>https://tx.fhir.org/r4</code></td><td>HL7 reference server</td></tr>
+            <tr><td><code>https://tx.fhir.ch/r4</code></td><td>HL7 Switzerland; authoritative for the Swiss SNOMED CT edition (the app default)</td></tr>
+            <tr><td><code>https://r4.ontoserver.csiro.au/fhir</code></td><td>CSIRO Ontoserver (AEHRC)</td></tr>
+            <tr><td><code>https://tx.hl7europe.eu/r4</code></td><td>HL7 Europe</td></tr>
+          </tbody>
+        </table>
+
+        <h3 id="terminology-caveats"><a class="heading-anchor" href="#terminology-caveats">Caveats</a></h3>
+        <ul>
+          <li>Public servers come with no uptime guarantee and are not meant for production use.</li>
+          <li>Some servers require authentication (marked <em>Auth required</em> in the picker).</li>
+          <li>SNOMED CT content depends on your country&rsquo;s licence; a server may only serve the editions it is licensed for.</li>
         </ul>
       </section>
 

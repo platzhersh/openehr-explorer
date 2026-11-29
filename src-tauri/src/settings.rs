@@ -79,7 +79,7 @@ fn get_settings_path() -> PathBuf {
     config_dir.join("settings.json")
 }
 
-fn dirs_config_dir() -> PathBuf {
+pub(crate) fn dirs_config_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
         PathBuf::from(dir)
     } else if let Ok(home) = std::env::var("HOME") {
