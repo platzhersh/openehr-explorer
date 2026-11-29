@@ -88,7 +88,7 @@ function isInsecureHttpUrl(url: string): boolean {
 }
 
 /**
- * Tooltip text for a card's Connect/Active and Set as Default buttons.
+ * Tooltip text for a card's Use/Active and Set as Default buttons.
  * Both are toggles whose label only states the *current* state ("Active",
  * "★ Default"), so the hint spells out what a click would do — or, for the
  * already-active server, why the button is disabled. Tooltip only, no
@@ -110,15 +110,15 @@ function defaultTooltip(profile: ServerProfile): string {
 }
 
 /**
- * Clicking anywhere on a card connects to that server, except on interactive
+ * Clicking anywhere on a card selects that server (makes it active), except on interactive
  * controls (buttons, links) which keep their own behavior, or while the user
- * is selecting text. The Connect button stays for keyboard/screen-reader users.
+ * is selecting text. The Use button stays for keyboard/screen-reader users.
  */
 function onCardClick(event: MouseEvent, profile: ServerProfile) {
   if (profile.id === serverStore.activeServerId) return;
   const target = event.target as HTMLElement | null;
   // The URL and a test-result message are selectable text (to copy them), so
-  // clicks on them never connect — that avoids switching servers on a
+  // clicks on them never select the server — that avoids switching servers on a
   // double-click selection, whatever the platform's double-click interval.
   // The name and badges are not selectable.
   if (target?.closest("button, a, input, select, textarea, .profile-url, .card-test-message")) {
@@ -287,7 +287,7 @@ async function openApiRoot(profile: ServerProfile) {
               :disabled="profile.id === serverStore.activeServerId"
               @click="serverStore.setActiveServer(profile.id)"
             >
-              {{ profile.id === serverStore.activeServerId ? "✓ Active" : "Connect" }}
+              {{ profile.id === serverStore.activeServerId ? "✓ Active" : "Use" }}
             </button>
             <button
               type="button"
@@ -518,7 +518,7 @@ async function openApiRoot(profile: ServerProfile) {
   display: flex;
   /* Without this the row stretches every button to the height of its tallest
      item — the 26px icon buttons — which silently inflated the compact
-     `.btn-sm` text buttons (Test / Connect / Set as Default) well past their own
+     `.btn-sm` text buttons (Test / Use / Set as Default) well past their own
      padding. Center instead so each keeps its intended size. */
   align-items: center;
   gap: 6px;
