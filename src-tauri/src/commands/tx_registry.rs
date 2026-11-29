@@ -87,6 +87,28 @@ fn needs_auth(access_info: Option<&str>) -> bool {
     })
 }
 
+/// De-duplication key: scheme and host are case-insensitive, while userinfo,
+/// path, query and fragment are not (RFC 3986), so only the former are
+/// lowercased. The authority ends at the first `/`, `?` or `#`.
+fn dedupe_key(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_string();
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(authority_end);
+    let (userinfo, host) = match authority.rfind('@') {
+        Some(i) => authority.split_at(i + 1),
+        None => ("", authority),
+    };
+    format!(
+        "{}://{}{}{}",
+        scheme.to_lowercase(),
+        userinfo,
+        host.to_lowercase(),
+        tail
+    )
+}
+
 /// Flattens registries into one R4 endpoint per server, de-duplicated by URL.
 fn flatten(registries: &[RegistryDoc]) -> Vec<TxServer> {
     let mut out: Vec<TxServer> = Vec::new();
@@ -94,7 +116,7 @@ fn flatten(registries: &[RegistryDoc]) -> Vec<TxServer> {
         for s in &reg.servers {
             for v in s.fhir_versions.iter().filter(|v| is_r4(&v.version)) {
                 let url = v.url.trim().trim_end_matches('/').to_string();
-                if url.is_empty() || out.iter().any(|e| e.url.eq_ignore_ascii_case(&url)) {
+                if url.is_empty() || out.iter().any(|e| dedupe_key(&e.url) == dedupe_key(&url)) {
                     continue;
                 }
                 out.push(TxServer {
@@ -284,6 +306,41 @@ mod tests {
         assert_eq!(s[0].url, "https://tx.fhir.ch/r4");
         assert!(!s[0].requires_auth);
         assert!(s[1].requires_auth);
+    }
+
+    #[test]
+    fn dedupe_preserves_path_case() {
+        let docs: Vec<RegistryDoc> = vec![serde_json::from_str(
+            r#"{"code":"x","name":"X","servers":[
+              {"name":"A","fhirVersions":[{"version":"R4","url":"https://Example.org/FHIR"}]},
+              {"name":"B","fhirVersions":[{"version":"R4","url":"https://example.org/fhir"}]},
+              {"name":"C","fhirVersions":[{"version":"R4","url":"HTTPS://EXAMPLE.ORG/FHIR"}]}
+            ]}"#,
+        )
+        .unwrap()];
+        let urls: Vec<_> = flatten(&docs).into_iter().map(|s| s.url).collect();
+        assert_eq!(
+            urls,
+            ["https://Example.org/FHIR", "https://example.org/fhir"]
+        );
+    }
+
+    #[test]
+    fn dedupe_preserves_userinfo_and_query_case() {
+        let key = dedupe_key;
+        assert_ne!(
+            key("https://User@example.org/x"),
+            key("https://user@example.org/x")
+        );
+        assert_ne!(
+            key("https://example.org?view=A"),
+            key("https://example.org?view=a")
+        );
+        assert_ne!(key("https://example.org#A"), key("https://example.org#a"));
+        assert_eq!(
+            key("HTTPS://User@EXAMPLE.org/x"),
+            key("https://User@example.org/x")
+        );
     }
 
     #[test]
