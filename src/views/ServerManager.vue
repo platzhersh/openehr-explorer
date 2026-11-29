@@ -109,6 +109,25 @@ function defaultTooltip(profile: ServerProfile): string {
     : "Preselect this server on app start";
 }
 
+/**
+ * Clicking anywhere on a card selects that server (makes it active), except on interactive
+ * controls (buttons, links) which keep their own behavior, or while the user
+ * is selecting text. The Use button stays for keyboard/screen-reader users.
+ */
+function onCardClick(event: MouseEvent, profile: ServerProfile) {
+  if (profile.id === serverStore.activeServerId) return;
+  const target = event.target as HTMLElement | null;
+  // The URL and a test-result message are selectable text (to copy them), so
+  // clicks on them never select the server — that avoids switching servers on a
+  // double-click selection, whatever the platform's double-click interval.
+  // The name and badges are not selectable.
+  if (target?.closest("button, a, input, select, textarea, .profile-url, .card-test-message")) {
+    return;
+  }
+  if (window.getSelection()?.toString()) return;
+  serverStore.setActiveServer(profile.id);
+}
+
 /** Tooltip for the auth badge: how requests to this server authenticate. */
 function authTooltip(profile: ServerProfile): string {
   const auth = profile.auth_method;
@@ -174,7 +193,12 @@ async function openApiRoot(profile: ServerProfile) {
           v-for="profile in serverStore.profiles"
           :key="profile.id"
           class="profile-card"
-          :class="{ active: profile.id === serverStore.activeServerId }"
+          :class="{
+            active: profile.id === serverStore.activeServerId,
+            clickable: profile.id !== serverStore.activeServerId,
+          }"
+          @click="onCardClick($event, profile)"
+          @keydown.enter.self="serverStore.setActiveServer(profile.id)"
         >
           <div class="profile-info">
             <div class="profile-name">{{ profile.name }}</div>
@@ -350,8 +374,15 @@ async function openApiRoot(profile: ServerProfile) {
 .profile-card.active {
   border-color: var(--color-primary-dim);
 }
+.profile-card.clickable {
+  cursor: pointer;
+}
+.profile-card.clickable:hover {
+  border-color: var(--color-primary);
+}
 
 .profile-name {
+  user-select: none;
   font-weight: 600;
   margin-bottom: 4px;
 }
