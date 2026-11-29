@@ -114,12 +114,22 @@ function defaultTooltip(profile: ServerProfile): string {
  * controls (buttons, links) which keep their own behavior, or while the user
  * is selecting text. The Connect button stays for keyboard/screen-reader users.
  */
+const CARD_CLICK_DELAY_MS = 300;
+let cardClickTimer: ReturnType<typeof setTimeout> | undefined;
+
 function onCardClick(event: MouseEvent, profile: ServerProfile) {
+  // A second click of a double-click (word selection) cancels the pending
+  // activation from the first one instead of switching servers.
+  clearTimeout(cardClickTimer);
+  if (event.detail > 1) return;
   if (profile.id === serverStore.activeServerId) return;
   const target = event.target as HTMLElement | null;
   if (target?.closest("button, a, input, select, textarea")) return;
   if (window.getSelection()?.toString()) return;
-  serverStore.setActiveServer(profile.id);
+  cardClickTimer = setTimeout(() => {
+    if (window.getSelection()?.toString()) return;
+    serverStore.setActiveServer(profile.id);
+  }, CARD_CLICK_DELAY_MS);
 }
 
 /** Tooltip for the auth badge: how requests to this server authenticate. */
