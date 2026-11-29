@@ -81,13 +81,6 @@ export const useInspectorStore = defineStore("inspector", () => {
     selectedId.value = null;
   }
 
-  function reset() {
-    clear();
-    filterText.value = "";
-    filterMethods.value = [];
-    filterStatusClass.value = [];
-  }
-
   let unlisten: (() => void) | null = null;
 
   async function startListening() {
@@ -116,7 +109,6 @@ export const useInspectorStore = defineStore("inspector", () => {
     addEntry,
     selectEntry,
     clear,
-    reset,
     startListening,
     stopListening,
   };

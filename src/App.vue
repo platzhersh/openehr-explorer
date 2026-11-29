@@ -219,14 +219,6 @@ onUnmounted(() => {
   serverStore.stopTrackingRequests();
 });
 
-// Reset inspector when active server changes
-watch(
-  () => serverStore.activeServerId,
-  () => {
-    inspectorStore.reset();
-  },
-);
-
 // Route-aware tour: offer the destination route's tour every time the user
 // navigates somewhere new, unless it's already been seen/skipped or a
 // first-run dialog is currently occupying the screen.
