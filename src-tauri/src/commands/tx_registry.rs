@@ -87,6 +87,23 @@ fn needs_auth(access_info: Option<&str>) -> bool {
     })
 }
 
+/// De-duplication key: scheme and host are case-insensitive, path and query
+/// are not (RFC 3986), so only the former are lowercased.
+fn dedupe_key(url: &str) -> String {
+    match url.split_once("://") {
+        Some((scheme, rest)) => {
+            let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+            format!(
+                "{}://{}{}",
+                scheme.to_lowercase(),
+                host.to_lowercase(),
+                path
+            )
+        }
+        None => url.to_string(),
+    }
+}
+
 /// Flattens registries into one R4 endpoint per server, de-duplicated by URL.
 fn flatten(registries: &[RegistryDoc]) -> Vec<TxServer> {
     let mut out: Vec<TxServer> = Vec::new();
@@ -94,7 +111,7 @@ fn flatten(registries: &[RegistryDoc]) -> Vec<TxServer> {
         for s in &reg.servers {
             for v in s.fhir_versions.iter().filter(|v| is_r4(&v.version)) {
                 let url = v.url.trim().trim_end_matches('/').to_string();
-                if url.is_empty() || out.iter().any(|e| e.url.eq_ignore_ascii_case(&url)) {
+                if url.is_empty() || out.iter().any(|e| dedupe_key(&e.url) == dedupe_key(&url)) {
                     continue;
                 }
                 out.push(TxServer {
@@ -284,6 +301,23 @@ mod tests {
         assert_eq!(s[0].url, "https://tx.fhir.ch/r4");
         assert!(!s[0].requires_auth);
         assert!(s[1].requires_auth);
+    }
+
+    #[test]
+    fn dedupe_preserves_path_case() {
+        let docs: Vec<RegistryDoc> = vec![serde_json::from_str(
+            r#"{"code":"x","name":"X","servers":[
+              {"name":"A","fhirVersions":[{"version":"R4","url":"https://Example.org/FHIR"}]},
+              {"name":"B","fhirVersions":[{"version":"R4","url":"https://example.org/fhir"}]},
+              {"name":"C","fhirVersions":[{"version":"R4","url":"HTTPS://EXAMPLE.ORG/FHIR"}]}
+            ]}"#,
+        )
+        .unwrap()];
+        let urls: Vec<_> = flatten(&docs).into_iter().map(|s| s.url).collect();
+        assert_eq!(
+            urls,
+            ["https://Example.org/FHIR", "https://example.org/fhir"]
+        );
     }
 
     #[test]

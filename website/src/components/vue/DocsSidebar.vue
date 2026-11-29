@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The docs page sidebar: active-section tracking (IntersectionObserver)
+// The docs page sidebar: active-section tracking (scroll position)
 // plus an in-page search box that filters links and highlights matches
 // in the corresponding <section>. Ported from the two vanilla-JS IIFEs
 // that used to live at the bottom of docs.html. The sidebar owns its
@@ -23,7 +23,39 @@ const noResults = ref(false);
 const activeHref = ref("");
 const searchInput = ref<HTMLInputElement | null>(null);
 
-let observer: IntersectionObserver | null = null;
+// Slack (px) so a section counts as current slightly before its top reaches
+// the scroll-margin line that anchor jumps land on.
+const ACTIVE_SLACK = 24;
+
+// Scrollspy: the current section is the last one whose top has reached the
+// line an anchor jump lands on (its CSS `scroll-margin-top`). Unlike an
+// IntersectionObserver band, this stays correct when an anchor jump leaves
+// the previous section's tail still inside the viewport, and at page end.
+function updateActiveSection() {
+  const sections = Array.from(document.querySelectorAll<HTMLElement>(".docs-content section[id]"));
+  if (sections.length === 0) return;
+  let current = sections[0];
+  for (const section of sections) {
+    const line = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+    if (section.getBoundingClientRect().top <= line + ACTIVE_SLACK) current = section;
+    else break;
+  }
+  const root = document.scrollingElement;
+  if (root && root.scrollTop > 0 && root.scrollTop + window.innerHeight >= root.scrollHeight - 2) {
+    current = sections[sections.length - 1];
+  }
+  activeHref.value = `#${current.id}`;
+}
+
+let scrollQueued = false;
+function onScroll() {
+  if (scrollQueued) return;
+  scrollQueued = true;
+  requestAnimationFrame(() => {
+    scrollQueued = false;
+    updateActiveSection();
+  });
+}
 
 function clearHighlights() {
   document.querySelectorAll(".docs-content mark").forEach((mark) => {
@@ -159,22 +191,20 @@ function onGlobalKeydown(e: KeyboardEvent) {
 }
 
 onMounted(() => {
-  const sections = Array.from(document.querySelectorAll(".docs-content section[id]"));
-  observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) activeHref.value = `#${entry.target.id}`;
-      });
-    },
-    { rootMargin: "-60px 0px -80% 0px", threshold: 0 },
-  );
-  sections.forEach((section) => observer?.observe(section));
+  // Capture phase so scrolling inside a nested container (e.g. the Storybook
+  // story's content pane) is seen as well as page scroll.
+  document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  window.addEventListener("resize", onScroll);
+  window.addEventListener("hashchange", onScroll);
+  updateActiveSection();
 
   document.addEventListener("keydown", onGlobalKeydown);
 });
 
 onBeforeUnmount(() => {
-  observer?.disconnect();
+  document.removeEventListener("scroll", onScroll, { capture: true });
+  window.removeEventListener("resize", onScroll);
+  window.removeEventListener("hashchange", onScroll);
   document.removeEventListener("keydown", onGlobalKeydown);
 });
 </script>

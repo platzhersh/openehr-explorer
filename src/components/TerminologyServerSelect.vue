@@ -92,7 +92,7 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === "ArrowDown") {
     e.preventDefault();
     if (!isOpen.value) return open();
-    highlighted.value = Math.min(highlighted.value + 1, rows.value.length - 1);
+    highlighted.value = Math.max(Math.min(highlighted.value + 1, rows.value.length - 1), 0);
     scrollIntoView();
   } else if (e.key === "ArrowUp" && isOpen.value) {
     e.preventDefault();
@@ -117,19 +117,27 @@ document.addEventListener("mousedown", onDocumentMousedown);
 onUnmounted(() => document.removeEventListener("mousedown", onDocumentMousedown));
 
 watch(rows, (r) => {
-  if (highlighted.value >= r.length) highlighted.value = Math.max(r.length - 1, 0);
+  highlighted.value = Math.min(Math.max(highlighted.value, 0), Math.max(r.length - 1, 0));
 });
+
+// Tab/shift-Tab out of the picker: close the popup, but not while focus
+// moves between the input and the Test button inside it.
+function onFocusOut(e: FocusEvent) {
+  if (!rootRef.value?.contains(e.relatedTarget as Node | null)) close();
+}
 
 const targetUrl = computed(() => (modelValue.value?.trim() || props.fallbackUrl || "").trim());
 
 async function testServer() {
+  const tested = targetUrl.value;
   testing.value = true;
   testResult.value = null;
   try {
-    const text = await invoke<string>("test_tx_server", { url: targetUrl.value });
-    testResult.value = { ok: true, text };
+    const text = await invoke<string>("test_tx_server", { url: tested });
+    // Drop a stale result if the user switched URL while the test ran.
+    if (tested === targetUrl.value) testResult.value = { ok: true, text };
   } catch (e) {
-    testResult.value = { ok: false, text: String(e) };
+    if (tested === targetUrl.value) testResult.value = { ok: false, text: String(e) };
   } finally {
     testing.value = false;
   }
@@ -137,7 +145,7 @@ async function testServer() {
 </script>
 
 <template>
-  <div ref="rootRef" class="tx-select">
+  <div ref="rootRef" class="tx-select" @focusout="onFocusOut">
     <label :for="inputId">{{ label }}</label>
     <div class="tx-select-row">
       <input
