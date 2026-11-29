@@ -210,6 +210,7 @@ gated; see the **Session-counter carveout** section above.
 | `aql_query_loaded` | yes | — | Query reuse |
 | `aql_query_deleted` | yes | — | Query-library cleanup |
 | `aql_results_exported` | yes | — | CSV export usage |
+| `aql_results_copied` | yes | — | Results copied to clipboard |
 | `template_inspected` | yes | `view` (`tree`/`opt`/`json`/`flat`) | Feature adoption; preferred template view |
 | `template_list_sorted` | yes | `field` (`created_timestamp`/`template_id`/`concept`) | Template list sorting adoption |
 | `compose_started_from_template` | yes | — | Start of the template → composition funnel |
