@@ -55,8 +55,9 @@ export function supportsTemplateDelete(serverType: ServerType | undefined): bool
 }
 
 /**
- * Whether a template can be retired (made inactive without deleting it) on this server
- * type. Only Better Platform documents this: `PUT /admin/rest/v1/templates/{id}/retire`.
+ * Whether a template can be retired (made inactive without deleting it) or unretired on
+ * this server type. Only Better Platform documents this:
+ * `PUT /admin/rest/v1/templates/{id}/retire` and `/unretire`.
  */
 export function supportsTemplateRetire(serverType: ServerType | undefined): boolean {
   return serverType === "better_platform";

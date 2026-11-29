@@ -15,6 +15,7 @@ const meta: Meta<typeof TemplateRetireConfirmDialog> = {
     },
   },
   args: {
+    action: "retire",
     templateId: "International_Patient_Summary.v1",
     serverName: "Local Better",
     onConfirm: fn(),
@@ -32,4 +33,9 @@ export const WithError: Story = {
   args: {
     error: "Retire failed (HTTP 409): the template is already retired",
   },
+};
+
+/** Reversing a retirement. */
+export const Unretire: Story = {
+  args: { action: "unretire" },
 };
