@@ -52,7 +52,13 @@ export function filterTxServers(servers: TxServer[], query: string): TxServer[] 
   });
 }
 
+function normalizeUrl(u: string): string {
+  let end = u.trim().length;
+  const t = u.trim();
+  while (end > 0 && t[end - 1] === "/") end--;
+  return t.slice(0, end).toLowerCase();
+}
+
 export function sameUrl(a: string, b: string): boolean {
-  const n = (u: string) => u.trim().replace(/\/+$/, "").toLowerCase();
-  return n(a) === n(b);
+  return normalizeUrl(a) === normalizeUrl(b);
 }

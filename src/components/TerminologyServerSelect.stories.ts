@@ -23,7 +23,7 @@ const mk = (
 });
 
 const SERVERS: TxServer[] = [
-  mk("tx.fhir.org", "http://tx.fhir.org/r4", "hl7", "HL7 Terminology Services"),
+  mk("tx.fhir.org", "https://tx.fhir.org/r4", "hl7", "HL7 Terminology Services"),
   mk(
     "HL7 Switzerland Terminology Server",
     "https://tx.fhir.ch/r4",
@@ -32,7 +32,7 @@ const SERVERS: TxServer[] = [
   ),
   mk(
     "HL7 Europe Terminology Server",
-    "http://tx.hl7europe.eu/r4",
+    "https://tx.hl7europe.eu/r4",
     "hl7-eu",
     "HL7 Europe Terminology Services",
   ),

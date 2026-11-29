@@ -48,12 +48,8 @@ const rows = computed<Row[]>(() => {
 const sourceNote = computed(() => {
   if (loading.value && servers.value.length === 0) return "Loading HL7 registry…";
   if (servers.value.length === 0) return "Registry unavailable — type a URL.";
-  const label =
-    source.value === "bundled"
-      ? "bundled snapshot (offline)"
-      : source.value === "cache"
-        ? "cached"
-        : "live";
+  const labels = { bundled: "bundled snapshot (offline)", cache: "cached", network: "live" };
+  const label = labels[source.value ?? "network"];
   return `${servers.value.length} servers · HL7 registry, ${label}`;
 });
 
@@ -206,14 +202,9 @@ async function testServer() {
       <div class="tx-select-footer">{{ sourceNote }}</div>
     </div>
 
-    <p
-      v-if="testResult"
-      class="tx-select-test"
-      :class="testResult.ok ? 'is-ok' : 'is-error'"
-      role="status"
-    >
+    <output v-if="testResult" class="tx-select-test" :class="testResult.ok ? 'is-ok' : 'is-error'">
       {{ testResult.text }}
-    </p>
+    </output>
   </div>
 </template>
 
@@ -305,6 +296,7 @@ async function testServer() {
   border-top: 1px solid var(--color-border);
 }
 .tx-select-test {
+  display: block;
   margin: 6px 0 0;
   font-size: 12px;
 }

@@ -119,8 +119,9 @@ fn cache_path() -> PathBuf {
     dir.join("tx-registry-cache.json")
 }
 
-fn read_cache() -> Option<Snapshot> {
-    serde_json::from_str(&fs::read_to_string(cache_path()).ok()?).ok()
+async fn read_cache() -> Option<Snapshot> {
+    let data = tokio::fs::read_to_string(cache_path()).await.ok()?;
+    serde_json::from_str(&data).ok()
 }
 
 fn bundled() -> Snapshot {
@@ -202,7 +203,7 @@ fn list_from(snapshot: &Snapshot, source: &str) -> TxServerList {
 /// fresh cache. Never errors: falls back to stale cache, then bundled data.
 #[tauri::command]
 pub async fn list_tx_servers(refresh: bool) -> Result<TxServerList, String> {
-    let cached = read_cache();
+    let cached = read_cache().await;
     if let Some(c) = cached.as_ref().filter(|c| !c.registries.is_empty()) {
         if !refresh && now_secs() - c.fetched_at < CACHE_TTL_SECS {
             return Ok(list_from(c, "cache"));
@@ -211,7 +212,7 @@ pub async fn list_tx_servers(refresh: bool) -> Result<TxServerList, String> {
     match fetch_registries().await {
         Ok(snap) if !flatten(&snap.registries).is_empty() => {
             if let Ok(data) = serde_json::to_string(&snap) {
-                fs::write(cache_path(), data).ok();
+                tokio::fs::write(cache_path(), data).await.ok();
             }
             Ok(list_from(&snap, "network"))
         }

@@ -15,20 +15,21 @@ async function getJson(url) {
 }
 
 const master = await getJson(MASTER);
-const registries = [];
-for (const r of master.registries) {
-  const doc = await getJson(r.url);
-  registries.push({
-    code: r.code,
-    name: r.name,
-    servers: (doc.servers ?? []).map((s) => ({
-      name: s.name,
-      access_info: s.access_info ?? null,
-      authoritative: s.authoritative ?? [],
-      fhirVersions: (s.fhirVersions ?? []).map((v) => ({ version: v.version, url: v.url })),
-    })),
-  });
-}
+const registries = await Promise.all(
+  master.registries.map(async (r) => {
+    const doc = await getJson(r.url);
+    return {
+      code: r.code,
+      name: r.name,
+      servers: (doc.servers ?? []).map((s) => ({
+        name: s.name,
+        access_info: s.access_info ?? null,
+        authoritative: s.authoritative ?? [],
+        fhirVersions: (s.fhirVersions ?? []).map((v) => ({ version: v.version, url: v.url })),
+      })),
+    };
+  }),
+);
 const snapshot = { fetched_at: Math.floor(Date.now() / 1000), registries };
 writeFileSync(OUT, JSON.stringify(snapshot, null, 1) + "\n");
 console.log(`Wrote ${registries.reduce((n, r) => n + r.servers.length, 0)} servers from ${registries.length} registries`);
