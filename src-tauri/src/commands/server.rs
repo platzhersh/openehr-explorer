@@ -590,8 +590,12 @@ fn has_plaintext_secret(val: &serde_json::Value, field: &str) -> bool {
 // HTTP client helpers
 // ---------------------------------------------------------------------------
 
+/// `User-Agent` sent on every CDR request, e.g. `openehr-explorer/0.4.2`.
+const USER_AGENT: &str = concat!("openehr-explorer/", env!("CARGO_PKG_VERSION"));
+
 fn build_client(_profile: &ServerProfile) -> reqwest::Client {
     reqwest::Client::builder()
+        .user_agent(USER_AGENT)
         .danger_accept_invalid_certs(false)
         .timeout(std::time::Duration::from_secs(30))
         .connect_timeout(std::time::Duration::from_secs(10))
