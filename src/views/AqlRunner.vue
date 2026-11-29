@@ -215,27 +215,39 @@ async function deleteSavedQuery(id: string) {
   void analytics.track("aql_query_deleted");
 }
 
-async function exportResults(format: "csv" | "json") {
+function cellToString(cell: unknown): string {
+  if (cell === null || cell === undefined) return "";
+  return typeof cell === "object" ? JSON.stringify(cell) : String(cell);
+}
+
+type ResultFormat = "csv" | "json" | "tsv";
+
+function serializeResults(format: ResultFormat): string | null {
   const result = queryStore.result;
-  if (!result) return;
+  if (!result) return null;
 
   const headers = result.columns.map((c) => c.path || c.name);
-  let content: string;
   if (format === "csv") {
-    const quote = (cell: unknown) => {
-      const val =
-        typeof cell === "object" && cell !== null ? JSON.stringify(cell) : String(cell ?? "");
-      return `"${val.replace(/"/g, '""')}"`;
-    };
+    const quote = (cell: unknown) => `"${cellToString(cell).replace(/"/g, '""')}"`;
     const rows = result.rows.map((row, idx) => [String(idx + 1), ...row.map(quote)].join(","));
-    content = [["#", ...headers].join(","), ...rows].join("\n");
-  } else {
-    // Array of objects keyed by column path/name, keeping nested values as-is.
-    const objects = result.rows.map((row) =>
-      Object.fromEntries(headers.map((h, i) => [h, row[i] ?? null])),
-    );
-    content = JSON.stringify(objects, null, 2);
+    return [["#", ...headers].join(","), ...rows].join("\n");
   }
+  if (format === "tsv") {
+    // Tabs/newlines inside a cell would break the grid when pasted into a spreadsheet.
+    const clean = (cell: unknown) => cellToString(cell).replace(/[\t\r\n]+/g, " ");
+    const rows = result.rows.map((row) => row.map(clean).join("\t"));
+    return [headers.join("\t"), ...rows].join("\n");
+  }
+  // Array of objects keyed by column path/name, keeping nested values as-is.
+  const objects = result.rows.map((row) =>
+    Object.fromEntries(headers.map((h, i) => [h, row[i] ?? null])),
+  );
+  return JSON.stringify(objects, null, 2);
+}
+
+async function exportResults(format: "csv" | "json") {
+  const content = serializeResults(format);
+  if (content === null) return;
 
   // Native Save As: anchor/Blob downloads are silently ignored by the Tauri
   // webview, which is why export used to do nothing.
@@ -247,6 +259,25 @@ async function exportResults(format: "csv" | "json") {
   // Feature-usage signal only — row counts intentionally omitted because
   // they correlate with dataset size on customer servers.
   if (path) void analytics.track("aql_results_exported");
+}
+
+const resultsCopied = ref(false);
+let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+// Tab-separated so it pastes straight into Excel / Google Sheets as a grid.
+async function copyResults() {
+  const content = serializeResults("tsv");
+  if (content === null) return;
+  try {
+    await navigator.clipboard.writeText(content);
+  } catch (e) {
+    queryStore.error = `Failed to copy to clipboard: ${String(e)}`;
+    return;
+  }
+  resultsCopied.value = true;
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => (resultsCopied.value = false), 2000);
+  void analytics.track("aql_results_copied");
 }
 
 function formatCellValue(value: unknown): string {
@@ -498,6 +529,14 @@ const editorStyle = computed(() => ({
                 {{ queryStore.result.execution_time_ms }}ms
               </span>
               <div class="export-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  title="Copy results as tab-separated text (pastes into spreadsheets)"
+                  @click="copyResults"
+                >
+                  {{ resultsCopied ? "Copied!" : "Copy" }}
+                </button>
                 <button type="button" class="btn btn-sm" @click="exportResults('csv')">
                   Export CSV
                 </button>
