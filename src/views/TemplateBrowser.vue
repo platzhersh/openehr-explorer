@@ -769,7 +769,7 @@ onUnmounted(() => {
 
         <TemplateTags :tags="templateTags.tags.value" />
 
-        <p v-if="retireNotice" class="retire-notice" role="status">{{ retireNotice }}</p>
+        <output v-if="retireNotice" class="retire-notice">{{ retireNotice }}</output>
 
         <!-- Tree view -->
         <div v-if="activeTab === 'tree'" class="tree-view">
@@ -1837,6 +1837,7 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   font-size: 14px;
 }
 .retire-notice {
+  display: block;
   margin: 8px 0 0;
   color: var(--color-text-secondary);
 }
