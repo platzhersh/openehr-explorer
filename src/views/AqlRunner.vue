@@ -15,8 +15,16 @@ import SearchableSelect, { type SearchableSelectOption } from "../components/Sea
 import { extractAqlPathIndex, buildArchetypePathMap } from "../lib/aql/aqlPathIndex";
 import type { AqlPathEntry } from "../lib/aql/aqlPathIndex";
 import DismissibleError from "../components/DismissibleError.vue";
+import DownloadToast from "../components/DownloadToast.vue";
+import { useFileDownload } from "../composables/useFileDownload";
 
 const analytics = useAnalytics();
+const {
+  toast: downloadToast,
+  dismissToast: dismissDownloadToast,
+  revealDownload,
+  saveTextFile,
+} = useFileDownload();
 
 const serverStore = useServerStore();
 const queryStore = useQueryStore();
@@ -207,32 +215,38 @@ async function deleteSavedQuery(id: string) {
   void analytics.track("aql_query_deleted");
 }
 
-function exportCsv() {
-  if (!queryStore.result) return;
+async function exportResults(format: "csv" | "json") {
+  const result = queryStore.result;
+  if (!result) return;
+
+  const headers = result.columns.map((c) => c.path || c.name);
+  let content: string;
+  if (format === "csv") {
+    const quote = (cell: unknown) => {
+      const val =
+        typeof cell === "object" && cell !== null ? JSON.stringify(cell) : String(cell ?? "");
+      return `"${val.replace(/"/g, '""')}"`;
+    };
+    const rows = result.rows.map((row, idx) => [String(idx + 1), ...row.map(quote)].join(","));
+    content = [["#", ...headers].join(","), ...rows].join("\n");
+  } else {
+    // Array of objects keyed by column path/name, keeping nested values as-is.
+    const objects = result.rows.map((row) =>
+      Object.fromEntries(headers.map((h, i) => [h, row[i] ?? null])),
+    );
+    content = JSON.stringify(objects, null, 2);
+  }
+
+  // Native Save As: anchor/Blob downloads are silently ignored by the Tauri
+  // webview, which is why export used to do nothing.
+  const path = await saveTextFile(content, {
+    defaultFileName: `aql_results.${format}`,
+    filterName: format === "csv" ? "CSV Files" : "JSON Files",
+    extensions: [format],
+  });
   // Feature-usage signal only — row counts intentionally omitted because
   // they correlate with dataset size on customer servers.
-  void analytics.track("aql_results_exported");
-
-  const headers = queryStore.result.columns.map((c) => c.path || c.name);
-  const rows = queryStore.result.rows.map((row, idx) => {
-    const rowWithNumber = [
-      String(idx + 1),
-      ...row.map((cell) => {
-        const val = typeof cell === "object" ? JSON.stringify(cell) : String(cell ?? "");
-        return `"${val.replace(/"/g, '""')}"`;
-      }),
-    ];
-    return rowWithNumber;
-  });
-
-  const csv = [["#", ...headers].join(","), ...rows.map((r) => r.join(","))].join("\n");
-  const blob = new Blob([csv], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "aql_results.csv";
-  a.click();
-  URL.revokeObjectURL(url);
+  if (path) void analytics.track("aql_results_exported");
 }
 
 function formatCellValue(value: unknown): string {
@@ -483,7 +497,14 @@ const editorStyle = computed(() => ({
                 {{ queryStore.result.total_count }} rows in
                 {{ queryStore.result.execution_time_ms }}ms
               </span>
-              <button type="button" class="btn btn-sm" @click="exportCsv">Export CSV</button>
+              <div class="export-actions">
+                <button type="button" class="btn btn-sm" @click="exportResults('csv')">
+                  Export CSV
+                </button>
+                <button type="button" class="btn btn-sm" @click="exportResults('json')">
+                  Export JSON
+                </button>
+              </div>
             </div>
 
             <div class="results-table-wrapper">
@@ -523,6 +544,12 @@ const editorStyle = computed(() => ({
         </div>
       </div>
     </div>
+
+    <DownloadToast
+      :toast="downloadToast"
+      @reveal="revealDownload"
+      @dismiss="dismissDownloadToast"
+    />
   </div>
 </template>
 
@@ -807,6 +834,10 @@ const editorStyle = computed(() => ({
   position: sticky;
   top: 0;
   z-index: 1;
+}
+.export-actions {
+  display: flex;
+  gap: 8px;
 }
 .results-info {
   font-size: 12px;
