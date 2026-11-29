@@ -24,7 +24,8 @@ import XmlViewer from "../components/XmlViewer.vue";
 import TemplateUploadModal from "../components/TemplateUploadModal.vue";
 import TemplateUploadZone from "../components/TemplateUploadZone.vue";
 import TemplateDeleteConfirmDialog from "../components/TemplateDeleteConfirmDialog.vue";
-import { supportsTemplateDelete } from "../lib/templateOverwrite";
+import TemplateRetireConfirmDialog from "../components/TemplateRetireConfirmDialog.vue";
+import { supportsTemplateDelete, supportsTemplateRetire } from "../lib/templateOverwrite";
 import DownloadToast from "../components/DownloadToast.vue";
 import TemplateTagFilter from "../components/TemplateTagFilter.vue";
 import TemplateTags from "../components/TemplateTags.vue";
@@ -114,6 +115,46 @@ async function confirmDeleteTemplate() {
     deleting.value = false;
   }
 }
+
+// Retire / unretire (Better Platform): makes the template inactive without deleting its
+// versions, or reverses that. The template stays open afterwards so the other action
+// stays reachable, even if the server stops listing retired templates.
+const canRetireTemplate = computed(() =>
+  supportsTemplateRetire(serverStore.activeServer?.server_type),
+);
+const retireAction = ref<"retire" | "unretire" | null>(null);
+const retiring = ref(false);
+const retireError = ref<string | null>(null);
+const retireNotice = ref<string | null>(null);
+
+function askRetireTemplate(action: "retire" | "unretire") {
+  retireError.value = null;
+  retireAction.value = action;
+}
+
+async function confirmRetireTemplate() {
+  const serverId = serverStore.activeServerId;
+  const templateId = selectedTemplateId.value;
+  const action = retireAction.value;
+  if (!serverId || !templateId || !action) return;
+  retiring.value = true;
+  retireError.value = null;
+  try {
+    if (action === "retire") await templateStore.retireTemplate(serverId, templateId);
+    else await templateStore.unretireTemplate(serverId, templateId);
+    retireAction.value = null;
+    retireNotice.value = `Template ${templateId} ${action}d.`;
+    await templateStore.fetchTemplates(serverId);
+  } catch (e) {
+    retireError.value = String(e);
+  } finally {
+    retiring.value = false;
+  }
+}
+
+watch(selectedTemplateId, () => {
+  retireNotice.value = null;
+});
 
 function clearTemplateDetail() {
   templateStore.selectedWebTemplate = null;
@@ -670,6 +711,42 @@ onUnmounted(() => {
               </svg>
             </button>
             <button
+              v-if="canRetireTemplate"
+              type="button"
+              class="btn btn-sm icon-btn"
+              data-tooltip="Retire template"
+              aria-label="Retire template"
+              @click="askRetireTemplate('retire')"
+            >
+              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M3.5 5.5h13v3h-13zM5 8.5V15a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8.5M8 11.5h4"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              v-if="canRetireTemplate"
+              type="button"
+              class="btn btn-sm icon-btn"
+              data-tooltip="Unretire template"
+              aria-label="Unretire template"
+              @click="askRetireTemplate('unretire')"
+            >
+              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M3.5 5.5h13v3h-13zM5 8.5V15a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8.5M10 14v-4m0 0-1.8 1.8M10 10l1.8 1.8"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <button
               v-if="canDeleteTemplate"
               type="button"
               class="btn btn-sm icon-btn"
@@ -691,6 +768,8 @@ onUnmounted(() => {
         </div>
 
         <TemplateTags :tags="templateTags.tags.value" />
+
+        <output v-if="retireNotice" class="retire-notice">{{ retireNotice }}</output>
 
         <!-- Tree view -->
         <div v-if="activeTab === 'tree'" class="tree-view">
@@ -892,6 +971,16 @@ onUnmounted(() => {
     </div>
 
     <TemplateUploadModal :open="showUploadModal" @close="showUploadModal = false" />
+    <TemplateRetireConfirmDialog
+      v-if="retireAction && selectedTemplateId"
+      :action="retireAction"
+      :template-id="selectedTemplateId"
+      :server-name="serverStore.activeServer?.name ?? null"
+      :error="retireError"
+      :busy="retiring"
+      @confirm="confirmRetireTemplate"
+      @cancel="retireAction = null"
+    />
     <TemplateDeleteConfirmDialog
       v-if="showDeleteConfirm && selectedTemplateId"
       :template-id="selectedTemplateId"
@@ -1746,5 +1835,10 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   padding: 48px 24px;
   color: var(--color-text-muted);
   font-size: 14px;
+}
+.retire-notice {
+  display: block;
+  margin: 8px 0 0;
+  color: var(--color-text-secondary);
 }
 </style>

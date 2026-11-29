@@ -20,6 +20,16 @@ function deleteTemplate(serverId: string, templateId: string): Promise<string> {
   return invoke<string>("delete_template", { serverId, templateId });
 }
 
+// Retires a template (Better Platform): it stays on the server but is no longer active.
+function retireTemplate(serverId: string, templateId: string): Promise<string> {
+  return invoke<string>("retire_template", { serverId, templateId });
+}
+
+// Reverses a retirement (Better Platform).
+function unretireTemplate(serverId: string, templateId: string): Promise<string> {
+  return invoke<string>("unretire_template", { serverId, templateId });
+}
+
 export const useTemplateStore = defineStore("template", () => {
   const templates = ref<TemplateSummary[]>([]);
   const loading = ref(false);
@@ -128,5 +138,7 @@ export const useTemplateStore = defineStore("template", () => {
     requestDetailReload,
     uploadTemplate,
     deleteTemplate,
+    retireTemplate,
+    unretireTemplate,
   };
 });
