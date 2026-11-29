@@ -117,10 +117,13 @@ function defaultTooltip(profile: ServerProfile): string {
 function onCardClick(event: MouseEvent, profile: ServerProfile) {
   if (profile.id === serverStore.activeServerId) return;
   const target = event.target as HTMLElement | null;
-  // The URL is selectable text (to copy it), so clicks on it never connect —
-  // that avoids switching servers on a double-click selection, whatever the
-  // platform's double-click interval. The name and badges are not selectable.
-  if (target?.closest("button, a, input, select, textarea, .profile-url")) return;
+  // The URL and a test-result message are selectable text (to copy them), so
+  // clicks on them never connect — that avoids switching servers on a
+  // double-click selection, whatever the platform's double-click interval.
+  // The name and badges are not selectable.
+  if (target?.closest("button, a, input, select, textarea, .profile-url, .card-test-message")) {
+    return;
+  }
   if (window.getSelection()?.toString()) return;
   serverStore.setActiveServer(profile.id);
 }
