@@ -192,6 +192,7 @@ async function openApiRoot(profile: ServerProfile) {
             clickable: profile.id !== serverStore.activeServerId,
           }"
           @click="onCardClick($event, profile)"
+          @keydown.enter.self="serverStore.setActiveServer(profile.id)"
         >
           <div class="profile-info">
             <div class="profile-name">{{ profile.name }}</div>
