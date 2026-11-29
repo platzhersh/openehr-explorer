@@ -317,6 +317,21 @@ function setAuthType(type: string) {
   }
 }
 
+// Server types with admin API routes this app uses (EHR/template deletion, template overwrite).
+const supportsAdminCredentials = computed(() =>
+  ["ehrbase", "ferro_ehr", "better_platform"].includes(form.value.server_type),
+);
+const adminCredentialsLabel = computed(() => {
+  switch (form.value.server_type) {
+    case "ehrbase":
+      return "Admin Credentials (for EHR deletion, template overwrite and deletion)";
+    case "better_platform":
+      return "Admin Credentials (for template deletion)";
+    default:
+      return "Admin Credentials (for EHR and template deletion)";
+  }
+});
+
 function setAdminAuthType(type: string) {
   if (type === "none_admin") {
     form.value.admin_auth_method = null;
@@ -482,6 +497,8 @@ useEscapeKey(() => props.open, handleClose);
               <label for="server-token">Token</label>
               <input
                 id="server-token"
+                type="password"
+                autocomplete="off"
                 class="input"
                 v-model="bearerToken"
                 :placeholder="
@@ -495,15 +512,11 @@ useEscapeKey(() => props.open, handleClose);
             </div>
           </template>
 
-          <template v-if="form.server_type === 'ehrbase' || form.server_type === 'ferro_ehr'">
+          <template v-if="supportsAdminCredentials">
             <hr class="form-divider" />
             <div class="form-group">
               <SearchableSelect
-                :label="
-                  form.server_type === 'ehrbase'
-                    ? 'Admin Credentials (for EHR deletion, template overwrite and deletion)'
-                    : 'Admin Credentials (for EHR and template deletion)'
-                "
+                :label="adminCredentialsLabel"
                 :options="ADMIN_AUTH_TYPE_OPTIONS"
                 :model-value="form.admin_auth_method ? form.admin_auth_method.type : 'none_admin'"
                 search-placeholder="Filter auth methods..."
@@ -541,6 +554,8 @@ useEscapeKey(() => props.open, handleClose);
                 <label for="server-admin-token">Admin Token</label>
                 <input
                   id="server-admin-token"
+                  type="password"
+                  autocomplete="off"
                   class="input"
                   v-model="adminBearerToken"
                   :placeholder="
