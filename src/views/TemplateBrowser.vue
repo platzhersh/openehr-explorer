@@ -24,7 +24,8 @@ import XmlViewer from "../components/XmlViewer.vue";
 import TemplateUploadModal from "../components/TemplateUploadModal.vue";
 import TemplateUploadZone from "../components/TemplateUploadZone.vue";
 import TemplateDeleteConfirmDialog from "../components/TemplateDeleteConfirmDialog.vue";
-import { supportsTemplateDelete } from "../lib/templateOverwrite";
+import TemplateRetireConfirmDialog from "../components/TemplateRetireConfirmDialog.vue";
+import { supportsTemplateDelete, supportsTemplateRetire } from "../lib/templateOverwrite";
 import DownloadToast from "../components/DownloadToast.vue";
 import TemplateTagFilter from "../components/TemplateTagFilter.vue";
 import TemplateTags from "../components/TemplateTags.vue";
@@ -112,6 +113,38 @@ async function confirmDeleteTemplate() {
     deleteError.value = String(e);
   } finally {
     deleting.value = false;
+  }
+}
+
+// Retire (Better Platform): makes the template inactive without deleting its versions.
+const canRetireTemplate = computed(() =>
+  supportsTemplateRetire(serverStore.activeServer?.server_type),
+);
+const showRetireConfirm = ref(false);
+const retiring = ref(false);
+const retireError = ref<string | null>(null);
+
+function askRetireTemplate() {
+  retireError.value = null;
+  showRetireConfirm.value = true;
+}
+
+async function confirmRetireTemplate() {
+  const serverId = serverStore.activeServerId;
+  const templateId = selectedTemplateId.value;
+  if (!serverId || !templateId) return;
+  retiring.value = true;
+  retireError.value = null;
+  try {
+    await templateStore.retireTemplate(serverId, templateId);
+    showRetireConfirm.value = false;
+    clearTemplateDetail();
+    await router.push({ name: "templates" });
+    await templateStore.fetchTemplates(serverId);
+  } catch (e) {
+    retireError.value = String(e);
+  } finally {
+    retiring.value = false;
   }
 }
 
@@ -670,6 +703,24 @@ onUnmounted(() => {
               </svg>
             </button>
             <button
+              v-if="canRetireTemplate"
+              type="button"
+              class="btn btn-sm icon-btn"
+              data-tooltip="Retire template"
+              aria-label="Retire template"
+              @click="askRetireTemplate"
+            >
+              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M3.5 5.5h13v3h-13zM5 8.5V15a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8.5M8 11.5h4"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <button
               v-if="canDeleteTemplate"
               type="button"
               class="btn btn-sm icon-btn"
@@ -892,6 +943,15 @@ onUnmounted(() => {
     </div>
 
     <TemplateUploadModal :open="showUploadModal" @close="showUploadModal = false" />
+    <TemplateRetireConfirmDialog
+      v-if="showRetireConfirm && selectedTemplateId"
+      :template-id="selectedTemplateId"
+      :server-name="serverStore.activeServer?.name ?? null"
+      :error="retireError"
+      :busy="retiring"
+      @confirm="confirmRetireTemplate"
+      @cancel="showRetireConfirm = false"
+    />
     <TemplateDeleteConfirmDialog
       v-if="showDeleteConfirm && selectedTemplateId"
       :template-id="selectedTemplateId"

@@ -537,6 +537,73 @@ pub async fn delete_template(
     }
 }
 
+/// Where to retire a template, if this server type can. Better Platform only:
+/// `PUT {server_root}/admin/rest/v1/templates/{id}/retire` (204). A retired template
+/// stays on the server but is no longer active, a gentler alternative to deleting every
+/// version. Admin credentials, falling back to the normal ones. Other types return
+/// `None` (nothing verified; EHRbase and FerroEHR document no retire).
+fn retire_target(profile: &ServerProfile, template_id: &str) -> Option<(String, AuthMethod)> {
+    match profile.server_type {
+        ServerType::BetterPlatform => Some((
+            format!(
+                "{}/admin/rest/v1/templates/{}/retire",
+                profile.server_root().trim_end_matches('/'),
+                urlencoding::encode(template_id)
+            ),
+            profile
+                .admin_auth_method
+                .as_ref()
+                .unwrap_or(&profile.auth_method)
+                .clone(),
+        )),
+        _ => None,
+    }
+}
+
+/// Explain a refused template retirement.
+fn retire_template_error(status: u16, body: &str) -> String {
+    let reason = match status {
+        401 => "the server rejected the credentials; retiring uses the admin credentials of the server profile",
+        403 => "the account needs admin rights; add admin credentials to the server profile",
+        404 => "the server did not find the template, or its Admin API is not enabled",
+        409 => "the template is already retired",
+        _ => return format!("Retire failed (HTTP {}): {}", status, body),
+    };
+    let said: String = body.trim().chars().take(200).collect();
+    if said.is_empty() {
+        format!("Retire failed (HTTP {}): {}", status, reason)
+    } else {
+        format!(
+            "Retire failed (HTTP {}): {}. Server said: {}",
+            status, reason, said
+        )
+    }
+}
+
+/// Retire a template through the vendor admin API (see `retire_target`).
+#[tauri::command]
+pub async fn retire_template(
+    app: tauri::AppHandle,
+    server_id: String,
+    template_id: String,
+) -> Result<String, String> {
+    let profile = get_profile_by_id(&server_id)?;
+    let client = create_client(&profile);
+    let (url, auth) = retire_target(&profile, &template_id)
+        .ok_or_else(|| "Retiring templates is not supported for this server type".to_string())?;
+    let resp = send_instrumented(
+        &app,
+        &client,
+        make_request(&client, reqwest::Method::PUT, &url, &auth),
+    )
+    .await?;
+    if resp.is_success {
+        Ok(format!("Template {} retired", template_id))
+    } else {
+        Err(retire_template_error(resp.status, &resp.body))
+    }
+}
+
 /// Upload an OPT. A duplicate template ID is rejected by the server (HTTP 409).
 /// With `overwrite = true` the existing template is replaced instead, which only
 /// works on server types that offer a way to do that (see `overwrite_target`).
@@ -819,8 +886,20 @@ mod tests {
 mod extract_template_id_tests {
     use super::{
         delete_template_error, ehrbase_admin_template_url, ehrbase_overwrite_error,
-        extract_template_id,
+        extract_template_id, retire_template_error,
     };
+
+    #[test]
+    fn retire_errors_explain_the_statuses() {
+        assert!(retire_template_error(403, "").contains("admin rights"));
+        assert!(retire_template_error(401, "").contains("credentials"));
+        assert!(retire_template_error(404, "").contains("did not find"));
+        assert!(retire_template_error(409, "").contains("already retired"));
+        assert_eq!(
+            retire_template_error(500, "boom"),
+            "Retire failed (HTTP 500): boom"
+        );
+    }
 
     #[test]
     fn delete_errors_explain_the_statuses() {
