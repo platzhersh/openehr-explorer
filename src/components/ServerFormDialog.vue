@@ -497,6 +497,8 @@ useEscapeKey(() => props.open, handleClose);
               <label for="server-token">Token</label>
               <input
                 id="server-token"
+                type="password"
+                autocomplete="off"
                 class="input"
                 v-model="bearerToken"
                 :placeholder="
@@ -552,6 +554,8 @@ useEscapeKey(() => props.open, handleClose);
                 <label for="server-admin-token">Admin Token</label>
                 <input
                   id="server-admin-token"
+                  type="password"
+                  autocomplete="off"
                   class="input"
                   v-model="adminBearerToken"
                   :placeholder="
