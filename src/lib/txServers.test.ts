@@ -36,4 +36,10 @@ describe("sameUrl", () => {
     expect(sameUrl("https://TX.fhir.ch/r4/", "https://tx.fhir.ch/r4")).toBe(true);
     expect(sameUrl("https://a", "https://b")).toBe(false);
   });
+  it("keeps path, query and userinfo case significant", () => {
+    expect(sameUrl("https://example.org/FHIR", "https://example.org/fhir")).toBe(false);
+    expect(sameUrl("https://example.org?v=A", "https://example.org?v=a")).toBe(false);
+    expect(sameUrl("https://User@example.org", "https://user@example.org")).toBe(false);
+    expect(sameUrl("HTTPS://Example.ORG/FHIR/", "https://example.org/FHIR")).toBe(true);
+  });
 });

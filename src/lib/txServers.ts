@@ -52,11 +52,21 @@ export function filterTxServers(servers: TxServer[], query: string): TxServer[] 
   });
 }
 
+// Scheme and host compare case-insensitively; userinfo, path, query and
+// fragment keep their case (RFC 3986). Trailing slashes are ignored.
 function normalizeUrl(u: string): string {
-  let end = u.trim().length;
-  const t = u.trim();
-  while (end > 0 && t[end - 1] === "/") end--;
-  return t.slice(0, end).toLowerCase();
+  let t = u.trim();
+  while (t.endsWith("/")) t = t.slice(0, -1);
+  const schemeEnd = t.indexOf("://");
+  if (schemeEnd < 0) return t.toLowerCase();
+  const rest = t.slice(schemeEnd + 3);
+  const authorityEnd = rest.search(/[/?#]/);
+  const authority = authorityEnd < 0 ? rest : rest.slice(0, authorityEnd);
+  const tail = authorityEnd < 0 ? "" : rest.slice(authorityEnd);
+  const at = authority.lastIndexOf("@");
+  const userinfo = authority.slice(0, at + 1);
+  const host = authority.slice(at + 1).toLowerCase();
+  return `${t.slice(0, schemeEnd).toLowerCase()}://${userinfo}${host}${tail}`;
 }
 
 export function sameUrl(a: string, b: string): boolean {

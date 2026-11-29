@@ -87,21 +87,26 @@ fn needs_auth(access_info: Option<&str>) -> bool {
     })
 }
 
-/// De-duplication key: scheme and host are case-insensitive, path and query
-/// are not (RFC 3986), so only the former are lowercased.
+/// De-duplication key: scheme and host are case-insensitive, while userinfo,
+/// path, query and fragment are not (RFC 3986), so only the former are
+/// lowercased. The authority ends at the first `/`, `?` or `#`.
 fn dedupe_key(url: &str) -> String {
-    match url.split_once("://") {
-        Some((scheme, rest)) => {
-            let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
-            format!(
-                "{}://{}{}",
-                scheme.to_lowercase(),
-                host.to_lowercase(),
-                path
-            )
-        }
-        None => url.to_string(),
-    }
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_string();
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, tail) = rest.split_at(authority_end);
+    let (userinfo, host) = match authority.rfind('@') {
+        Some(i) => authority.split_at(i + 1),
+        None => ("", authority),
+    };
+    format!(
+        "{}://{}{}{}",
+        scheme.to_lowercase(),
+        userinfo,
+        host.to_lowercase(),
+        tail
+    )
 }
 
 /// Flattens registries into one R4 endpoint per server, de-duplicated by URL.
@@ -317,6 +322,24 @@ mod tests {
         assert_eq!(
             urls,
             ["https://Example.org/FHIR", "https://example.org/fhir"]
+        );
+    }
+
+    #[test]
+    fn dedupe_preserves_userinfo_and_query_case() {
+        let key = dedupe_key;
+        assert_ne!(
+            key("https://User@example.org/x"),
+            key("https://user@example.org/x")
+        );
+        assert_ne!(
+            key("https://example.org?view=A"),
+            key("https://example.org?view=a")
+        );
+        assert_ne!(key("https://example.org#A"), key("https://example.org#a"));
+        assert_eq!(
+            key("HTTPS://User@EXAMPLE.org/x"),
+            key("https://User@example.org/x")
         );
     }
 

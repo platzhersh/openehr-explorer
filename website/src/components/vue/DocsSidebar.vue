@@ -36,13 +36,13 @@ function updateActiveSection() {
   if (sections.length === 0) return;
   let current = sections[0];
   for (const section of sections) {
-    const line = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+    const line = Number.parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
     if (section.getBoundingClientRect().top <= line + ACTIVE_SLACK) current = section;
     else break;
   }
   const root = document.scrollingElement;
   if (root && root.scrollTop > 0 && root.scrollTop + window.innerHeight >= root.scrollHeight - 2) {
-    current = sections[sections.length - 1];
+    current = sections.at(-1) ?? current;
   }
   activeHref.value = `#${current.id}`;
 }
