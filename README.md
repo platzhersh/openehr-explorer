@@ -177,7 +177,9 @@ See the full, always-up-to-date **[Tool Comparison](https://openehr-explorer.dev
 
 ## Code signing policy
 
-> **Status:** Windows installers are currently unsigned, so Windows SmartScreen or antivirus software may warn about them (see [Windows security warnings](#windows-security-warnings)). Authenticode code signing is planned.
+> **Status:** Windows installers are currently unsigned, so Windows SmartScreen or antivirus software may warn about them (see [Windows security warnings](#windows-security-warnings)). Once the signing certificate is active, releases are signed as described below.
+
+Windows releases are signed with a [Certum Open Source Code Signing](https://shop.certum.eu/open-source-code-signing.html) certificate issued to the maintainer (subject "Open Source Developer, Christian Glatthard"). Only the app executable, NSIS installer and MSI built from this repository by the GitHub Actions workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on GitHub-hosted runners for release tags are signed, and the build fails if a binary comes out unsigned. See [ADR-0033](docs/adr/ADR-0033-certum-simplysign-code-signing.md).
 
 - **Privacy:** the app talks to the openEHR servers you configure and to GitHub Releases for update checks. Release builds that include an Aptabase app key also send anonymous analytics to [Aptabase](https://aptabase.com/): a single `session_started` event per launch is sent regardless of your consent choice (once you have answered the consent dialog). Its only property is that choice, but Aptabase's built-in session metadata, including app version and OS, accompanies it. All usage and error events are sent only if you opt in under Settings. See the [privacy policy](https://openehr-explorer.dev/privacy.html), [ADR-0018](docs/adr/ADR-0018-aptabase-opt-in-usage-analytics.md) and [PRD-0016](docs/prd/PRD-0016-non-intrusive-install-tracking.md).
 

@@ -1,7 +1,7 @@
 # ADR-0029: Authenticode Code Signing via SignPath
 
 **Date:** 2026-08-23
-**Status:** Rejected (SignPath Foundation declined the application on 2026-11-30; the CI integration was removed. Authenticode signing is tracked in OEH-129 using a Certum certificate instead.)
+**Status:** Rejected (SignPath Foundation declined the application on 2026-11-30; the CI integration was removed. Superseded by [ADR-0033](ADR-0033-certum-simplysign-code-signing.md), which uses a Certum certificate instead; tracked in OEH-129.)
 **Repo:** `openehr-explorer`
 
 ---
