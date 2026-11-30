@@ -15,6 +15,8 @@ A cross-platform desktop application for browsing, querying, and inspecting open
 
 Built with [Tauri](https://tauri.app) (Rust) + Vue 3 + TypeScript.
 
+Maintained by Christian Glatthard ([@platzhersh](https://github.com/platzhersh)).
+
 ## Features
 
 - **Server Connection Manager** — Save and switch between multiple CDR instances with auto version detection
@@ -180,7 +182,7 @@ See the full, always-up-to-date **[Tool Comparison](https://openehr-explorer.dev
 Free code signing for Windows releases is provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
 - **Scope:** only Windows installers built from this repository by the GitHub Actions workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on GitHub-hosted runners are submitted for signing. Release tags use the `release-signing` policy; manually triggered and same-repository labeled PR builds use `test-signing`. See [ADR-0029](docs/adr/ADR-0029-signpath-code-signing.md).
-- **Roles:** committer, reviewer and approver — [@platzhersh](https://github.com/platzhersh) (project owner). Signing requests for release builds are approved manually in SignPath.
+- **Roles:** committer, reviewer and approver — [@platzhersh](https://github.com/platzhersh) (project owner, Christian Glatthard). Signing requests for release builds are approved manually in SignPath.
 - **Privacy:** the app talks to the openEHR servers you configure and to GitHub Releases for update checks. Release builds that include an Aptabase app key also send anonymous analytics to [Aptabase](https://aptabase.com/): a single `session_started` event per launch is sent regardless of your consent choice (once you have answered the consent dialog). Its only property is that choice, but Aptabase's built-in session metadata, including app version and OS, accompanies it. All usage and error events are sent only if you opt in under Settings. See the [privacy policy](https://openehr-explorer.dev/privacy.html), [ADR-0018](docs/adr/ADR-0018-aptabase-opt-in-usage-analytics.md) and [PRD-0016](docs/prd/PRD-0016-non-intrusive-install-tracking.md).
 
 ## License

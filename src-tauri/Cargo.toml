@@ -2,7 +2,7 @@
 name = "openehr-explorer"
 version = "0.11.0"
 description = "Cross-platform desktop browser for openEHR CDR instances"
-authors = ["openEHR Explorer Contributors"]
+authors = ["Christian Glatthard", "openEHR Explorer Contributors"]
 homepage = "https://openehr-explorer.dev/"
 repository = "https://github.com/platzhersh/openehr-explorer"
 license = "Apache-2.0"
