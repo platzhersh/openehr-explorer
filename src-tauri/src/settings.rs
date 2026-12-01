@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::commands::server::ServerProfile;
 
@@ -44,6 +45,23 @@ pub struct GlobalSettings {
     /// records the current version as the baseline.
     #[serde(default)]
     pub last_seen_version: Option<String>,
+    /// Send `User-Agent: openehr-explorer/<version>` on requests to CDRs so
+    /// servers and proxies can identify the app. Defaults to `true`; users can
+    /// turn it off in Settings.
+    #[serde(default = "default_send_user_agent")]
+    pub send_user_agent: bool,
+}
+
+fn default_send_user_agent() -> bool {
+    true
+}
+
+/// Mirror of `GlobalSettings::send_user_agent`, readable from the synchronous
+/// request builder without re-reading `settings.json` on every request.
+static SEND_USER_AGENT: AtomicBool = AtomicBool::new(true);
+
+pub fn send_user_agent_enabled() -> bool {
+    SEND_USER_AGENT.load(Ordering::Relaxed)
 }
 
 fn default_tours_enabled() -> bool {
@@ -69,6 +87,7 @@ impl Default for GlobalSettings {
             tours_enabled: true,
             completed_tours: Vec::new(),
             last_seen_version: None,
+            send_user_agent: true,
         }
     }
 }
@@ -93,7 +112,9 @@ pub fn load_settings() -> GlobalSettings {
     let path = get_settings_path();
     if path.exists() {
         let data = fs::read_to_string(&path).unwrap_or_default();
-        serde_json::from_str::<GlobalSettings>(&data).unwrap_or_default()
+        let settings = serde_json::from_str::<GlobalSettings>(&data).unwrap_or_default();
+        SEND_USER_AGENT.store(settings.send_user_agent, Ordering::Relaxed);
+        settings
     } else {
         let settings = GlobalSettings::default();
         // Write defaults on first launch
@@ -145,6 +166,7 @@ pub async fn get_settings() -> Result<GlobalSettings, String> {
 #[tauri::command]
 pub async fn save_settings(settings: GlobalSettings) -> Result<GlobalSettings, String> {
     save_settings_to_disk(&settings)?;
+    SEND_USER_AGENT.store(settings.send_user_agent, Ordering::Relaxed);
     crate::crash_report::set_enabled(settings.analytics_enabled);
     Ok(settings)
 }
