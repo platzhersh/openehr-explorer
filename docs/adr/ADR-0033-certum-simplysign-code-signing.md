@@ -1,7 +1,7 @@
 # ADR-0033: Authenticode Code Signing via Certum SimplySign
 
 **Date:** 2026-11-30
-**Status:** Proposed (OEH-129)
+**Status:** Accepted (OEH-129)
 **Supersedes:** [ADR-0029](ADR-0029-signpath-code-signing.md) (rejected)
 
 ---
