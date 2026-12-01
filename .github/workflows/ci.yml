@@ -104,6 +104,12 @@ jobs:
     runs-on: macos-latest
     permissions:
       contents: write
+    env:
+      # Job-level presence flag so the step-level `if:` below can see it (a
+      # step's `if:` cannot read that same step's own `env:`). The certificate
+      # itself stays in the import step's `env` so `npm ci` and third-party
+      # actions never see it.
+      APPLE_CERTIFICATE_PRESENT: ${{ secrets.APPLE_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@v6
 
@@ -123,7 +129,7 @@ jobs:
       - run: npm ci
 
       - name: Import Apple signing certificate
-        if: env.APPLE_CERTIFICATE != ''
+        if: env.APPLE_CERTIFICATE_PRESENT == 'true'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -138,11 +144,16 @@ jobs:
           security set-keychain-settings -lut 21600 $KEYCHAIN_PATH
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
 
+          # Only codesign may use the imported key without a prompt (not `-A`,
+          # which lets any application use it).
           security import $CERTIFICATE_PATH -P "$APPLE_CERTIFICATE_PASSWORD" \
-            -A -t cert -f pkcs12 -k $KEYCHAIN_PATH
+            -T /usr/bin/codesign -t cert -f pkcs12 -k $KEYCHAIN_PATH
           security set-key-partition-list -S apple-tool:,apple: \
             -k "$KEYCHAIN_PASSWORD" $KEYCHAIN_PATH
           security list-keychain -d user -s $KEYCHAIN_PATH
+
+          # The key now lives in the keychain; don't leave the archive on disk.
+          rm -f "$CERTIFICATE_PATH"
 
       - name: Build Tauri app (universal binary)
         # Only pass Apple notarization env vars when they are actually
@@ -178,6 +189,12 @@ jobs:
           APPLE_ID_INPUT: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD_INPUT: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID_INPUT: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Remove temporary signing keychain
+        # Delete the keychain as soon as the build is done so the signing
+        # identity is not available to later steps (e.g. release upload).
+        if: always() && env.APPLE_CERTIFICATE_PRESENT == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" || true
 
       - name: Upload DMG artifact
         uses: actions/upload-artifact@v6
