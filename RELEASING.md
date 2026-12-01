@@ -79,7 +79,7 @@ jobs are the platform builds:
 
 | Job | Runs on | What it does |
 |---|---|---|
-| `build-macos` | tag push (also every push/PR, but only uploads on a tag) | Universal DMG, code-signs if Apple secrets are configured, uploads DMG + updater artifacts to the GitHub Release |
+| `build-macos` | tag push (also every push/PR, but only uploads on a tag) | Universal DMG, Developer ID-signs if Apple secrets are configured and notarizes on tag pushes (see ADR-0034), uploads DMG + updater artifacts to the GitHub Release |
 | `build-windows` | tag push, manual `workflow_dispatch` with `build-windows: true`, or the `build-windows` label on a PR | NSIS installer, Authenticode-signs the app exe, NSIS installer and MSI with the Certum SimplySign certificate on tag pushes and manual runs when the `CERTUM_*` secrets are set (see ADR-0033), builds a portable zip (app exe + LICENSE), uploads the NSIS installer, the MSI and the portable zip to the Release, submits them to VirusTotal (tag pushes only) |
 | `build-linux` | tag push, manual `workflow_dispatch` with `build-linux: true`, or the `build-linux` label on a PR | `.deb` + `.AppImage`, uploads to the Release |
 | `publish-updater-manifest` | after all three builds, tag push only | Generates `latest.json` (used by the in-app Tauri updater) from the release assets and uploads it, then appends the VirusTotal report links (by SHA-256) for the Windows installers to the release notes |
@@ -126,6 +126,47 @@ On a pull request, add the `build-windows` and/or `build-linux` label to run tha
 build in the PR's pipeline (the same artifacts-only behavior applies). Labels
 need to exist in the repo first; adding one re-runs the PR's CI. Only PRs from
 branches in this repository are built; PRs from forks are skipped.
+
+## macOS code signing and notarization
+
+The macOS app is signed with an Apple Developer ID Application certificate and,
+on release tags, notarized by Apple in the `build-macos` job. See ADR-0034 for
+the design.
+
+- **What is signed and notarized:** Tauri signs the `.app` and notarizes and
+  staples it. The DMG is signed but not itself notarized or stapled, so check
+  the app inside it, not the DMG (see "Verifying" below).
+- **When it signs:** every build that has the `APPLE_*` secrets (same-repo PRs,
+  pushes to `main`, tags). Without them the build is ad-hoc signed.
+- **When it notarizes:** only `v*` tag builds, or a manual `workflow_dispatch`
+  run with the `notarize-macos` input (off by default, for debugging), so PR and
+  push builds don't spam Apple's notary service. A first submission from a new
+  Apple account can take hours; later ones usually take minutes. Cancelling the
+  CI job does not cancel the submission at Apple.
+- **One-time setup:** create a Developer ID Application certificate in the
+  Apple Developer portal (from a CSR made in Keychain Access, saved to disk, CA
+  email left empty), install Apple's "Developer ID - G2" intermediate
+  certificate if the identity shows as untrusted, then export the certificate
+  with its private key as a `.p12`. Store it base64-encoded as
+  `APPLE_CERTIFICATE` with the `.p12` password as `APPLE_CERTIFICATE_PASSWORD`,
+  the identity name (`Developer ID Application: <Name> (<TEAMID>)`) as
+  `APPLE_SIGNING_IDENTITY`, and the Apple ID, an app-specific password and the
+  Team ID as `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID`. Delete the local
+  `.p12` afterwards.
+- **Keychain hygiene:** the certificate is imported into a temporary keychain
+  restricted to `codesign`, the `.p12` is deleted right after import, and the
+  keychain is deleted after the build.
+- **Renewal:** the Developer ID certificate is valid for about a year
+  (check its expiry in the portal). After renewing, replace the
+  `APPLE_CERTIFICATE*` and `APPLE_SIGNING_IDENTITY` secrets.
+- **Verifying a build:** download the DMG artifact, mount it and run
+  `spctl -a -vv -t exec "/Volumes/openEHR Explorer/openEHR Explorer.app"`
+  (expect `accepted`, `source=Notarized Developer ID`) and
+  `xcrun stapler validate` on the same path. `spctl -t install` on the DMG itself
+  reports "Unnotarized Developer ID", which is expected.
+- **Debugging a rejection:** list submissions with
+  `xcrun notarytool history --apple-id <id> --team-id <TEAMID> --password <app-specific>`
+  and fetch Apple's reason with `xcrun notarytool log <submission-id> ...`.
 
 ## Windows code signing
 
