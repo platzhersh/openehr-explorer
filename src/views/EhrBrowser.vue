@@ -10,7 +10,7 @@ import {
   type EhrSearchCriteria,
   type EhrSortField,
 } from "../stores/ehr";
-import { useAnalytics } from "../composables/useAnalytics";
+import { useAnalytics, type AnalyticsProps } from "../composables/useAnalytics";
 import EhrCreateDialog from "../components/EhrCreateDialog.vue";
 import EhrFilterModal from "../components/EhrFilterModal.vue";
 import DirectoryTree from "../components/DirectoryTree.vue";
@@ -1296,7 +1296,7 @@ async function saveDirectory() {
   // Capture the server type now: the user may switch servers while the save is
   // in flight, and the event must be attributed to the server that got the write.
   const serverType = serverStore.activeServer?.server_type;
-  const trackProps = serverType ? { editor, server_type: serverType } : { editor };
+  const trackProps: AnalyticsProps = serverType ? { editor, server_type: serverType } : { editor };
   try {
     if (existingVersionUid) {
       await ehrStore.updateDirectory(
@@ -1347,9 +1347,11 @@ async function handleDeleteDirectory() {
 
   deletingDirectory.value = true;
   deleteDirectoryError.value = null;
+  // Capture now: the user may switch servers while the request is in flight.
+  const serverType = serverStore.activeServer?.server_type;
   try {
     await ehrStore.deleteDirectory(serverStore.activeServerId, ehrId.value, existingVersionUid);
-    void analytics.track("directory_deleted");
+    void analytics.track("directory_deleted", serverType ? { server_type: serverType } : undefined);
     showDeleteDirectoryDialog.value = false;
     backToCurrentDirectory();
     refreshDirectoryRevisionHistoryIfOpen();
@@ -1432,11 +1434,13 @@ async function handleDeleteEhr() {
 
   deleting.value = true;
   deleteError.value = null;
+  // Capture now: the user may switch servers while the request is in flight.
+  const serverType = serverStore.activeServer?.server_type;
   try {
     await ehrStore.deleteEhr(serverStore.activeServerId, ehrId.value);
     showDeleteDialog.value = false;
     deleteConfirmText.value = "";
-    void analytics.track("ehr_deleted");
+    void analytics.track("ehr_deleted", serverType ? { server_type: serverType } : undefined);
     // Clear detail pane and navigate back to EHR list
     ehrStore.selectedEhr = null;
     router.push({ name: "ehrs" });
