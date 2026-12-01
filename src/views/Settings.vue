@@ -8,6 +8,7 @@ import { useTourStore } from "../stores/tour";
 import { APP_INTRO_TOUR_ID } from "../lib/tours";
 import { useWhatsNewStore } from "../stores/whatsNew";
 import { useAnalytics } from "../composables/useAnalytics";
+import { updateCheckResult } from "../lib/analyticsProps";
 import ToggleSwitch from "../components/ToggleSwitch.vue";
 import TerminologyServerSelect from "../components/TerminologyServerSelect.vue";
 
@@ -59,9 +60,13 @@ async function save() {
     };
     await settingsStore.saveSettings(toSave);
     saveResult.value = "Settings saved successfully.";
-    // Count of settings saves — not which specific setting changed, to
-    // avoid a per-toggle event storm and to keep the schema coarse.
-    void analytics.track("settings_saved");
+    // Resulting state of the boolean settings (yes/no) — not which one
+    // changed, and never the terminology URL itself.
+    void analytics.track("settings_saved", {
+      check_updates_on_startup: toSave.check_updates_on_startup ? "yes" : "no",
+      tours_enabled: toSave.tours_enabled ? "yes" : "no",
+      custom_terminology_server: toSave.terminology_server_url ? "yes" : "no",
+    });
   } catch (e) {
     saveError.value = String(e);
   } finally {
@@ -78,6 +83,10 @@ async function openConfigDir() {
 async function checkForUpdatesNow() {
   void analytics.track("update_check_triggered", { source: "settings" });
   await updateStore.checkForUpdates();
+  void analytics.track("update_check_completed", {
+    source: "settings",
+    result: updateCheckResult(updateStore.status),
+  });
 }
 
 async function replayAllTours() {

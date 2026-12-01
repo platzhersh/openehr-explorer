@@ -132,7 +132,7 @@ export function useTemplateUpload() {
     const replaced = options.replaceConfirmed;
     const status = replaced ? result.replace(/^Template uploaded/, "Template overwritten") : result;
     if (attempt.isLatest()) uploadStatus.value = status;
-    void analytics.track("template_uploaded");
+    void analytics.track("template_uploaded", { outcome: "success" });
     // The upload changed the server even if a newer attempt owns the local state.
     await templateStore.fetchTemplates(attempt.serverId);
     // An upload under an existing ID keeps that ID (an overwrite, or on a server that
@@ -152,6 +152,7 @@ export function useTemplateUpload() {
     const message = String(error);
     if (options.overwrite || !message.includes("HTTP 409")) {
       uploadError.value = message;
+      void analytics.track("template_uploaded", { outcome: "error" });
       return;
     }
     // Duplicate. Only offer an overwrite where the server type can actually do one.

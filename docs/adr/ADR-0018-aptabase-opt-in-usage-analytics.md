@@ -187,13 +187,16 @@ gated; see the **Session-counter carveout** section above.
 | `session_started` | **no** | `consent` (`yes`/`no`), plus plugin `systemProps` as on every event | Total session count + opt-in rate denominator |
 | `app_launched` | yes | `version`, `os` | Platform distribution among opt-in users |
 | _all other gated events_ | yes | `server_type` (auto-attached by `track()` from the active profile when one exists, so `app_launched` only carries it once profiles have loaded; an explicit `server_type` prop, as on `server_connected` or an in-flight write captured at start, overrides it; enum only, never URL/name) | Usage breakdown by CDR platform |
-| `server_connected` | yes | `server_type` | CDR platform usage (ehrbase / better_platform / generic) |
-| `server_profile_created` | yes | `server_type` | New profile writes by CDR platform |
-| `server_profile_updated` | yes | `server_type` | Profile-edit activity |
+| `server_connected` | yes | `server_type`, `auth_method` (`none`/`basic`/`bearer`), `server_version` (CDR `major.minor` only, when reported) | CDR platform and release usage |
+| `server_connection_failed` | yes | `server_type`, `auth_method`, `reason` (`auth`/`not_found`/`tls`/`timeout`/`network`/`server_error`/`other`) | Onboarding/compatibility failures by CDR. Reason is derived from the error, never the message |
+| `server_connection_tested` | yes | `server_type`, `auth_method`, `outcome`, `reason` (on error) | Test Connection button in the profile form |
+| `api_error` | yes | `server_type`, `category` (`ehr`/`composition`/`directory`/`contribution`/`query`/`template`/`admin`/`other`), `method`, `status_class` (`4xx`/`5xx`/`network`) | Which CDRs fail on which endpoint family. Deduped per tuple and capped at 20 per session; derived from the request log, no URLs/IDs/messages |
+| `server_profile_created` | yes | `server_type`, `auth_method`, `has_api_path_prefix` (`yes`/`no`) | New profile writes by CDR platform; non-standard deployments |
+| `server_profile_updated` | yes | `server_type`, `auth_method`, `has_api_path_prefix` | Profile-edit activity |
 | `server_profile_deleted` | yes | — | Profile churn |
 | `ehr_browsed` | yes | — | Feature adoption |
-| `ehr_created` | yes | — | Write workflow adoption |
-| `ehr_deleted` | yes | — | Destructive-action signal |
+| `ehr_created` | yes | `outcome` (`success`/`error`) | Write workflow adoption and failure rate |
+| `ehr_deleted` | yes | `outcome` | Destructive-action signal |
 | `ehr_searched` | yes | `via` (`search_box`/`filter_modal`/`chip_removed`) | Search-feature discovery; text search vs. Filters modal |
 | `ehr_tab_viewed` | yes | `tab` (`detail`/`directory`/`status`/`compositions`/`json`/`contributions`) | Which EHR detail tabs get used |
 | `ehr_status_version_viewed` | yes | `mode` (`version`/`at_time`) | EHR_STATUS history adoption |
@@ -203,10 +206,13 @@ gated; see the **Session-counter carveout** section above.
 | `directory_history_viewed` | yes | `mode` (`revision`/`at_time`) | DIRECTORY version-history adoption |
 | `contribution_viewed` | yes | `from` (`composition_version`/`ehr_status`/`ehr_contributions_tab`/`manual_lookup`/`other`) | Which entry point leads to the Contribution viewer |
 | `composition_viewed` | yes | `format` (`pretty`/`json`/`flat`) | Preferred viewing format |
-| `composition_created` | yes | — | Write workflow adoption |
-| `composition_edited` | yes | — | Write workflow adoption |
-| `composition_deleted` | yes | — | Destructive-action signal |
-| `aql_executed` | yes | — | Feature adoption |
+| `composition_created` | yes | `outcome` | Write workflow adoption and failure rate |
+| `composition_edited` | yes | `outcome` | Write workflow adoption and failure rate |
+| `composition_deleted` | yes | `outcome` | Destructive-action signal |
+| `composition_validated` | yes | `outcome` (`valid`/`invalid`/`error`) | Validate-without-saving adoption (Better Platform) |
+| `composition_restored` | yes | `outcome` | Undo-delete adoption |
+| `composition_version_viewed` | yes | `mode` (`list`) | Version-history adoption |
+| `aql_executed` | yes | `outcome`, `row_count` (`0`/`1-10`/`11-100`/`100+`, success only), `duration` (`<100ms`/`<1s`/`<5s`/`5s+`) | Feature adoption; slow or failing queries per CDR. Never the query text |
 | `aql_query_saved` | yes | — | Query-library engagement |
 | `aql_query_loaded` | yes | — | Query reuse |
 | `aql_query_deleted` | yes | — | Query-library cleanup |
@@ -216,9 +222,13 @@ gated; see the **Session-counter carveout** section above.
 | `template_list_sorted` | yes | `field` (`created_timestamp`/`template_id`/`concept`) | Template list sorting adoption |
 | `compose_started_from_template` | yes | — | Start of the template → composition funnel |
 | `terminology_query_run` | yes | `operation` (`lookup`/`expand`/`validate`/`subsumes`), `source` (`manual`/`example`/`deep_link`/`from_expansion`/`preset`), `outcome` (`success`/`error`), `system` (a known shortcut such as `snomed-ct`, else `other`; omitted for `expand`) | Terminology Browser usage, entry points, and failure rate |
+| `terminology_server_tested` | yes | `outcome` | Terminology server configuration |
 | `terminology_template_link_followed` | yes | — | Template Bound Concepts → Terminology Browser link |
-| `template_uploaded` | yes | — | Template-management writes |
-| `settings_saved` | yes | — | Settings-touch count |
+| `template_uploaded` | yes | `outcome` | Template-management writes and failure rate |
+| `template_lifecycle_changed` | yes | `action` (`delete`/`retire`/`unretire`), `outcome` | Template lifecycle management |
+| `settings_saved` | yes | `check_updates_on_startup`, `tours_enabled`, `custom_terminology_server` (each `yes`/`no`; resulting state, never the URL) | Which settings people run with |
+| `update_check_completed` | yes | `source`, `result` (`available`/`up_to_date`/`error`/`unknown`) | Manual update-check outcome |
+| `tour_started` | yes | `tour_id` | Tour completion-rate denominator |
 | `documentation_opened` | yes | — | Docs engagement (shortcut + sidebar) |
 | `inspector_toggled` | yes | `state` (`collapsed`/`half`/`expanded`) | Request-inspector usage |
 | `inspector_curl_copied` | yes | — | "Copy as curl" usage |

@@ -1416,7 +1416,7 @@ function onToggleSortDir() {
 
 function handleEhrCreated(newEhrId: string) {
   showCreateDialog.value = false;
-  void analytics.track("ehr_created");
+  void analytics.track("ehr_created", { outcome: "success" });
   refresh();
   // Navigate to the new EHR
   router.push({ name: "ehr-detail", params: { ehrId: newEhrId } });
@@ -1436,7 +1436,7 @@ async function handleDeleteEhr() {
     await ehrStore.deleteEhr(serverStore.activeServerId, ehrId.value);
     showDeleteDialog.value = false;
     deleteConfirmText.value = "";
-    void analytics.track("ehr_deleted");
+    void analytics.track("ehr_deleted", { outcome: "success" });
     // Clear detail pane and navigate back to EHR list
     ehrStore.selectedEhr = null;
     router.push({ name: "ehrs" });
@@ -1444,6 +1444,7 @@ async function handleDeleteEhr() {
     refresh();
   } catch (e) {
     deleteError.value = String(e);
+    void analytics.track("ehr_deleted", { outcome: "error" });
   } finally {
     deleting.value = false;
   }

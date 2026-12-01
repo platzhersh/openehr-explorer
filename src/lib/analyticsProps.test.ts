@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import {
+  bucketDurationMs,
+  bucketRowCount,
+  classifyConnectionError,
+  endpointCategory,
+  errorStatusClass,
+  majorMinor,
+} from "./analyticsProps";
+
+describe("classifyConnectionError", () => {
+  it.each([
+    ["Server returned HTTP 401", "auth"],
+    ["Server returned HTTP 403", "auth"],
+    ["Server returned HTTP 404", "not_found"],
+    ["Server returned HTTP 503", "server_error"],
+    ["invalid peer certificate: UnknownIssuer", "tls"],
+    ["operation timed out", "timeout"],
+    ["Request failed: error sending request for url (https://x.example/)", "network"],
+    ["something unexpected", "other"],
+  ])("%s -> %s", (message, expected) => {
+    expect(classifyConnectionError(message)).toBe(expected);
+  });
+
+  it("never echoes the message", () => {
+    expect(classifyConnectionError("secret-token-123")).toBe("other");
+  });
+});
+
+describe("errorStatusClass", () => {
+  it("classifies failures and HTTP errors only", () => {
+    expect(errorStatusClass("failed", 0)).toBe("network");
+    expect(errorStatusClass("complete", 404)).toBe("4xx");
+    expect(errorStatusClass("complete", 500)).toBe("5xx");
+    expect(errorStatusClass("complete", 200)).toBeNull();
+    expect(errorStatusClass("pending", 0)).toBeNull();
+  });
+});
+
+describe("buckets", () => {
+  it("buckets row counts", () => {
+    expect([0, 1, 10, 11, 100, 101].map(bucketRowCount)).toEqual([
+      "0",
+      "1-10",
+      "1-10",
+      "11-100",
+      "11-100",
+      "100+",
+    ]);
+  });
+
+  it("buckets durations", () => {
+    expect([5, 99, 100, 999, 1000, 4999, 5000].map(bucketDurationMs)).toEqual([
+      "<100ms",
+      "<100ms",
+      "<1s",
+      "<1s",
+      "<5s",
+      "<5s",
+      "5s+",
+    ]);
+  });
+});
+
+describe("majorMinor", () => {
+  it("keeps only major.minor", () => {
+    expect(majorMinor("2.26.0-SNAPSHOT")).toBe("2.26");
+    expect(majorMinor("v2.3.1")).toBe("2.3");
+    expect(majorMinor("2.26")).toBe("2.26");
+  });
+
+  it("returns null for anything else", () => {
+    expect(majorMinor(null)).toBeNull();
+    expect(majorMinor("")).toBeNull();
+    expect(majorMinor("2")).toBeNull();
+    expect(majorMinor("abc.def")).toBeNull();
+    expect(majorMinor("2.x")).toBeNull();
+  });
+});
+
+describe("endpointCategory", () => {
+  it.each([
+    ["https://cdr.example/rest/openehr/v1/ehr/123/composition/abc", "composition"],
+    ["https://cdr.example/rest/openehr/v1/ehr/123", "ehr"],
+    ["https://cdr.example/rest/openehr/v1/query/aql?q=secret", "query"],
+    ["https://cdr.example/rest/openehr/v1/definition/template/adl1.4", "template"],
+    ["https://cdr.example/rest/openehr/v1/ehr/1/directory/x", "directory"],
+    ["https://cdr.example/rest/openehr/v1/ehr/1/contribution/x", "contribution"],
+    ["https://cdr.example/ehrbase/rest/admin/template/x", "admin"],
+    ["https://cdr.example/rest/status", "other"],
+  ])("%s -> %s", (url, expected) => {
+    expect(endpointCategory(url)).toBe(expected);
+  });
+});

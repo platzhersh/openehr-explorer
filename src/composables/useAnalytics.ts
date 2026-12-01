@@ -58,8 +58,14 @@ export type AnalyticsEvent =
   // backend with only `location` (see `src-tauri/src/crash_report.rs`).
   | "js_error"
   | "promise_rejected"
+  // CDR request errors (OEH-154). Props: `server_type`, `category` (fixed
+  // endpoint enum), `method`, `status_class` (4xx | 5xx | network). Deduped on
+  // that tuple and capped per session; never URLs, IDs or messages.
+  | "api_error"
   // --- server ---
   | "server_connected"
+  | "server_connection_failed"
+  | "server_connection_tested"
   | "server_profile_created"
   | "server_profile_updated"
   | "server_profile_deleted"
@@ -84,6 +90,9 @@ export type AnalyticsEvent =
   | "composition_created"
   | "composition_edited"
   | "composition_deleted"
+  | "composition_validated"
+  | "composition_restored"
+  | "composition_version_viewed"
   // --- contribution ---
   | "contribution_viewed"
   // --- AQL ---
@@ -98,11 +107,13 @@ export type AnalyticsEvent =
   // --- template ---
   | "template_inspected"
   | "template_uploaded"
+  | "template_lifecycle_changed"
   | "template_opt_exported"
   | "template_list_sorted"
   | "compose_started_from_template"
   // --- terminology ---
   | "terminology_query_run"
+  | "terminology_server_tested"
   | "terminology_template_link_followed"
   // --- settings / engagement ---
   | "settings_saved"
@@ -113,12 +124,14 @@ export type AnalyticsEvent =
   | "server_switched"
   | "panel_search_used"
   | "update_check_triggered"
+  | "update_check_completed"
   // --- feature tours / What's New (PRD-0018) ---
   /**
    * `tour_skipped` includes a `step_index` prop (0-based) — a small
    * bounded integer, not free text — so we can see how far into a tour
    * people typically get before dismissing it.
    */
+  | "tour_started"
   | "tour_completed"
   | "tour_skipped"
   | "tour_replayed"

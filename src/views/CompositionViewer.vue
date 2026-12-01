@@ -112,9 +112,11 @@ async function handleRestore() {
       serverId,
       compositionUid: state.latest_uid,
     });
+    void analytics.track("composition_restored", { outcome: "success" });
     // The user may have moved on while the server worked.
     if (requestId === stateRequestId) openVersion(newUid);
   } catch (e) {
+    void analytics.track("composition_restored", { outcome: "error" });
     if (requestId === stateRequestId) restoreError.value = String(e);
   } finally {
     if (requestId === stateRequestId) restoring.value = false;
@@ -226,6 +228,7 @@ watch(activeTab, async (tab) => {
       ehrId: ehrId.value,
       versionedObjectUid: versionedObjectUid.value,
     });
+    void analytics.track("composition_version_viewed", { mode: "list" });
   } catch (e) {
     versionsError.value = String(e);
   } finally {
@@ -321,14 +324,16 @@ async function handleDelete() {
   if (!serverStore.activeServerId) return;
 
   deleting.value = true;
+  let deleteSucceeded = false;
   try {
     await compositionStore.deleteComposition(
       serverStore.activeServerId,
       ehrId.value,
       compositionUid.value,
     );
+    deleteSucceeded = true;
     showDeleteDialog.value = false;
-    void analytics.track("composition_deleted");
+    void analytics.track("composition_deleted", { outcome: "success" });
     // Where a delete can be undone, stay here and offer that. Deleted
     // compositions aren't listed, so this page is the way back to them.
     await loadCompositionState();
@@ -339,6 +344,8 @@ async function handleDelete() {
     // Navigate back to EHR detail
     router.push({ name: "ehr-detail", params: { ehrId: ehrId.value } });
   } catch (e) {
+    // Failures after the delete itself (reloading state) are not delete errors.
+    if (!deleteSucceeded) void analytics.track("composition_deleted", { outcome: "error" });
     error.value = `Failed to delete composition: ${e}`;
   } finally {
     deleting.value = false;
