@@ -156,8 +156,12 @@ Source Developer, Christian Glatthard"). See ADR-0033 for the design.
   step fails and releases stop.
 - **Updating the action:** it receives the TOTP secret. Review the diff
   between the pinned SHA and the new one before bumping.
-- **Debugging:** do not enable the action's `debug` input on release runs; its
-  screenshots can show the login and one-time code.
+- **Debugging:** if the SimplySign login fails, start a manual run with the
+  `certum-debug` input. Its screenshots show the login screen and username and
+  are uploaded as an artifact anyone with repo access can download, so delete
+  the artifact afterwards and never use it on tag releases. Each run makes up to
+  two login attempts, and repeated failures can lock the Certum account, so do
+  not rerun in a loop.
 
 ### False-positive reports
 
