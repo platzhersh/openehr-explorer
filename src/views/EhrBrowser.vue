@@ -1293,6 +1293,10 @@ async function saveDirectory() {
   // Which editor the user had open when saving — tells us whether the raw
   // JSON editor earns its place next to the tree editor.
   const editor = showJsonEditor.value ? "json" : "tree";
+  // Capture the server type now: the user may switch servers while the save is
+  // in flight, and the event must be attributed to the server that got the write.
+  const serverType = serverStore.activeServer?.server_type;
+  const trackProps = serverType ? { editor, server_type: serverType } : { editor };
   try {
     if (existingVersionUid) {
       await ehrStore.updateDirectory(
@@ -1301,10 +1305,10 @@ async function saveDirectory() {
         wireFolder,
         existingVersionUid,
       );
-      void analytics.track("directory_updated", { editor });
+      void analytics.track("directory_updated", trackProps);
     } else {
       await ehrStore.createDirectory(serverStore.activeServerId, ehrId.value, wireFolder);
-      void analytics.track("directory_created", { editor });
+      void analytics.track("directory_created", trackProps);
     }
     directoryEditMode.value = false;
     editableDirectory.value = null;
