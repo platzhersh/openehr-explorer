@@ -20,6 +20,10 @@ on:
         description: 'Build Linux packages'
         type: boolean
         default: false
+      certum-debug:
+        description: 'Certum SimplySign login debug (screenshots show the username and are uploaded as a downloadable artifact; delete it afterwards)'
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -255,6 +259,12 @@ jobs:
         with:
           username: ${{ secrets.CERTUM_USERNAME }}
           totp_secret: ${{ secrets.CERTUM_TOTP_SECRET }}
+          # The cloud certificate can take a while to show up in the store
+          # after login (default is 60s).
+          wait_for_cert_timeout: 180
+          # Manual runs only (see the certum-debug input): screenshots can show
+          # the login screen, so never enable this on tag releases.
+          debug: ${{ inputs.certum-debug == true && 'true' || 'false' }}
 
       # With the certificate available, Tauri signs the Windows bundles itself
       # via bundle.windows.signCommand: the NSIS installer and the MSI (and
