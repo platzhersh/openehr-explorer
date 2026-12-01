@@ -105,9 +105,11 @@ jobs:
     permissions:
       contents: write
     env:
-      # Job-level so the step-level `if:` below can see it (a step's `if:`
-      # cannot read that same step's own `env:`).
-      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      # Job-level presence flag so the step-level `if:` below can see it (a
+      # step's `if:` cannot read that same step's own `env:`). The certificate
+      # itself stays in the import step's `env` so `npm ci` and third-party
+      # actions never see it.
+      APPLE_CERTIFICATE_PRESENT: ${{ secrets.APPLE_CERTIFICATE != '' }}
     steps:
       - uses: actions/checkout@v6
 
@@ -127,7 +129,7 @@ jobs:
       - run: npm ci
 
       - name: Import Apple signing certificate
-        if: env.APPLE_CERTIFICATE != ''
+        if: env.APPLE_CERTIFICATE_PRESENT == 'true'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
