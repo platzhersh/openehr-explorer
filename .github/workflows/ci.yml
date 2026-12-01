@@ -256,10 +256,11 @@ jobs:
           username: ${{ secrets.CERTUM_USERNAME }}
           totp_secret: ${{ secrets.CERTUM_TOTP_SECRET }}
 
-      # With the certificate available, Tauri signs every Windows binary
-      # itself via bundle.windows.signCommand: the app exe, the NSIS
-      # installer and the MSI. The portable zip below reuses the signed app
-      # exe, and the updater .sig is computed over the signed installer.
+      # With the certificate available, Tauri signs the Windows bundles itself
+      # via bundle.windows.signCommand: the NSIS installer and the MSI (and
+      # the app exe inside them). The updater .sig is computed over the
+      # signed installer. The standalone app exe is signed in a separate step
+      # below because Tauri restores it unsigned.
       - name: Build Tauri app
         shell: bash
         run: |
@@ -277,6 +278,21 @@ jobs:
           APTABASE_APP_KEY: ${{ secrets.APTABASE_APP_KEY }}
           CERTUM_SIGNING: ${{ steps.certum-check.outputs.configured }}
           CERTUM_THUMBPRINT: ${{ steps.certum.outputs.cert-thumbprint }}
+          # Git Bash would otherwise rewrite path-looking arguments.
+          MSYS_NO_PATHCONV: "1"
+
+      # Tauri signs the app exe only while it builds each bundle and then
+      # restores the unsigned original in target/release, which is what the
+      # portable zip packages. Sign it explicitly so the zip and the
+      # verification below see a signed exe. The installers (and their
+      # updater .sig) are not touched.
+      - name: Sign standalone app executable
+        if: steps.certum-check.outputs.configured == 'true'
+        shell: bash
+        run: signtool sign /sha1 "$CERTUM_THUMBPRINT" /fd SHA256 /tr http://time.certum.pl /td SHA256 src-tauri/target/release/openehr-explorer.exe
+        env:
+          CERTUM_THUMBPRINT: ${{ steps.certum.outputs.cert-thumbprint }}
+          MSYS_NO_PATHCONV: "1"
 
       # Fail the release build if signing was requested but a binary came out
       # unsigned, instead of silently shipping it.
@@ -288,6 +304,9 @@ jobs:
             echo "Verifying $f"
             signtool verify /pa "$f"
           done
+        env:
+          # Keep Git Bash from turning /pa into a path.
+          MSYS_NO_PATHCONV: "1"
 
       # Portable build: the plain app executable plus LICENSE in a zip, for users
       # who can't or won't run an installer. Needs the WebView2 runtime already

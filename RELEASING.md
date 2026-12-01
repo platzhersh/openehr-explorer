@@ -133,10 +133,11 @@ Windows binaries are Authenticode-signed in the `build-windows` job with the
 Certum Open Source Code Signing certificate (SimplySign cloud, subject "Open
 Source Developer, Christian Glatthard"). See ADR-0033 for the design.
 
-- **What is signed:** the app exe, the NSIS installer and the MSI, by Tauri
-  itself through `bundle.windows.signCommand`. The portable zip reuses the
-  signed app exe, and the updater `.sig` is computed over the signed
-  installer.
+- **What is signed:** the NSIS installer and the MSI (and the app exe inside
+  them) by Tauri itself through `bundle.windows.signCommand`, plus the
+  standalone app exe in a separate step (Tauri restores it unsigned after
+  bundling), which the portable zip packages. The updater `.sig` is computed
+  over the signed installer.
 - **When:** tag pushes and manual `workflow_dispatch` runs, only when
   `CERTUM_USERNAME` and `CERTUM_TOTP_SECRET` are set. Label-triggered PR
   builds never sign.
