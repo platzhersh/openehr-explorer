@@ -180,7 +180,7 @@ secret isn't configured, rather than failing the release:
 |---|---|---|
 | `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Signing updater artifacts | Updater artifacts (`.sig`) aren't produced; auto-update won't work for that release |
 | `CERTUM_USERNAME` / `CERTUM_TOTP_SECRET` | Authenticode-signing the Windows binaries with the Certum SimplySign cloud certificate — see [Windows code signing](#windows-code-signing) and ADR-0033 | The signing steps are skipped; Windows installers ship unsigned |
-| `APPLE_CERTIFICATE` / `APPLE_CERTIFICATE_PASSWORD` / `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` / `APPLE_SIGNING_IDENTITY` | macOS code signing + notarization | Falls back to ad-hoc signing (`-`); users see "unidentified developer" instead of notarized |
+| `APPLE_CERTIFICATE` / `APPLE_CERTIFICATE_PASSWORD` / `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` / `APPLE_SIGNING_IDENTITY` | macOS code signing + notarization | Falls back to ad-hoc signing (`-`); users see "unidentified developer" instead of notarized. Notarization only runs for `v*` tag builds, or a manual CI run with the `notarize-macos` input (PR/push builds are signed but not notarized) |
 | `APTABASE_APP_KEY` | Opt-in usage analytics | Analytics plugin disables itself at runtime |
 | `HOMEBREW_TAP_TOKEN` | Publishing the Homebrew Cask | `publish-homebrew-cask` skips with a notice |
 | `SCOOP_BUCKET_TOKEN` | Publishing the Scoop manifest | `publish-scoop-bucket` skips with a notice |
