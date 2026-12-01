@@ -15,7 +15,11 @@ export type ConnectionFailureReason =
 
 /** Classify a connection-test failure message into a fixed reason. */
 export function classifyConnectionError(message: unknown): ConnectionFailureReason {
-  const m = String(message ?? "").toLowerCase();
+  // Only strings and Errors carry text we can classify; anything else is "other".
+  let text = "";
+  if (typeof message === "string") text = message;
+  else if (message instanceof Error) text = message.message;
+  const m = text.toLowerCase();
   if (m.includes("http 401") || m.includes("http 403") || m.includes("unauthorized")) {
     return "auth";
   }
@@ -67,7 +71,7 @@ export function bucketDurationMs(ms: number): "<100ms" | "<1s" | "<5s" | "5s+" {
  */
 export function majorMinor(version: string | null | undefined): string | null {
   if (!version) return null;
-  let i = version[0] === "v" || version[0] === "V" ? 1 : 0;
+  let i = version.toLowerCase().startsWith("v") ? 1 : 0;
   const readNumber = (): string => {
     const start = i;
     while (i < version.length && version[i] >= "0" && version[i] <= "9") i++;
@@ -104,20 +108,22 @@ export function endpointCategory(url: string): EndpointCategory {
   }
   const cut = path.search(/[?#]/);
   if (cut !== -1) path = path.slice(0, cut);
-  const segments = path
-    .toLowerCase()
-    .split("/")
-    .filter((s) => s.length > 0);
+  const segments = new Set(
+    path
+      .toLowerCase()
+      .split("/")
+      .filter((s) => s.length > 0),
+  );
 
-  if (segments.includes("admin")) return "admin";
-  if (segments.includes("query")) return "query";
-  if (segments.includes("definition")) return "template";
-  if (segments.includes("composition") || segments.includes("versioned_composition")) {
+  if (segments.has("admin")) return "admin";
+  if (segments.has("query")) return "query";
+  if (segments.has("definition")) return "template";
+  if (segments.has("composition") || segments.has("versioned_composition")) {
     return "composition";
   }
-  if (segments.includes("directory")) return "directory";
-  if (segments.includes("contribution")) return "contribution";
-  if (segments.includes("ehr") || segments.includes("ehr_status")) return "ehr";
+  if (segments.has("directory")) return "directory";
+  if (segments.has("contribution")) return "contribution";
+  if (segments.has("ehr") || segments.has("ehr_status")) return "ehr";
   return "other";
 }
 
