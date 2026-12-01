@@ -222,18 +222,91 @@ jobs:
 
       - run: npm ci
 
+      # Authenticode signing with the Certum Open Source Code Signing
+      # certificate (SimplySign cloud) — see ADR-0033. Skipped (build stays
+      # unsigned) unless both secrets are set. Only tag pushes and manual
+      # runs sign: label-triggered PR builds never get the TOTP secret into a
+      # step that could run PR-controlled code.
+      #
+      # Step `if:` conditions can't reference `secrets.*` directly, so the
+      # check happens once here and is exposed as a step output.
+      - name: Check whether Certum signing is configured
+        id: certum-check
+        shell: bash
+        run: |
+          if [ -n "$CERTUM_USERNAME" ] && [ -n "$CERTUM_TOTP_SECRET" ] && { [[ "$GITHUB_REF" == refs/tags/* ]] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; }; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          CERTUM_USERNAME: ${{ secrets.CERTUM_USERNAME }}
+          CERTUM_TOTP_SECRET: ${{ secrets.CERTUM_TOTP_SECRET }}
+
+      # Installs SimplySign Desktop, logs in with a TOTP code generated from
+      # the secret and exposes the certificate (in the user cert store) plus
+      # signtool. Third-party action, pinned to the commit of v1 — it
+      # receives the TOTP secret, so bump the SHA only after reviewing the
+      # diff (ADR-0033).
+      - name: Log in to Certum SimplySign
+        id: certum
+        if: steps.certum-check.outputs.configured == 'true'
+        uses: jay0lee/certum-cloud-code-sign@a3324503499c49090869856eeeecfe95fb613d87 # v1
+        with:
+          username: ${{ secrets.CERTUM_USERNAME }}
+          totp_secret: ${{ secrets.CERTUM_TOTP_SECRET }}
+
+      # With the certificate available, Tauri signs the Windows bundles itself
+      # via bundle.windows.signCommand: the NSIS installer and the MSI (and
+      # the app exe inside them). The updater .sig is computed over the
+      # signed installer. The standalone app exe is signed in a separate step
+      # below because Tauri restores it unsigned.
       - name: Build Tauri app
         shell: bash
         run: |
-          EXTRA_ARGS=""
+          ARGS=()
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            EXTRA_ARGS='--config {"bundle":{"createUpdaterArtifacts":true}}'
+            ARGS+=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
           fi
-          npm run tauri build -- $EXTRA_ARGS
+          if [ "$CERTUM_SIGNING" = "true" ]; then
+            ARGS+=(--config "{\"bundle\":{\"windows\":{\"signCommand\":\"signtool sign /sha1 ${CERTUM_THUMBPRINT} /fd SHA256 /tr http://time.certum.pl /td SHA256 %1\"}}}")
+          fi
+          npm run tauri build -- "${ARGS[@]}"
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           APTABASE_APP_KEY: ${{ secrets.APTABASE_APP_KEY }}
+          CERTUM_SIGNING: ${{ steps.certum-check.outputs.configured }}
+          CERTUM_THUMBPRINT: ${{ steps.certum.outputs.cert-thumbprint }}
+          # Git Bash would otherwise rewrite path-looking arguments.
+          MSYS_NO_PATHCONV: "1"
+
+      # Tauri signs the app exe only while it builds each bundle and then
+      # restores the unsigned original in target/release, which is what the
+      # portable zip packages. Sign it explicitly so the zip and the
+      # verification below see a signed exe. The installers (and their
+      # updater .sig) are not touched.
+      - name: Sign standalone app executable
+        if: steps.certum-check.outputs.configured == 'true'
+        shell: bash
+        run: signtool sign /sha1 "$CERTUM_THUMBPRINT" /fd SHA256 /tr http://time.certum.pl /td SHA256 src-tauri/target/release/openehr-explorer.exe
+        env:
+          CERTUM_THUMBPRINT: ${{ steps.certum.outputs.cert-thumbprint }}
+          MSYS_NO_PATHCONV: "1"
+
+      # Fail the release build if signing was requested but a binary came out
+      # unsigned, instead of silently shipping it.
+      - name: Verify Authenticode signatures
+        if: steps.certum-check.outputs.configured == 'true'
+        shell: bash
+        run: |
+          for f in src-tauri/target/release/openehr-explorer.exe src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/msi/*.msi; do
+            echo "Verifying $f"
+            signtool verify /pa "$f"
+          done
+        env:
+          # Keep Git Bash from turning /pa into a path.
+          MSYS_NO_PATHCONV: "1"
 
       # Portable build: the plain app executable plus LICENSE in a zip, for users
       # who can't or won't run an installer. Needs the WebView2 runtime already

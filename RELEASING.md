@@ -80,7 +80,7 @@ jobs are the platform builds:
 | Job | Runs on | What it does |
 |---|---|---|
 | `build-macos` | tag push (also every push/PR, but only uploads on a tag) | Universal DMG, code-signs if Apple secrets are configured, uploads DMG + updater artifacts to the GitHub Release |
-| `build-windows` | tag push, manual `workflow_dispatch` with `build-windows: true`, or the `build-windows` label on a PR | NSIS installer (currently unsigned), builds a portable zip (app exe + LICENSE), uploads the NSIS installer, the MSI and the portable zip to the Release, submits them to VirusTotal (tag pushes only) |
+| `build-windows` | tag push, manual `workflow_dispatch` with `build-windows: true`, or the `build-windows` label on a PR | NSIS installer, Authenticode-signs the app exe, NSIS installer and MSI with the Certum SimplySign certificate on tag pushes and manual runs when the `CERTUM_*` secrets are set (see ADR-0033), builds a portable zip (app exe + LICENSE), uploads the NSIS installer, the MSI and the portable zip to the Release, submits them to VirusTotal (tag pushes only) |
 | `build-linux` | tag push, manual `workflow_dispatch` with `build-linux: true`, or the `build-linux` label on a PR | `.deb` + `.AppImage`, uploads to the Release |
 | `publish-updater-manifest` | after all three builds, tag push only | Generates `latest.json` (used by the in-app Tauri updater) from the release assets and uploads it, then appends the VirusTotal report links (by SHA-256) for the Windows installers to the release notes |
 | `publish-homebrew-cask` | after `build-macos`, tag push only | Pushes an updated Cask to `platzhersh/homebrew-openehr-explorer` (needs `HOMEBREW_TAP_TOKEN`; no-ops if unset) |
@@ -127,6 +127,46 @@ build in the PR's pipeline (the same artifacts-only behavior applies). Labels
 need to exist in the repo first; adding one re-runs the PR's CI. Only PRs from
 branches in this repository are built; PRs from forks are skipped.
 
+## Windows code signing
+
+Windows binaries are Authenticode-signed in the `build-windows` job with the
+Certum Open Source Code Signing certificate (SimplySign cloud, subject "Open
+Source Developer, Christian Glatthard"). See ADR-0033 for the design.
+
+- **What is signed:** the NSIS installer and the MSI (and the app exe inside
+  them) by Tauri itself through `bundle.windows.signCommand`, plus the
+  standalone app exe in a separate step (Tauri restores it unsigned after
+  bundling), which the portable zip packages. The updater `.sig` is computed
+  over the signed installer.
+- **When:** tag pushes and manual `workflow_dispatch` runs, only when
+  `CERTUM_USERNAME` and `CERTUM_TOTP_SECRET` are set. Label-triggered PR
+  builds never sign.
+- **How:** the pinned `jay0lee/certum-cloud-code-sign` action installs
+  SimplySign Desktop and logs in with a TOTP code generated from the secret,
+  which puts the certificate in the runner's cert store. A final step runs
+  `signtool verify /pa` and fails the build if a binary is unsigned.
+- **One-time setup:** in the Certum SimplySign account, enable the mobile app
+  / token authentication and copy the Base32 TOTP secret (the `secret=`
+  value of the `otpauth://` URI shown as a QR code when pairing). Store it as
+  `CERTUM_TOTP_SECRET`, and the account login as `CERTUM_USERNAME`. Treat the
+  TOTP secret like the private key: anyone holding it can sign as the
+  project.
+- **Renewal:** the certificate is valid for 365 days. Renew before it expires
+  (order date 2026-11-29), otherwise the `Verify Authenticode signatures`
+  step fails and releases stop.
+- **Updating the action:** it receives the TOTP secret. Review the diff
+  between the pinned SHA and the new one before bumping.
+- **Debugging:** do not enable the action's `debug` input on release runs; its
+  screenshots can show the login and one-time code.
+
+### False-positive reports
+
+Each release has a new hash, so signing is the lasting fix, but a new or
+unsigned build can still trip heuristic engines. Check the VirusTotal links in
+the release notes. For a flagged file, submit a false-positive report to that
+vendor with the SHA-256 and the VirusTotal report link, and record the vendor,
+date and reply in the tracking issue (OEH-129), then re-scan after a few days.
+
 ## Required secrets
 
 Most of the pipeline degrades gracefully (skips the optional step) if a
@@ -135,6 +175,7 @@ secret isn't configured, rather than failing the release:
 | Secret | Used for | Behavior if missing |
 |---|---|---|
 | `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Signing updater artifacts | Updater artifacts (`.sig`) aren't produced; auto-update won't work for that release |
+| `CERTUM_USERNAME` / `CERTUM_TOTP_SECRET` | Authenticode-signing the Windows binaries with the Certum SimplySign cloud certificate — see [Windows code signing](#windows-code-signing) and ADR-0033 | The signing steps are skipped; Windows installers ship unsigned |
 | `APPLE_CERTIFICATE` / `APPLE_CERTIFICATE_PASSWORD` / `APPLE_ID` / `APPLE_PASSWORD` / `APPLE_TEAM_ID` / `APPLE_SIGNING_IDENTITY` | macOS code signing + notarization | Falls back to ad-hoc signing (`-`); users see "unidentified developer" instead of notarized |
 | `APTABASE_APP_KEY` | Opt-in usage analytics | Analytics plugin disables itself at runtime |
 | `HOMEBREW_TAP_TOKEN` | Publishing the Homebrew Cask | `publish-homebrew-cask` skips with a notice |
