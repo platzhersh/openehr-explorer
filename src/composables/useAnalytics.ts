@@ -22,6 +22,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { useSettingsStore } from "../stores/settings";
+import { useServerStore } from "../stores/server";
 
 /** Allowed property value types — enforced by Aptabase. */
 export type AnalyticsPropValue = string | number;
@@ -136,7 +137,11 @@ export function useAnalytics() {
   async function track(event: AnalyticsEvent, props?: AnalyticsProps): Promise<void> {
     // Consent gate — if the user has not opted in, drop the event on the floor.
     if (!settings.settings.analytics_enabled) return;
-    await sendEvent(event, props);
+    // Attach the active CDR platform type (enum only — never URL/host/name) so
+    // usage can be broken down by CDR. Explicit props win; omitted when no
+    // server is active. Deliberately NOT added to `trackUngated`.
+    const serverType = useServerStore().activeServer?.server_type;
+    await sendEvent(event, serverType ? { server_type: serverType, ...props } : props);
   }
 
   /**

@@ -186,6 +186,7 @@ gated; see the **Session-counter carveout** section above.
 |---|---|---|---|
 | `session_started` | **no** | `consent` (`yes`/`no`), plus plugin `systemProps` as on every event | Total session count + opt-in rate denominator |
 | `app_launched` | yes | `version`, `os` | Platform distribution among opt-in users |
+| _all other gated events_ | yes | `server_type` (auto-attached by `track()` from the active profile when one exists, so `app_launched` only carries it once profiles have loaded; an explicit `server_type` prop, as on `server_connected` or an in-flight write captured at start, overrides it; enum only, never URL/name) | Usage breakdown by CDR platform |
 | `server_connected` | yes | `server_type` | CDR platform usage (ehrbase / better_platform / generic) |
 | `server_profile_created` | yes | `server_type` | New profile writes by CDR platform |
 | `server_profile_updated` | yes | `server_type` | Profile-edit activity |
