@@ -590,12 +590,12 @@ fn has_plaintext_secret(val: &serde_json::Value, field: &str) -> bool {
 // HTTP client helpers
 // ---------------------------------------------------------------------------
 
-/// `User-Agent` sent on every CDR request, e.g. `openehr-explorer/0.4.2`.
+/// `User-Agent` sent on CDR requests, e.g. `openehr-explorer/0.4.2`, unless the
+/// user turned it off in the global settings (`send_user_agent`).
 const USER_AGENT: &str = concat!("openehr-explorer/", env!("CARGO_PKG_VERSION"));
 
 fn build_client(_profile: &ServerProfile) -> reqwest::Client {
     reqwest::Client::builder()
-        .user_agent(USER_AGENT)
         .danger_accept_invalid_certs(false)
         .timeout(std::time::Duration::from_secs(30))
         .connect_timeout(std::time::Duration::from_secs(10))
@@ -622,13 +622,26 @@ fn normalize_bearer_token(raw: &str) -> Result<String, String> {
     Ok(token.to_string())
 }
 
+/// Set the app `User-Agent` on the request itself (not as a client default) so
+/// the Request Inspector, which captures headers before sending, shows it.
+fn apply_user_agent(req: reqwest::RequestBuilder, enabled: bool) -> reqwest::RequestBuilder {
+    if enabled {
+        req.header(reqwest::header::USER_AGENT, USER_AGENT)
+    } else {
+        req
+    }
+}
+
 fn build_request(
     client: &reqwest::Client,
     method: reqwest::Method,
     url: &str,
     auth: &AuthMethod,
 ) -> reqwest::RequestBuilder {
-    let req = client.request(method, url);
+    let req = apply_user_agent(
+        client.request(method, url),
+        crate::settings::send_user_agent_enabled(),
+    );
     match auth {
         AuthMethod::None => req,
         AuthMethod::Basic { username, password } => req.basic_auth(username, Some(password)),
@@ -1020,6 +1033,21 @@ pub fn create_client(profile: &ServerProfile) -> reqwest::Client {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn apply_user_agent_respects_toggle() {
+        let client = reqwest::Client::new();
+        let on = super::apply_user_agent(client.get("http://localhost/"), true)
+            .build()
+            .unwrap();
+        assert_eq!(
+            on.headers().get(reqwest::header::USER_AGENT).unwrap(),
+            super::USER_AGENT
+        );
+        let off = super::apply_user_agent(client.get("http://localhost/"), false)
+            .build()
+            .unwrap();
+        assert!(off.headers().get(reqwest::header::USER_AGENT).is_none());
+    }
 
     #[test]
     fn normalize_bearer_token_cleans_and_rejects() {

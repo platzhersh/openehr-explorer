@@ -30,6 +30,7 @@ const form = ref<GlobalSettings>({
   tours_enabled: true,
   completed_tours: [],
   last_seen_version: null,
+  send_user_agent: true,
 });
 const saving = ref(false);
 const saveResult = ref<string | null>(null);
@@ -135,6 +136,23 @@ function viewWhatsNew() {
             Used for resolving external codes (SNOMED CT, LOINC, etc.) unless a server profile
             overrides it. Leave empty to disable code resolution globally.
             <a href="#" @click.prevent="openUrl(TX_DOCS_URL)">Which server should I use?</a>
+          </p>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3>Network</h3>
+        <div class="section-divider"></div>
+
+        <div class="form-group">
+          <ToggleSwitch
+            v-model="form.send_user_agent"
+            label="Identify openEHR Explorer to servers (User-Agent)"
+          />
+          <p class="form-help">
+            When enabled, requests to openEHR servers carry a
+            <code>User-Agent: openehr-explorer/&lt;version&gt;</code> header so server operators can
+            tell which client is connecting. Turn off to send no User-Agent.
           </p>
         </div>
       </div>
