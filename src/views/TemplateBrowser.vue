@@ -105,12 +105,14 @@ async function confirmDeleteTemplate() {
   deleteError.value = null;
   try {
     await templateStore.deleteTemplate(serverId, templateId);
+    void analytics.track("template_lifecycle_changed", { action: "delete", outcome: "success" });
     showDeleteConfirm.value = false;
     clearTemplateDetail();
     await router.push({ name: "templates" });
     await templateStore.fetchTemplates(serverId);
   } catch (e) {
     deleteError.value = String(e);
+    void analytics.track("template_lifecycle_changed", { action: "delete", outcome: "error" });
   } finally {
     deleting.value = false;
   }
@@ -142,11 +144,13 @@ async function confirmRetireTemplate() {
   try {
     if (action === "retire") await templateStore.retireTemplate(serverId, templateId);
     else await templateStore.unretireTemplate(serverId, templateId);
+    void analytics.track("template_lifecycle_changed", { action, outcome: "success" });
     retireAction.value = null;
     retireNotice.value = `Template ${templateId} ${action}d.`;
     await templateStore.fetchTemplates(serverId);
   } catch (e) {
     retireError.value = String(e);
+    void analytics.track("template_lifecycle_changed", { action, outcome: "error" });
   } finally {
     retiring.value = false;
   }

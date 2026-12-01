@@ -387,8 +387,10 @@ async function handleValidate() {
       resolveSubmitTemplateId(),
       buildSubmitPayload(),
     );
+    void analytics.track("composition_validated", { outcome: result.valid ? "valid" : "invalid" });
     if (run === validationRun) validationResult.value = result;
   } catch (e) {
+    void analytics.track("composition_validated", { outcome: "error" });
     if (run === validationRun) validationFailure.value = String(e);
   } finally {
     if (run === validationRun) validating.value = false;
@@ -634,7 +636,7 @@ async function submitCompositionPayload(
     );
     success.value = `Composition updated successfully! New version: ${result}`;
     console.log("Update successful:", result);
-    void analytics.track("composition_edited");
+    void analytics.track("composition_edited", { outcome: "success" });
     return result;
   }
 
@@ -647,7 +649,7 @@ async function submitCompositionPayload(
   );
   success.value = `Composition created successfully! UID: ${result}`;
   console.log("Create successful:", result);
-  void analytics.track("composition_created");
+  void analytics.track("composition_created", { outcome: "success" });
   return result;
 }
 
@@ -711,6 +713,9 @@ async function handleSubmit() {
     }, 2000);
   } catch (e) {
     console.error("Composition submission error:", e);
+    void analytics.track(isEditMode.value ? "composition_edited" : "composition_created", {
+      outcome: "error",
+    });
     error.value = String(e);
     responseSummaryLine.value = `Error: ${e}`;
     responsePayload.value = null;

@@ -10,6 +10,7 @@ import { useUpdateStore } from "./stores/update";
 import { useTourStore } from "./stores/tour";
 import { useWhatsNewStore } from "./stores/whatsNew";
 import { useAnalytics } from "./composables/useAnalytics";
+import { updateCheckResult } from "./lib/analyticsProps";
 import { pathForShortcutKey } from "./lib/navShortcuts";
 import AppSidebar from "./components/AppSidebar.vue";
 import ServerSwitcher from "./components/ServerSwitcher.vue";
@@ -198,7 +199,12 @@ onMounted(async () => {
 
   unlistenMenuCheckForUpdates = await listen("check-for-updates-requested", () => {
     void analytics.track("update_check_triggered", { source: "menu" });
-    void updateStore.checkForUpdates();
+    void updateStore.checkForUpdates().then(() => {
+      void analytics.track("update_check_completed", {
+        source: "menu",
+        result: updateCheckResult(updateStore.status),
+      });
+    });
   });
 
   if (!settingsStore.settings.analytics_consent_asked) {

@@ -5,6 +5,7 @@ import { useServerStore } from "../stores/server";
 import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stores/query";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
+import { bucketDurationMs, bucketRowCount } from "../lib/analyticsProps";
 import { useVirtualList } from "../composables/useVirtualList";
 import { isMacPlatform } from "../lib/navShortcuts";
 import AqlEditor from "../components/AqlEditor.vue";
@@ -181,9 +182,20 @@ watch(contextTemplateId, async (templateId) => {
 
 async function runQuery() {
   if (!serverStore.activeServerId || !queryText.value.trim()) return;
+  const startedAt = performance.now();
   await queryStore.executeAql(serverStore.activeServerId, queryText.value);
-  // Feature-adoption ping only — NEVER include the query text itself.
-  void analytics.track("aql_executed");
+  const duration = bucketDurationMs(performance.now() - startedAt);
+  // Feature-adoption ping only — NEVER include the query text itself. Result
+  // size and duration are bucketed, never exact.
+  if (queryStore.error) {
+    void analytics.track("aql_executed", { outcome: "error", duration });
+  } else {
+    void analytics.track("aql_executed", {
+      outcome: "success",
+      row_count: bucketRowCount(queryStore.result?.rows.length ?? 0),
+      duration,
+    });
+  }
 }
 
 function formatQuery() {

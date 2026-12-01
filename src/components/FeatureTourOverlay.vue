@@ -124,6 +124,15 @@ function handleReposition() {
   if (el) updateRect(el);
 }
 
+// One `tour_started` per tour run (auto-start or replay), so completion rate
+// can be computed against tours that actually opened.
+watch(
+  () => tourStore.activeTourId,
+  (tourId) => {
+    if (tourId) void analytics.track("tour_started", { tour_id: tourId });
+  },
+);
+
 // Wrap the store's skip/next actions rather than binding to them directly —
 // these are the only two points a user genuinely ends a tour (as opposed to
 // the store's internal skipStep(), which fires when a step's target never

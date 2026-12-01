@@ -7,6 +7,7 @@
 import { computed, nextTick, onUnmounted, ref, useId, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { useTxServers } from "../composables/useTxServers";
+import { useAnalytics } from "../composables/useAnalytics";
 import { filterTxServers, sameUrl, type TxServer } from "../lib/txServers";
 
 const props = defineProps<{
@@ -128,6 +129,8 @@ function onFocusOut(e: FocusEvent) {
 
 const targetUrl = computed(() => (modelValue.value?.trim() || props.fallbackUrl || "").trim());
 
+const analytics = useAnalytics();
+
 async function testServer() {
   const tested = targetUrl.value;
   testing.value = true;
@@ -135,8 +138,10 @@ async function testServer() {
   try {
     const text = await invoke<string>("test_tx_server", { url: tested });
     // Drop a stale result if the user switched URL while the test ran.
+    void analytics.track("terminology_server_tested", { outcome: "success" });
     if (tested === targetUrl.value) testResult.value = { ok: true, text };
   } catch (e) {
+    void analytics.track("terminology_server_tested", { outcome: "error" });
     if (tested === targetUrl.value) testResult.value = { ok: false, text: String(e) };
   } finally {
     testing.value = false;

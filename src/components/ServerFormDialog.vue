@@ -3,6 +3,7 @@ import { ref, computed, watch } from "vue";
 import { useServerStore, type ServerProfile, type ServerProfileInput } from "../stores/server";
 import { useSettingsStore } from "../stores/settings";
 import { useAnalytics } from "../composables/useAnalytics";
+import { classifyConnectionError } from "../lib/analyticsProps";
 import SearchableSelect, { type SearchableSelectOption } from "./SearchableSelect.vue";
 import LockIcon from "./LockIcon.vue";
 import CollapsibleSection from "./CollapsibleSection.vue";
@@ -246,6 +247,13 @@ async function save() {
   // create is recorded.
   const wasCreating = editingExistingId.value === null;
   const serverType = form.value.server_type;
+  // Profile shape (enums only): auth type and whether a custom API path prefix
+  // is set — a hint at non-standard CDR deployments. Never the prefix itself.
+  const profileProps = {
+    server_type: serverType,
+    auth_method: form.value.auth_method.type,
+    has_api_path_prefix: form.value.api_path_prefix?.trim() ? "yes" : "no",
+  };
   testResult.value = null;
   testError.value = null;
   saving.value = true;
@@ -254,9 +262,9 @@ async function save() {
     if (wasCreating) {
       // Platform-distribution signal — server_type is a known enum so it's
       // safe to include. Never URL, name, or auth material.
-      void analytics.track("server_profile_created", { server_type: serverType });
+      void analytics.track("server_profile_created", profileProps);
     } else {
-      void analytics.track("server_profile_updated", { server_type: serverType });
+      void analytics.track("server_profile_updated", profileProps);
     }
     emit("saved");
     handleClose();
@@ -273,8 +281,19 @@ async function testConnection() {
   try {
     // For unsaved profiles (or profiles being edited), use unsaved connection test
     testResult.value = await serverStore.testUnsavedConnection(form.value);
+    void analytics.track("server_connection_tested", {
+      server_type: form.value.server_type,
+      auth_method: form.value.auth_method.type,
+      outcome: "success",
+    });
   } catch (e) {
     testError.value = String(e);
+    void analytics.track("server_connection_tested", {
+      server_type: form.value.server_type,
+      auth_method: form.value.auth_method.type,
+      outcome: "error",
+      reason: classifyConnectionError(e),
+    });
   }
 }
 
