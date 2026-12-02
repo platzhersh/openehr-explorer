@@ -632,6 +632,21 @@ const navGroups = [
       <section id="changelog">
         <h2><a class="heading-anchor" href="#changelog">Changelog</a></h2>
 
+        <h3 id="v0-12-0"><a class="heading-anchor" href="#v0-12-0">v0.12.0 &mdash; Better Platform Admin &amp; Terminology Picker</a></h3>
+        <ul>
+          <li><strong>Better Platform Templates:</strong> Templates can now be deleted, retired and unretired through the vendor admin APIs, and the Template Browser can filter by tags. FLAT paths now index repeatable nodes correctly</li>
+          <li><strong>Better Platform Compositions:</strong> Deleted compositions can be restored, and a composition can be validated without saving it</li>
+          <li><strong>Better Platform Servers:</strong> Admin credentials are now shown on the server profile</li>
+          <li><strong>Terminology Server:</strong> Pick a terminology server from a searchable list based on the HL7 registry, with a new docs chapter</li>
+          <li><strong>AQL:</strong> Template path autocomplete now works, AQL paths are shown beside FLAT paths, and result export is fixed and now also offers JSON</li>
+          <li><strong>Servers:</strong> Clicking a server card selects it as the active server, and FerroEHR and Cadasto are documented as server types</li>
+          <li><strong>Inspector:</strong> Requests now show the User-Agent, which the app sends as <code>openehr-explorer</code> on CDR requests (can be turned off in Settings), and request history is kept when you switch server profile</li>
+          <li><strong>Composition Viewer:</strong> Nodes that share a node ID are no longer mislabeled</li>
+          <li><strong>Linux:</strong> The AppImage now embeds zsync update information</li>
+          <li><strong>Windows:</strong> MSI and portable zip downloads are now published alongside the NSIS installer, and Windows binaries are code-signed</li>
+          <li><strong>Docs:</strong> Every section heading now has a permalink</li>
+        </ul>
+
         <h3 id="v0-11-0"><a class="heading-anchor" href="#v0-11-0">v0.11.0 &mdash; Template Overwrite &amp; Inspector Polish</a></h3>
         <ul>
           <li><strong>Template Upload:</strong> Uploading an OPT for a template that already exists can now overwrite it, and a duplicate upload to Better Platform is treated as &ldquo;nothing changed&rdquo; instead of an error</li>
