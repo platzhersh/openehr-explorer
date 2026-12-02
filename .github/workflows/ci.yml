@@ -755,6 +755,12 @@ jobs:
             desc "Browse, query, and inspect any openEHR CDR"
             homepage "https://openehr-explorer.dev/"
 
+            livecheck do
+              url :url
+              strategy :github_latest
+            end
+
+            auto_updates true
             depends_on macos: ">= :catalina"
 
             app "openEHR Explorer.app"
@@ -765,16 +771,6 @@ jobs:
               "~/Library/Preferences/com.openehr-explorer.plist",
               "~/Library/Saved Application State/com.openehr-explorer.savedState",
             ]
-
-            # TODO(OEH-7): remove this caveat once release builds are notarized.
-            caveats <<~EOS
-              openEHR Explorer is not yet notarized by Apple. On first launch, macOS
-              Gatekeeper will report the app as damaged. To fix this, run:
-
-                xattr -cr "/Applications/openEHR Explorer.app"
-
-              Then open the app normally. This is a one-time step per install.
-            EOS
           end
           EOF
           )
