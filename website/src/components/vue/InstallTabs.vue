@@ -170,7 +170,7 @@ onMounted(() => {
     detected.value = d;
     active.value = d;
   }
-  loadRelease();
+  void loadRelease();
 });
 </script>
 
