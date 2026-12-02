@@ -58,8 +58,18 @@ case "$ARCH_NAME" in
 esac
 UPDATE_INFO="gh-releases-zsync|platzhersh|openehr-explorer|latest|openEHR.Explorer_*_${ASSET_ARCH}.AppImage.zsync"
 
-ARCH="$ARCH_NAME" ./appimagetool --appimage-extract-and-run -u "$UPDATE_INFO" squashfs-root "$APPIMAGE"
+# Tauri names the file "openEHR Explorer_<ver>_<arch>.AppImage" (with a space), but GitHub
+# publishes it with dots. zsyncmake records the local file name, so repack under the
+# published name or delta updates would point at a file that does not exist.
+OUT="${APPIMAGE// /.}"
+rm -f "$OUT.zsync"
+
+ARCH="$ARCH_NAME" ./appimagetool --appimage-extract-and-run -u "$UPDATE_INFO" squashfs-root "$OUT"
 rm -rf squashfs-root appimagetool
+if [[ "$OUT" != "$APPIMAGE" ]]; then
+  rm -f "$APPIMAGE" "$APPIMAGE.sig"
+  APPIMAGE="$OUT"
+fi
 
 # appimagetool silently skips the .zsync file when zsyncmake is missing.
 if [[ ! -f "$APPIMAGE.zsync" ]]; then
