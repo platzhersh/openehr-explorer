@@ -6,8 +6,12 @@
 # present on every Linux desktop, so the system copy is used instead.
 #
 # Usage: strip-appimage-wayland.sh [appimage-dir]
+# The repacked AppImage embeds zsync update information (OEH-99) so AppImageUpdate
+# and similar tools can update it, and a matching .AppImage.zsync is written next to
+# it (needs `zsyncmake`, apt package `zsync`).
 # If TAURI_SIGNING_PRIVATE_KEY is set, the repacked AppImage is re-signed so the
-# updater signature (.AppImage.sig) stays valid.
+# updater signature (.AppImage.sig) stays valid. Signing must stay after the repack:
+# the embedded update information changes the file.
 set -euo pipefail
 
 DIR="${1:-src-tauri/target/release/bundle/appimage}"
@@ -47,8 +51,21 @@ curl --proto "=https" --tlsv1.2 -fsSL -o appimagetool \
 echo "${APPIMAGETOOL_SHA256}  appimagetool" | sha256sum -c -
 chmod +x appimagetool
 
-ARCH="$ARCH_NAME" ./appimagetool --appimage-extract-and-run squashfs-root "$APPIMAGE"
+# Release assets are named e.g. openEHR.Explorer_0.9.5_amd64.AppImage (dots, not spaces).
+case "$ARCH_NAME" in
+  x86_64) ASSET_ARCH=amd64 ;;
+  aarch64) ASSET_ARCH=aarch64 ;;
+esac
+UPDATE_INFO="gh-releases-zsync|platzhersh|openehr-explorer|latest|openEHR.Explorer_*_${ASSET_ARCH}.AppImage.zsync"
+
+ARCH="$ARCH_NAME" ./appimagetool --appimage-extract-and-run -u "$UPDATE_INFO" squashfs-root "$APPIMAGE"
 rm -rf squashfs-root appimagetool
+
+# appimagetool silently skips the .zsync file when zsyncmake is missing.
+if [[ ! -f "$APPIMAGE.zsync" ]]; then
+  echo "Expected $APPIMAGE.zsync was not generated (is zsyncmake installed?)" >&2
+  exit 1
+fi
 
 if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
   rm -f "$APPIMAGE.sig"
