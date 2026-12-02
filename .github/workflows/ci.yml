@@ -471,8 +471,8 @@ jobs:
 
       # OEH-92: bundled libwayland breaks EGL on recent distros (Ubuntu 26.04).
       # Repack before upload and re-sign so the updater signature stays valid.
-      - name: Install desktop-file-utils (required by appimagetool)
-        run: sudo apt-get install -y desktop-file-utils
+      - name: Install desktop-file-utils and zsync (required by appimagetool)
+        run: sudo apt-get install -y desktop-file-utils zsync
 
       - name: Strip bundled libwayland from AppImage
         run: bash scripts/strip-appimage-wayland.sh
@@ -542,6 +542,13 @@ jobs:
           path: src-tauri/target/release/bundle/appimage/*.AppImage.sig
           if-no-files-found: warn
 
+      - name: Upload AppImage zsync file
+        uses: actions/upload-artifact@v6
+        with:
+          name: openehr-explorer-linux-appimage-zsync
+          path: src-tauri/target/release/bundle/appimage/*.AppImage.zsync
+          if-no-files-found: error
+
       - name: Upload to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v3
@@ -550,6 +557,7 @@ jobs:
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/appimage/*.AppImage.sig
+            src-tauri/target/release/bundle/appimage/*.AppImage.zsync
 
   publish-updater-manifest:
     name: Publish updater manifest (latest.json)
