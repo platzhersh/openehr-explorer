@@ -215,7 +215,7 @@ onMounted(() => {
         <div class="panel-head">
           <p class="tagline">{{ os.tagline }}</p>
           <a :href="href(os.primary)" class="btn-download" :download="findAsset(os.primary) ? '' : undefined">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" />
             </svg>
             <span>{{ os.primary.label }}</span>
@@ -329,12 +329,11 @@ onMounted(() => {
 }
 
 .panel {
-  background: linear-gradient(180deg, var(--surface) 0%, var(--bg-secondary) 100%);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 16px;
   padding: 36px 32px 28px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
-}
+  }
 
 .panel-main {
   display: grid;
@@ -357,28 +356,27 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 16px 32px;
-  border-radius: 10px;
-  background: var(--hero-gradient);
-  color: #0d1117;
-  font-size: 1.1rem;
-  font-weight: 600;
+  gap: 8px;
+  padding: 12px 28px;
+  border-radius: var(--radius);
+  background: var(--primary-dim);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 500;
   text-decoration: none;
-  box-shadow: 0 6px 20px rgba(100, 255, 218, 0.2);
   transition:
-    transform 0.15s,
-    box-shadow 0.15s;
+    background-color 0.2s,
+    color 0.2s;
 }
 
 .btn-download:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 28px rgba(100, 255, 218, 0.3);
+  background: var(--primary);
+  color: var(--bg);
   text-decoration: none;
 }
 
 .btn-download:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--primary);
   outline-offset: 3px;
 }
 
@@ -507,9 +505,6 @@ onMounted(() => {
   .btn-download,
   .tab {
     transition: none;
-  }
-  .btn-download:hover {
-    transform: none;
   }
 }
 </style>
