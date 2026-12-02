@@ -230,18 +230,9 @@ const screenshots = [
       <div class="quickstart-inner">
         <h3>macOS (Homebrew)</h3>
         <CodeBlock client:load segments={[{ cmd: "brew install --cask platzhersh/openehr-explorer/openehr-explorer" }]} />
-        <p class="quickstart-note">
-          Not yet notarized by Apple &mdash; on first launch, run <code>xattr -cr "/Applications/openEHR Explorer.app"</code> if macOS reports
-          the app as damaged.
-        </p>
 
         <h3>Direct Download</h3>
         <div class="code-block"><a href="https://github.com/platzhersh/openehr-explorer/releases">Download from GitHub Releases</a></div>
-        <p class="quickstart-note">
-          macOS: not yet notarized by Apple &mdash; if Gatekeeper reports the app as damaged on first launch, see <a
-            href={`${BASE}docs.html#troubleshooting`}>Troubleshooting</a
-          >.
-        </p>
 
         <h3>Windows (Scoop)</h3>
         <CodeBlock

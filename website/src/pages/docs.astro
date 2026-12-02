@@ -92,7 +92,7 @@ const navGroups = [
           DMG and drag openEHR Explorer to your Applications folder. Or install via Homebrew:
         </p>
         <CodeBlock client:load segments={[{ cmd: "brew install --cask platzhersh/openehr-explorer/openehr-explorer" }]} />
-        <p>Not yet notarized by Apple — see <a href="#troubleshooting">Troubleshooting</a> if macOS reports the app as damaged on first launch.</p>
+        <p>Releases are signed with an Apple Developer ID and notarized by Apple, so macOS opens them without a Gatekeeper warning. Older releases weren't notarized &mdash; see <a href="#troubleshooting">Troubleshooting</a> if macOS reports the app as damaged.</p>
 
         <h3 id="windows"><a class="heading-anchor" href="#windows">Windows</a></h3>
         <p>
@@ -619,9 +619,9 @@ const navGroups = [
         <p>Ensure the template has been uploaded to the CDR. Go to Template Browser, verify the template appears in the list, and try again.</p>
 
         <h3 id="macos-openehr-explorer-is-damaged-and-can-t-be-opened-gatekeeper"><a class="heading-anchor" href="#macos-openehr-explorer-is-damaged-and-can-t-be-opened-gatekeeper">macOS: "openEHR Explorer is damaged and can't be opened" (Gatekeeper)</a></h3>
-        <p>Release builds aren't code-signed and notarized by Apple yet, so Gatekeeper quarantines the app on first launch and reports it as damaged &mdash; it isn't actually corrupted. Clear the quarantine attribute and open it normally:</p>
+        <p>Releases from the first notarized version onward are signed and notarized by Apple and don't need this. Older releases weren't notarized, so Gatekeeper quarantines the app on first launch and reports it as damaged &mdash; it isn't actually corrupted. Update to the latest release, or clear the quarantine attribute and open it normally:</p>
         <CodeBlock client:load segments={[{ cmd: 'xattr -cr "/Applications/openEHR Explorer.app"' }]} />
-        <p>This is a one-time step per install. <code>brew install --cask</code> prints this same instruction automatically as a caveat; direct downloads don't get a prompt, so you may need to run it yourself.</p>
+        <p>This is a one-time step per install.</p>
 
         <Callout kind="warning" title="Found a bug?">
           Please report it on <a href="https://github.com/platzhersh/openehr-explorer/issues">GitHub Issues</a>. Include the steps to reproduce,
