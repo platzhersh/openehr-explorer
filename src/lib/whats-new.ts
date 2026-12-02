@@ -27,6 +27,43 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.12.0",
+    date: "2026-12-02",
+    highlights: [
+      {
+        title: "Manage Better Platform templates",
+        description:
+          "Delete, retire and unretire templates on Better Platform, and filter the Template Browser by tags.",
+        tourId: "templates",
+        routePath: "/templates",
+      },
+      {
+        title: "Restore and validate compositions",
+        description:
+          "Bring back deleted compositions on Better Platform, and validate a composition without saving it.",
+      },
+      {
+        title: "Pick a terminology server from a list",
+        description: "Search the HL7 terminology server registry instead of typing a URL by hand.",
+        tourId: "terminology",
+        routePath: "/terminology",
+      },
+      {
+        title: "Better AQL editing and export",
+        description:
+          "Template path autocomplete, AQL paths shown beside FLAT paths, and result export that works, now with JSON.",
+        tourId: "aql",
+        routePath: "/aql",
+      },
+      {
+        title: "More in the Request Inspector",
+        description:
+          "See the User-Agent on each request, and keep your request history when you switch server profile.",
+        tourId: "inspector",
+      },
+    ],
+  },
+  {
     version: "0.11.0",
     date: "2026-11-27",
     highlights: [

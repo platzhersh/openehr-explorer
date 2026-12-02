@@ -11,6 +11,8 @@
   <a href="https://openehr-explorer.dev/"><img src="https://img.shields.io/badge/docs-openehr--explorer.dev-blue" alt="Documentation"></a>
 </p>
 
+# openEHR Explorer
+
 A cross-platform desktop application for browsing, querying, and inspecting openEHR CDR instances (EHRBase, Better Platform, etc.) — a Postman alternative built specifically for openEHR.
 
 Built with [Tauri](https://tauri.app) (Rust) + Vue 3 + TypeScript.
