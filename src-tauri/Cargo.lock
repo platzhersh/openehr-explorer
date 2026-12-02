@@ -2943,7 +2943,7 @@ dependencies = [
 
 [[package]]
 name = "openehr-explorer"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
