@@ -55,6 +55,7 @@ chmod +x appimagetool
 case "$ARCH_NAME" in
   x86_64) ASSET_ARCH=amd64 ;;
   aarch64) ASSET_ARCH=aarch64 ;;
+  *) echo "Unsupported architecture: $ARCH_NAME" >&2; exit 1 ;;
 esac
 UPDATE_INFO="gh-releases-zsync|platzhersh|openehr-explorer|latest|openEHR.Explorer_*_${ASSET_ARCH}.AppImage.zsync"
 
