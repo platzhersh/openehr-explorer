@@ -106,7 +106,7 @@ chmod +x openehr-explorer_<version>_amd64.AppImage && ./openehr-explorer_<versio
 
 > **Ubuntu 24.04+:** running an AppImage requires `libfuse2t64` (`sudo apt install libfuse2t64`). On Ubuntu, prefer the `.deb`/APT install. AppImages released before the libwayland fix (≤ v0.9.2) crash on Ubuntu 26.04 with `EGL_BAD_PARAMETER`; workaround: `./*.AppImage --appimage-extract && rm -f squashfs-root/usr/lib/libwayland-* && ./squashfs-root/AppRun`.
 
-See the [installation docs](https://openehr-explorer.dev/docs.html#installation) for troubleshooting (unsigned builds, Gatekeeper/SmartScreen warnings).
+See the [installation docs](https://openehr-explorer.dev/docs.html#installation) for troubleshooting (Gatekeeper/SmartScreen warnings).
 
 ### Windows security warnings
 
@@ -119,7 +119,7 @@ To check that your download is the genuine release:
    Get-FileHash ".\openEHR.Explorer_<version>_x64-setup.exe" -Algorithm SHA256
    ```
 2. Open the VirusTotal link in the release notes (added automatically for each tagged release) or search for the hash on virustotal.com. A handful of generic detections against a large number of clean engines is expected.
-3. Note that Windows installers are currently **not Authenticode-signed**, which is the main reason for these warnings. We are working on code signing (see the [code signing policy](#code-signing-policy)). The `.sig` files on the Releases page are updater signatures used by the in-app updater, not Windows code signatures.
+3. Windows installers are **Authenticode-signed** (see the [code signing policy](#code-signing-policy)); you can check the signature under the file's Properties → Digital Signatures. SmartScreen reputation still builds with downloads over time, so a warning is possible for new releases. The `.sig` files on the Releases page are updater signatures used by the in-app updater, not Windows code signatures.
 4. If you prefer, [build from source](#build); the repository is open.
 
 Only if the SHA-256 matches the release asset: when SmartScreen shows "Windows protected your PC", click **More info → Run anyway**. If the hash does not match, do not run the installer. Should your antivirus quarantine a file whose hash matches, please report it as a false positive to the vendor and [open an issue](https://github.com/platzhersh/openehr-explorer/issues) with the vendor name and verdict.
@@ -179,7 +179,7 @@ See the full, always-up-to-date **[Tool Comparison](https://openehr-explorer.dev
 
 ## Code signing policy
 
-> **Status:** Windows installers are currently unsigned, so Windows SmartScreen or antivirus software may warn about them (see [Windows security warnings](#windows-security-warnings)). Once the signing certificate is active, releases are signed as described below.
+> **Status:** Windows releases are Authenticode-signed as described below. Windows SmartScreen or antivirus software may still warn about new releases while download reputation builds (see [Windows security warnings](#windows-security-warnings)).
 
 Windows releases are signed with a [Certum Open Source Code Signing](https://shop.certum.eu/open-source-code-signing.html) certificate issued to the maintainer (subject "Open Source Developer, Christian Glatthard"). Only the app executable, NSIS installer and MSI built from this repository by the GitHub Actions workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on GitHub-hosted runners for release tags (and manually triggered Windows builds) are signed. When signing is configured, the build fails if a binary comes out unsigned. See [ADR-0033](docs/adr/ADR-0033-certum-simplysign-code-signing.md).
 

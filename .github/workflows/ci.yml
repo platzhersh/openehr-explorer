@@ -864,7 +864,7 @@ jobs:
               "autoupdate": {
                   "url": "https://github.com/${REPO}/releases/download/v\$version/openEHR.Explorer_\$version_x64-setup.exe"
               },
-              "notes": "openEHR Explorer is not yet notarized/Authenticode-signed. Windows SmartScreen may warn on first launch — click 'More info' > 'Run anyway'."
+              "notes": "openEHR Explorer is Authenticode-signed. Windows SmartScreen may still warn on first launch while download reputation builds — click 'More info' > 'Run anyway'."
           }
           EOF
           )
