@@ -83,12 +83,14 @@ const systems: Os[] = [
   },
 ];
 
-const active = ref<OsId>("macos");
+// null = system not identified (phone, tablet, unknown browser): nothing is
+// pre-selected, so nobody is shown a download for the wrong platform.
+const active = ref<OsId | null>(null);
 const detected = ref<OsId | null>(null);
 const release = ref<LatestRelease | null>(null);
 const version = computed(() => release.value?.version ?? null);
 
-const os = computed(() => systems.find((s) => s.id === active.value) ?? systems[0]);
+const os = computed(() => systems.find((s) => s.id === active.value) ?? null);
 
 function detectOS(): OsId | null {
   const ua = (navigator.userAgent || "").toLowerCase();
@@ -146,7 +148,7 @@ onMounted(() => {
         :class="{ active: active === s.id }"
         :aria-selected="active === s.id"
         :aria-controls="`install-panel-${s.id}`"
-        :tabindex="active === s.id ? 0 : -1"
+        :tabindex="active === s.id || (active === null && i === 0) ? 0 : -1"
         @click="active = s.id"
         @keydown="onTabKey($event, i)"
       >
@@ -169,7 +171,7 @@ onMounted(() => {
       </button>
     </div>
 
-    <div :id="`install-panel-${os.id}`" class="panel" role="tabpanel" :aria-labelledby="`install-tab-${os.id}`">
+    <div v-if="os" :id="`install-panel-${os.id}`" class="panel" role="tabpanel" :aria-labelledby="`install-tab-${os.id}`">
       <div class="panel-main">
         <div class="panel-head">
           <p class="tagline">{{ os.tagline }}</p>
@@ -218,6 +220,11 @@ onMounted(() => {
         <CodeBlock :segments="os.terminal" />
         <p v-if="os.note" class="terminal-note">{{ os.note }}</p>
       </details>
+    </div>
+
+    <div v-else class="panel panel-prompt">
+      <p class="prompt-title">Choose your system</p>
+      <p>openEHR Explorer is a desktop app. Pick the system you'll install it on to see the right download.</p>
     </div>
 
     <p class="footer-note">
@@ -293,6 +300,19 @@ onMounted(() => {
   border-radius: 16px;
   padding: 36px 32px 28px;
   }
+
+.panel-prompt {
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+.prompt-title {
+  color: var(--text);
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
 
 .panel-main {
   display: grid;
