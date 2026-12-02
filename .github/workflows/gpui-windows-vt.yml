@@ -62,7 +62,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Build GPUI PoC (release)
         working-directory: gpui-explorer
         run: cargo build --release --locked
