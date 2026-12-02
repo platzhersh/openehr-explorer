@@ -1,0 +1,70 @@
+name: Dependabot auto-merge
+
+# Squash-merges Dependabot PRs for patch and minor updates once the CI workflow
+# has finished green. Major bumps (and grouped updates, whose title carries no
+# version range) are left for manual review.
+#
+# Uses `workflow_run` instead of `gh pr merge --auto` so it works without branch
+# protection / required status checks on `main`.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge patch/minor update
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+
+          pr=$(gh api "repos/$REPO/pulls?state=open&head=${REPO%%/*}:$HEAD_BRANCH" --jq '.[0]')
+          if [ -z "$pr" ] || [ "$pr" = "null" ]; then
+            echo "No open PR for $HEAD_BRANCH; nothing to do."
+            exit 0
+          fi
+          number=$(jq -r .number <<<"$pr")
+          title=$(jq -r .title <<<"$pr")
+          author=$(jq -r .user.login <<<"$pr")
+          sha=$(jq -r .head.sha <<<"$pr")
+
+          # The PR may have been rebased/updated since this CI run.
+          if [ "$author" != "dependabot[bot]" ] || [ "$sha" != "$HEAD_SHA" ]; then
+            echo "PR #$number is not a current Dependabot PR; skipping."
+            exit 0
+          fi
+
+          if ! [[ "$title" =~ from\ v?([0-9]+)\.([0-9]+)(\.[0-9]+)?[^\ ]*\ to\ v?([0-9]+)\.([0-9]+) ]]; then
+            echo "Cannot determine update type from title '$title'; leaving for manual review."
+            exit 0
+          fi
+          from_major=${BASH_REMATCH[1]} from_minor=${BASH_REMATCH[2]}
+          to_major=${BASH_REMATCH[4]}   to_minor=${BASH_REMATCH[5]}
+
+          if [ "$from_major" != "$to_major" ]; then
+            echo "Major update; leaving for manual review."
+            exit 0
+          fi
+          # 0.x: a minor bump is semver-breaking, treat it like a major.
+          if [ "$from_major" = "0" ] && [ "$from_minor" != "$to_minor" ]; then
+            echo "0.x minor update (breaking by semver); leaving for manual review."
+            exit 0
+          fi
+
+          echo "Merging PR #$number: $title"
+          gh pr merge "$number" --repo "$REPO" --squash --match-head-commit "$sha"
