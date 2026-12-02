@@ -54,7 +54,12 @@ onMounted(() => {
 </script>
 
 <template>
-  <a :href="href" class="btn btn-primary">{{ label }}</a>
+  <a :href="href" class="btn btn-primary">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" />
+    </svg>
+    <span>{{ label }}</span>
+  </a>
 </template>
 
 <style scoped>
