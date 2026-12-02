@@ -763,6 +763,12 @@ jobs:
             desc "Browse, query, and inspect any openEHR CDR"
             homepage "https://openehr-explorer.dev/"
 
+            livecheck do
+              url :url
+              strategy :github_latest
+            end
+
+            auto_updates true
             depends_on macos: ">= :catalina"
 
             app "openEHR Explorer.app"
