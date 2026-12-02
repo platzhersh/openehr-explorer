@@ -28,16 +28,16 @@
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
-    "@codemirror/commands": "6.11.1",
+    "@codemirror/commands": "6.11.2",
     "@codemirror/lang-sql": "6.10.0",
     "@codemirror/language": "6.13.1",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.15",
     "@lezer/highlight": "1.2.5",
-    "@tauri-apps/api": "2.12.4",
-    "@tauri-apps/plugin-dialog": "2.8.4",
-    "@tauri-apps/plugin-fs": "2.7.1",
-    "@tauri-apps/plugin-opener": "2.7.2",
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-dialog": "2.9.0",
+    "@tauri-apps/plugin-fs": "2.8.0",
+    "@tauri-apps/plugin-opener": "2.7.3",
     "@tauri-apps/plugin-process": "2.4.0",
     "@tauri-apps/plugin-updater": "2.14.1",
     "codemirror": "6.0.2",
@@ -50,7 +50,7 @@
     "@storybook/addon-a11y": "10.6.6",
     "@storybook/addon-docs": "10.6.6",
     "@storybook/vue3-vite": "10.6.6",
-    "@tauri-apps/cli": "2.12.4",
+    "@tauri-apps/cli": "2.13.0",
     "@vitejs/plugin-vue": "6.0.10",
     "@vue/content-mapper": "4.0.0-alpha.3",
     "oxfmt": "0.77.0",
@@ -59,7 +59,7 @@
     "storybook": "10.6.6",
     "typescript": "7.1.0-beta",
     "vite": "8.3.6",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "overrides": {
     "typescript": "7.1.0-beta"

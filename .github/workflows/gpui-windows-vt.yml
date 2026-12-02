@@ -66,7 +66,7 @@ jobs:
       - name: Build GPUI PoC (release)
         working-directory: gpui-explorer
         run: cargo build --release --locked
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: openehr-explorer-gpui-windows
           path: gpui-explorer/target/release/openehr-explorer-gpui.exe
