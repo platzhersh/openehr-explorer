@@ -7,7 +7,7 @@ import FeatureCard from "../components/FeatureCard.astro";
 import DownloadButton from "../components/vue/DownloadButton.vue";
 import DownloadsSparkline from "../components/vue/DownloadsSparkline.vue";
 import ScreenshotGallery from "../components/vue/ScreenshotGallery.vue";
-import CodeBlock from "../components/vue/CodeBlock.vue";
+import InstallTabs from "../components/vue/InstallTabs.vue";
 
 // Root-relative, base-prefixed — see SiteHeader.astro for why a plain
 // relative path like "assets/..." or "docs.html" isn't safe here.
@@ -233,43 +233,7 @@ const screenshots = [
     <section class="quickstart" id="quickstart">
       <h2 class="section-heading">Get started in 30 seconds</h2>
       <div class="quickstart-inner">
-        <h3>macOS (Homebrew)</h3>
-        <CodeBlock client:load segments={[{ cmd: "brew install --cask platzhersh/openehr-explorer/openehr-explorer" }]} />
-
-        <h3>Direct Download</h3>
-        <div class="code-block"><a href="https://github.com/platzhersh/openehr-explorer/releases">Download from GitHub Releases</a></div>
-
-        <h3>Windows (Scoop)</h3>
-        <CodeBlock
-          client:load
-          segments={[
-            { cmd: "scoop bucket add openehr-explorer https://github.com/platzhersh/scoop-openehr-explorer" },
-            { cmd: "scoop install openehr-explorer" },
-          ]}
-        />
-        <p class="quickstart-note">
-          Authenticode-signed (Open Source Developer certificate). SmartScreen may still warn while download reputation builds &mdash; click
-          &ldquo;More info&rdquo; &rarr; &ldquo;Run anyway&rdquo;. winget support is planned.
-        </p>
-
-        <h3>Linux (apt)</h3>
-        <CodeBlock
-          client:load
-          segments={[
-            {
-              cmd: "curl -fsSL https://raw.githubusercontent.com/platzhersh/apt-openehr-explorer/main/openehr-explorer.gpg | sudo gpg --dearmor -o /usr/share/keyrings/openehr-explorer.gpg",
-            },
-            {
-              cmd: 'echo "deb [signed-by=/usr/share/keyrings/openehr-explorer.gpg] https://raw.githubusercontent.com/platzhersh/apt-openehr-explorer/main stable main" | sudo tee /etc/apt/sources.list.d/openehr-explorer.list',
-            },
-            { cmd: "sudo apt update && sudo apt install open-ehr-explorer" },
-          ]}
-        />
-        <p class="quickstart-note">
-          Debian/Ubuntu (amd64) &mdash; future releases arrive via <code>apt upgrade</code>. Prefer a one-off install or another distro? Grab the <code
-            >.deb</code
-          >/<code>.AppImage</code> directly &mdash; see <a href={`${BASE}docs.html#installation`}>Installation</a>.
-        </p>
+        <InstallTabs client:load />
       </div>
     </section>
 
@@ -498,41 +462,6 @@ const screenshots = [
     max-width: 800px;
     margin: 0 auto;
   }
-  .quickstart-inner h3 {
-    font-size: 1.1rem;
-    font-weight: 600;
-    margin-bottom: 12px;
-    margin-top: 32px;
-    color: var(--text);
-  }
-  .quickstart-inner h3:first-of-type {
-    margin-top: 0;
-  }
-  .code-block {
-    background: var(--code-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 16px 20px;
-    font-family: var(--font-mono);
-    font-size: 14px;
-    color: var(--primary);
-    overflow-x: auto;
-    line-height: 1.7;
-  }
-  .code-block a {
-    color: var(--primary);
-  }
-  .quickstart-note {
-    margin-top: 8px;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-  }
-  .quickstart-note code {
-    font-family: var(--font-mono);
-    font-size: 0.85em;
-    color: var(--text-secondary);
-  }
-
   .ecosystem {
     background: var(--surface);
     padding: 40px 24px;
