@@ -20,8 +20,7 @@ jobs:
   automerge:
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.actor.login == 'dependabot[bot]'
+      github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Merge patch/minor update
@@ -43,6 +42,8 @@ jobs:
           author=$(jq -r .user.login <<<"$pr")
           sha=$(jq -r .head.sha <<<"$pr")
 
+          # Trust the PR author as reported by the API, not the (forgeable /
+          # re-run-dependent) workflow_run actor or branch name.
           # The PR may have been rebased/updated since this CI run.
           if [ "$author" != "dependabot[bot]" ] || [ "$sha" != "$HEAD_SHA" ]; then
             echo "PR #$number is not a current Dependabot PR; skipping."
