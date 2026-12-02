@@ -183,6 +183,10 @@ Windows releases are signed with a [Certum Open Source Code Signing](https://sho
 
 - **Privacy:** the app talks to the openEHR servers you configure and to GitHub Releases for update checks. Release builds that include an Aptabase app key also send anonymous analytics to [Aptabase](https://aptabase.com/): a single `session_started` event per launch is sent regardless of your consent choice (once you have answered the consent dialog). Its only property is that choice, but Aptabase's built-in session metadata, including app version and OS, accompanies it. All usage and error events are sent only if you opt in under Settings. See the [privacy policy](https://openehr-explorer.dev/privacy.html), [ADR-0018](docs/adr/ADR-0018-aptabase-opt-in-usage-analytics.md) and [PRD-0016](docs/prd/PRD-0016-non-intrusive-install-tracking.md).
 
+## Security
+
+Security fixes are provided for the latest release only. To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
 ## License
 
 Apache 2.0 — see [LICENSE](LICENSE) for details.
