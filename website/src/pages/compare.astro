@@ -868,42 +868,50 @@ import SimpleFooter from "../components/SimpleFooter.astro";
 
   .summary {
     margin-top: 56px;
-    padding: 32px;
+    padding: 28px;
     background: var(--surface);
-    border: 1px solid var(--primary);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--primary-dim);
     border-radius: 10px;
-    position: relative;
-    overflow: hidden;
-  }
-  .summary::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(135deg, var(--primary-bg) 0%, transparent 60%);
-    pointer-events: none;
   }
   .summary h2 {
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 600;
-    color: var(--primary);
+    color: var(--text);
     margin-bottom: 20px;
-    position: relative;
   }
   .summary-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 20px;
-    position: relative;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    counter-reset: summary-item;
+  }
+  .summary-item {
+    counter-increment: summary-item;
+    padding: 16px 18px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .summary-item::before {
+    content: counter(summary-item, decimal-leading-zero);
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--primary);
+    margin-bottom: 8px;
   }
   .summary-item strong {
     display: block;
-    font-size: 13px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
     color: var(--text);
-    margin-bottom: 4px;
+    margin-bottom: 6px;
   }
   .summary-item p {
-    font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 13px;
     color: var(--text-secondary);
     line-height: 1.6;
   }
