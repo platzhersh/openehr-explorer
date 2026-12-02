@@ -1,15 +1,22 @@
 <script setup lang="ts">
 // Detects the visitor's OS and swaps the primary CTA's label to match
 // (e.g. "Download for macOS"), ported 1:1 from the vanilla-JS IIFE that
-// used to live at the bottom of index.html.
-import { onMounted, ref } from "vue";
+// used to live at the bottom of index.html. Once the latest release has
+// loaded, the button links straight to that OS's installer; until then
+// (or on mobile / if the lookup fails) it goes to the Releases page.
+import { computed, onMounted, ref } from "vue";
+import { RELEASES_URL, PRIMARY_ASSET, findAsset, loadLatestRelease, type OsId } from "../../lib/latestRelease";
 
-const label = ref("Download");
+const OS_LABEL: Record<OsId, string> = { windows: "Windows", macos: "macOS", linux: "Linux" };
 
-function platformFromString(value: string): string | null {
-  if (value.includes("win")) return "Windows";
-  if (value.includes("mac")) return "macOS";
-  if (value.includes("linux")) return "Linux";
+const os = ref<OsId | null>(null);
+const href = ref(RELEASES_URL);
+const label = computed(() => (os.value ? `Download for ${OS_LABEL[os.value]}` : "Download"));
+
+function platformFromString(value: string): OsId | null {
+  if (value.includes("win")) return "windows";
+  if (value.includes("mac")) return "macos";
+  if (value.includes("linux")) return "linux";
   return null;
 }
 
@@ -22,12 +29,12 @@ function isMobileUA(ua: string): boolean {
   return ua.includes("macintosh") || ua.includes("linux");
 }
 
-function detectFromUserAgentData(uaData: { mobile?: boolean; platform?: string } | undefined): string | null {
+function detectFromUserAgentData(uaData: { mobile?: boolean; platform?: string } | undefined): OsId | null {
   if (!uaData || uaData.mobile) return null; // phone/tablet — keep the default label
   return platformFromString((uaData.platform || "").toLowerCase());
 }
 
-function detectOS(): string | null {
+function detectOS(): OsId | null {
   const ua = (navigator.userAgent || "").toLowerCase();
   if (isMobileUA(ua)) return null; // phone/tablet — keep the default label
   const uaData = (navigator as Navigator & { userAgentData?: { mobile?: boolean; platform?: string } }).userAgentData;
@@ -35,13 +42,18 @@ function detectOS(): string | null {
 }
 
 onMounted(() => {
-  const os = detectOS();
-  if (os) label.value = `Download for ${os}`;
+  const detected = detectOS();
+  if (!detected) return;
+  os.value = detected;
+  void loadLatestRelease().then((release) => {
+    const asset = findAsset(release, PRIMARY_ASSET[detected]);
+    if (asset) href.value = asset.browser_download_url;
+  });
 });
 </script>
 
 <template>
-  <a href="https://github.com/platzhersh/openehr-explorer/releases" class="btn btn-primary">{{ label }}</a>
+  <a :href="href" class="btn btn-primary">{{ label }}</a>
 </template>
 
 <style scoped>

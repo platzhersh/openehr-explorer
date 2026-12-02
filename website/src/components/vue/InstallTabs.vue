@@ -9,8 +9,8 @@
 // fails, buttons fall back to the Releases page.
 import { computed, onMounted, ref } from "vue";
 import CodeBlock from "./CodeBlock.vue";
+import { RELEASES_URL, PRIMARY_ASSET, findAsset as findIn, loadLatestRelease, type LatestRelease, type OsId } from "../../lib/latestRelease";
 
-type OsId = "macos" | "windows" | "linux";
 type Segment = { comment: string } | { cmd: string };
 
 interface Download {
@@ -32,23 +32,12 @@ interface Os {
   note?: string;
 }
 
-interface ReleaseAsset {
-  name: string;
-  size: number;
-  browser_download_url: string;
-}
-
-const REPO = "platzhersh/openehr-explorer";
-const RELEASES_URL = `https://github.com/${REPO}/releases/latest`;
-const CACHE_KEY = "oe-latest-release";
-const CACHE_MS = 30 * 60 * 1000;
-
 const systems: Os[] = [
   {
     id: "macos",
     name: "macOS",
     tagline: "Apple silicon & Intel, one universal app",
-    primary: { label: "Download for macOS", hint: ".dmg", match: /_universal\.dmg$/ },
+    primary: { label: "Download for macOS", hint: ".dmg", match: PRIMARY_ASSET.macos },
     others: [],
     steps: ["Open the downloaded .dmg file", "Drag openEHR Explorer into Applications", "Launch it from Launchpad — no warnings"],
     trust: { badge: "Signed & notarized by Apple", detail: "Developer ID–signed and notarized, so macOS opens it without a Gatekeeper warning." },
@@ -59,7 +48,7 @@ const systems: Os[] = [
     id: "windows",
     name: "Windows",
     tagline: "64-bit Windows",
-    primary: { label: "Download for Windows", hint: "installer .exe", match: /_x64-setup\.exe$/ },
+    primary: { label: "Download for Windows", hint: "installer .exe", match: PRIMARY_ASSET.windows },
     others: [
       { label: "MSI package", hint: "for IT deployment", match: /_x64_en-US\.msi$/ },
       { label: "Portable ZIP", hint: "no install needed", match: /_x64-portable\.zip$/ },
@@ -77,7 +66,7 @@ const systems: Os[] = [
     id: "linux",
     name: "Linux",
     tagline: "Debian, Ubuntu and most other distros (amd64)",
-    primary: { label: "Download .deb", hint: "Debian / Ubuntu", match: /_amd64\.deb$/ },
+    primary: { label: "Download .deb", hint: "Debian / Ubuntu", match: PRIMARY_ASSET.linux },
     others: [{ label: "AppImage", hint: "any distro, no install", match: /_amd64\.AppImage$/ }],
     steps: ["Double-click the .deb to install it (or make the AppImage executable and run it)", "Open openEHR Explorer from your app menu"],
     trust: { badge: "GPG-signed apt repository", detail: "Add the apt repository once and updates arrive with your normal system updates." },
@@ -96,8 +85,8 @@ const systems: Os[] = [
 
 const active = ref<OsId>("macos");
 const detected = ref<OsId | null>(null);
-const version = ref<string | null>(null);
-const assets = ref<ReleaseAsset[]>([]);
+const release = ref<LatestRelease | null>(null);
+const version = computed(() => release.value?.version ?? null);
 
 const os = computed(() => systems.find((s) => s.id === active.value) ?? systems[0]);
 
@@ -113,8 +102,8 @@ function detectOS(): OsId | null {
   return null;
 }
 
-function findAsset(d: Download): ReleaseAsset | undefined {
-  return assets.value.find((a) => d.match.test(a.name));
+function findAsset(d: Download) {
+  return findIn(release.value, d.match);
 }
 
 function href(d: Download): string {
@@ -124,36 +113,6 @@ function href(d: Download): string {
 function size(d: Download): string {
   const a = findAsset(d);
   return a ? `${(a.size / 1024 / 1024).toFixed(1)} MB` : "";
-}
-
-function applyRelease(data: { tag_name?: string; assets?: ReleaseAsset[] }) {
-  version.value = data.tag_name?.replace(/^v/, "") ?? null;
-  assets.value = data.assets ?? [];
-}
-
-async function loadRelease() {
-  try {
-    const cached = sessionStorage.getItem(CACHE_KEY);
-    if (cached) {
-      const { at, data } = JSON.parse(cached);
-      if (Date.now() - at < CACHE_MS) return applyRelease(data);
-    }
-  } catch {
-    // sessionStorage unavailable or corrupt — fall through to a fetch.
-  }
-  try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } });
-    if (!res.ok) return;
-    const data = await res.json();
-    applyRelease(data);
-    try {
-      sessionStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), data: { tag_name: data.tag_name, assets: data.assets.map((a: ReleaseAsset) => ({ name: a.name, size: a.size, browser_download_url: a.browser_download_url })) } }));
-    } catch {
-      // Cache is best-effort.
-    }
-  } catch {
-    // Offline or rate-limited — buttons keep pointing at the Releases page.
-  }
 }
 
 function onTabKey(e: KeyboardEvent, i: number) {
@@ -170,7 +129,7 @@ onMounted(() => {
     detected.value = d;
     active.value = d;
   }
-  void loadRelease();
+  void loadLatestRelease().then((r) => (release.value = r));
 });
 </script>
 
