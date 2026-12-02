@@ -20,5 +20,80 @@ const { title, description, path, keywords } = Astro.props;
   </head>
   <body>
     <slot />
+    <script>
+      // Christmas easter egg: click the hero logo to toggle snowfall.
+      // In December the logo also gets a Santa hat (html.xmas).
+      if (new Date().getMonth() === 11) document.documentElement.classList.add("xmas");
+
+      const toggles = document.querySelectorAll<HTMLElement>("[data-snow-toggle]");
+      let canvas: HTMLCanvasElement | null = null;
+      let raf = 0;
+
+      function startSnow() {
+        const c = document.createElement("canvas");
+        c.setAttribute("aria-hidden", "true");
+        c.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999";
+        document.body.appendChild(c);
+        canvas = c;
+        const ctx = c.getContext("2d")!;
+        const dpr = window.devicePixelRatio || 1;
+        const resize = () => {
+          c.width = innerWidth * dpr;
+          c.height = innerHeight * dpr;
+        };
+        resize();
+        addEventListener("resize", resize);
+        const flakes = Array.from({ length: 140 }, () => ({
+          x: Math.random() * innerWidth,
+          y: Math.random() * innerHeight,
+          r: 1 + Math.random() * 3,
+          v: 0.5 + Math.random() * 1.5,
+          p: Math.random() * Math.PI * 2,
+        }));
+        const frame = () => {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, innerWidth, innerHeight);
+          ctx.fillStyle = "rgba(255,255,255,0.85)";
+          for (const f of flakes) {
+            f.y += f.v;
+            f.p += 0.02;
+            f.x += Math.sin(f.p) * 0.5;
+            if (f.y > innerHeight + 5) {
+              f.y = -5;
+              f.x = Math.random() * innerWidth;
+            }
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          raf = requestAnimationFrame(frame);
+        };
+        frame();
+        (c as any)._cleanup = () => removeEventListener("resize", resize);
+      }
+
+      function stopSnow() {
+        cancelAnimationFrame(raf);
+        (canvas as any)?._cleanup?.();
+        canvas?.remove();
+        canvas = null;
+      }
+
+      function toggle() {
+        if (canvas) stopSnow();
+        else if (!matchMedia("(prefers-reduced-motion: reduce)").matches) startSnow();
+        toggles.forEach((t) => t.setAttribute("aria-pressed", String(!!canvas)));
+      }
+
+      toggles.forEach((t) => {
+        t.addEventListener("click", toggle);
+        t.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggle();
+          }
+        });
+      });
+    </script>
   </body>
 </html>

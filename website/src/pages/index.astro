@@ -159,8 +159,13 @@ const screenshots = [
 
   <main>
     <section class="hero">
-      <div class="hero-logo">
+      <div class="hero-logo" data-snow-toggle role="button" tabindex="0" aria-label="Toggle snowfall" aria-pressed="false">
         <Logo size={80} />
+        <svg class="santa-hat" viewBox="0 0 64 40" width="44" height="28" aria-hidden="true">
+          <path d="M6 36 C10 10 30 2 50 12 C44 14 40 22 40 36 Z" fill="#e53935"></path>
+          <rect x="3" y="31" width="40" height="8" rx="4" fill="#fff"></rect>
+          <circle cx="52" cy="12" r="6" fill="#fff"></circle>
+        </svg>
       </div>
       <h1>openEHR Explorer</h1>
       <p class="hero-tagline">Browse, query, and inspect any openEHR CDR &mdash; no curl or Postman collection required.</p>
@@ -230,18 +235,9 @@ const screenshots = [
       <div class="quickstart-inner">
         <h3>macOS (Homebrew)</h3>
         <CodeBlock client:load segments={[{ cmd: "brew install --cask platzhersh/openehr-explorer/openehr-explorer" }]} />
-        <p class="quickstart-note">
-          Not yet notarized by Apple &mdash; on first launch, run <code>xattr -cr "/Applications/openEHR Explorer.app"</code> if macOS reports
-          the app as damaged.
-        </p>
 
         <h3>Direct Download</h3>
         <div class="code-block"><a href="https://github.com/platzhersh/openehr-explorer/releases">Download from GitHub Releases</a></div>
-        <p class="quickstart-note">
-          macOS: not yet notarized by Apple &mdash; if Gatekeeper reports the app as damaged on first launch, see <a
-            href={`${BASE}docs.html#troubleshooting`}>Troubleshooting</a
-          >.
-        </p>
 
         <h3>Windows (Scoop)</h3>
         <CodeBlock
@@ -252,8 +248,8 @@ const screenshots = [
           ]}
         />
         <p class="quickstart-note">
-          Not yet Authenticode-signed &mdash; Windows SmartScreen may warn on first launch; click &ldquo;More info&rdquo; &rarr;
-          &ldquo;Run anyway&rdquo;. winget support is planned.
+          Authenticode-signed (Open Source Developer certificate). SmartScreen may still warn while download reputation builds &mdash; click
+          &ldquo;More info&rdquo; &rarr; &ldquo;Run anyway&rdquo;. winget support is planned.
         </p>
 
         <h3>Linux (apt)</h3>
@@ -313,6 +309,26 @@ const screenshots = [
   .hero-logo {
     animation: float 4s ease-in-out infinite;
     margin-bottom: 32px;
+    position: relative;
+    display: inline-block;
+    cursor: pointer;
+  }
+  .hero-logo:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 6px;
+    border-radius: var(--radius);
+  }
+  /* Santa hat: only shown in December (see Layout.astro). */
+  .santa-hat {
+    display: none;
+    position: absolute;
+    top: -14px;
+    right: -14px;
+    transform: rotate(18deg);
+    pointer-events: none;
+  }
+  :global(html.xmas) .santa-hat {
+    display: block;
   }
   .hero h1 {
     font-size: 4rem;
