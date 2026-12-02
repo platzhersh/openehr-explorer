@@ -9,6 +9,7 @@
 // fails, buttons fall back to the Releases page.
 import { computed, onMounted, ref } from "vue";
 import CodeBlock from "./CodeBlock.vue";
+import { detectOS } from "../../lib/detectOs";
 import { RELEASES_URL, PRIMARY_ASSET, findAsset as findIn, loadLatestRelease, type LatestRelease, type OsId } from "../../lib/latestRelease";
 
 type Segment = { comment: string } | { cmd: string };
@@ -91,18 +92,6 @@ const release = ref<LatestRelease | null>(null);
 const version = computed(() => release.value?.version ?? null);
 
 const os = computed(() => systems.find((s) => s.id === active.value) ?? null);
-
-function detectOS(): OsId | null {
-  const ua = (navigator.userAgent || "").toLowerCase();
-  if (/iphone|ipad|ipod|android/.test(ua)) return null;
-  const uaData = (navigator as Navigator & { userAgentData?: { mobile?: boolean; platform?: string } }).userAgentData;
-  if (uaData?.mobile) return null;
-  const p = ((uaData?.platform || "") + " " + ua).toLowerCase();
-  if (p.includes("win")) return "windows";
-  if (p.includes("mac")) return navigator.maxTouchPoints > 1 ? null : "macos";
-  if (p.includes("linux")) return "linux";
-  return null;
-}
 
 function findAsset(d: Download) {
   return findIn(release.value, d.match);

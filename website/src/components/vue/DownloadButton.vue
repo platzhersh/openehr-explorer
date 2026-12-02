@@ -1,10 +1,10 @@
 <script setup lang="ts">
-// Detects the visitor's OS and swaps the primary CTA's label to match
-// (e.g. "Download for macOS"), ported 1:1 from the vanilla-JS IIFE that
-// used to live at the bottom of index.html. Once the latest release has
-// loaded, the button links straight to that OS's installer; until then
-// (or on mobile / if the lookup fails) it jumps to the Quick start section.
+// Labels the primary CTA for the visitor's OS (e.g. "Download for macOS",
+// detection in lib/detectOs.ts). Once the latest release has loaded, the
+// button links straight to that OS's installer; until then (or on mobile /
+// if the lookup fails) it jumps to the Quick start section.
 import { computed, onMounted, ref } from "vue";
+import { detectOS } from "../../lib/detectOs";
 import { PRIMARY_ASSET, findAsset, loadLatestRelease, type OsId } from "../../lib/latestRelease";
 
 const OS_LABEL: Record<OsId, string> = { windows: "Windows", macos: "macOS", linux: "Linux" };
@@ -13,34 +13,6 @@ const os = ref<OsId | null>(null);
 // Fallback: scroll to the install section, which lists every option.
 const href = ref("#quickstart");
 const label = computed(() => (os.value ? `Download for ${OS_LABEL[os.value]}` : "Download"));
-
-function platformFromString(value: string): OsId | null {
-  if (value.includes("win")) return "windows";
-  if (value.includes("mac")) return "macos";
-  if (value.includes("linux")) return "linux";
-  return null;
-}
-
-function isMobileUA(ua: string): boolean {
-  if (/iphone|ipad|ipod|android/.test(ua)) return true;
-  if (navigator.maxTouchPoints <= 1) return false;
-  // iPadOS's "desktop" Safari and Chrome's Android "desktop site" mode
-  // both report as a plain desktop UA (Macintosh / X11 Linux) but,
-  // unlike a real PC, expose multiple touch points.
-  return ua.includes("macintosh") || ua.includes("linux");
-}
-
-function detectFromUserAgentData(uaData: { mobile?: boolean; platform?: string } | undefined): OsId | null {
-  if (!uaData || uaData.mobile) return null; // phone/tablet — keep the default label
-  return platformFromString((uaData.platform || "").toLowerCase());
-}
-
-function detectOS(): OsId | null {
-  const ua = (navigator.userAgent || "").toLowerCase();
-  if (isMobileUA(ua)) return null; // phone/tablet — keep the default label
-  const uaData = (navigator as Navigator & { userAgentData?: { mobile?: boolean; platform?: string } }).userAgentData;
-  return detectFromUserAgentData(uaData) || platformFromString(ua);
-}
 
 onMounted(() => {
   const detected = detectOS();
