@@ -113,6 +113,14 @@ After the workflow run finishes:
   version and confirm it detects and installs the new one.
 - Check the Homebrew tap and Scoop bucket repos picked up the version bump
   (if their tokens are configured).
+- Check the website's download buttons (the hero button and the "Get started"
+  section on the landing page) point at the new installers. They look up the
+  latest release at runtime, so nothing needs bumping, but they find each file
+  by its name suffix (`_universal.dmg`, `_x64-setup.exe`, `_amd64.deb`, ...; see
+  `website/src/lib/latestRelease.ts`). If a bundle is renamed, the button
+  silently falls back to the Releases page or Quick start section instead of
+  failing, so click each OS tab once and confirm the link ends in the new
+  version. Update the patterns if the file names changed.
 
 ## Manual/ad-hoc builds (not a release)
 

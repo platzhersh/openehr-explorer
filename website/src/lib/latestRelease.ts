@@ -20,7 +20,17 @@ export interface LatestRelease {
 export const REPO = "platzhersh/openehr-explorer";
 export const RELEASES_URL = `https://github.com/${REPO}/releases/latest`;
 
-/** The installer most visitors on each OS want. */
+/**
+ * The installer most visitors on each OS want, matched by file-name suffix
+ * (the version is in the name, so the full name can't be hardcoded).
+ *
+ * These must keep matching the bundle names Tauri produces. If a name changes
+ * (different arch suffix, renamed bundle, ...) the buttons don't error: they
+ * silently fall back to the Releases page / Quick start section. The release
+ * checklist in RELEASING.md ("Verify") covers checking the buttons after each
+ * release; InstallTabs.vue also keeps its own patterns for the secondary
+ * downloads (MSI, portable ZIP, AppImage), so update both together.
+ */
 export const PRIMARY_ASSET: Record<OsId, RegExp> = {
   macos: /_universal\.dmg$/,
   windows: /_x64-setup\.exe$/,
