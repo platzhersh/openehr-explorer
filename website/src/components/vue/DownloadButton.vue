@@ -3,14 +3,15 @@
 // (e.g. "Download for macOS"), ported 1:1 from the vanilla-JS IIFE that
 // used to live at the bottom of index.html. Once the latest release has
 // loaded, the button links straight to that OS's installer; until then
-// (or on mobile / if the lookup fails) it goes to the Releases page.
+// (or on mobile / if the lookup fails) it jumps to the Quick start section.
 import { computed, onMounted, ref } from "vue";
-import { RELEASES_URL, PRIMARY_ASSET, findAsset, loadLatestRelease, type OsId } from "../../lib/latestRelease";
+import { PRIMARY_ASSET, findAsset, loadLatestRelease, type OsId } from "../../lib/latestRelease";
 
 const OS_LABEL: Record<OsId, string> = { windows: "Windows", macos: "macOS", linux: "Linux" };
 
 const os = ref<OsId | null>(null);
-const href = ref(RELEASES_URL);
+// Fallback: scroll to the install section, which lists every option.
+const href = ref("#quickstart");
 const label = computed(() => (os.value ? `Download for ${OS_LABEL[os.value]}` : "Download"));
 
 function platformFromString(value: string): OsId | null {
