@@ -680,25 +680,11 @@ import SimpleFooter from "../components/SimpleFooter.astro";
     border-radius: 10px;
     padding: 14px 16px;
     position: relative;
-    overflow: hidden;
   }
   .tool-card.highlight {
-    border-color: var(--primary);
-    background: linear-gradient(135deg, var(--surface) 0%, var(--primary-bg) 100%);
-  }
-  .tool-card.highlight::before {
-    content: "THIS APP";
-    position: absolute;
-    top: 8px;
-    right: -22px;
-    background: var(--primary);
-    color: var(--bg);
-    font-family: var(--font-mono);
-    font-size: 8px;
-    font-weight: 500;
-    letter-spacing: 0.1em;
-    padding: 2px 28px;
-    transform: rotate(35deg);
+    border-color: var(--primary-border);
+    border-top: 3px solid var(--primary);
+    background: var(--primary-bg);
   }
   .tool-name {
     font-size: 13px;
@@ -712,10 +698,9 @@ import SimpleFooter from "../components/SimpleFooter.astro";
     color: var(--primary);
   }
   .tool-type {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    color: var(--text-muted);
-    line-height: 1.4;
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.5;
   }
   .empty-header {
     background: transparent;
@@ -738,68 +723,63 @@ import SimpleFooter from "../components/SimpleFooter.astro";
     letter-spacing: 0.12em;
     text-transform: uppercase;
     color: var(--primary);
-    padding: 20px 0 8px;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 6px;
+    padding: 32px 0 10px;
+    border-bottom: 1px solid var(--primary-border);
+    margin-bottom: 0;
   }
 
   .feature-row {
     display: grid;
     grid-template-columns: 200px repeat(5, 1fr);
     gap: 8px;
-    margin-bottom: 4px;
     align-items: stretch;
+    border-bottom: 1px solid var(--border);
+    transition: background-color 0.15s;
   }
-  .feature-row:hover .cell {
-    border-color: var(--surface-hover);
-  }
-  .feature-row:hover .cell.ours {
-    border-color: var(--primary-border);
+  .feature-row:hover {
+    background: rgba(255, 255, 255, 0.03);
   }
 
   .feat-label {
     display: flex;
     align-items: center;
-    padding: 10px 14px;
-    font-size: 13px;
+    padding: 12px 14px 12px 0;
+    font-size: 14px;
     color: var(--text);
     line-height: 1.4;
   }
 
   .cell {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-direction: column;
-    padding: 10px 8px;
-    font-family: var(--font-mono);
-    font-size: 11px;
+    padding: 12px 8px;
+    font-size: 12px;
     text-align: center;
-    line-height: 1.3;
-    transition: border-color 0.15s;
-    min-height: 44px;
-    gap: 3px;
+    line-height: 1.4;
+    min-height: 52px;
+    gap: 4px;
+  }
+  .cell br {
+    display: none;
   }
   .cell.ours {
     background: var(--primary-bg);
-    border-color: var(--primary-border);
   }
 
   .yes {
     color: var(--success);
-    font-size: 16px;
+    font-size: 18px;
   }
   .no {
     color: var(--error);
-    font-size: 14px;
-    opacity: 0.8;
+    font-size: 16px;
   }
   .partial {
     color: var(--warning);
-    font-size: 13px;
+    font-size: 18px;
+    line-height: 1;
   }
   .planned {
     color: var(--planned);
@@ -812,8 +792,8 @@ import SimpleFooter from "../components/SimpleFooter.astro";
   }
   .note {
     color: var(--text-secondary);
-    font-size: 10px;
-    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.4;
   }
   .note.primary {
     color: var(--primary-dim);
@@ -852,6 +832,7 @@ import SimpleFooter from "../components/SimpleFooter.astro";
   .score-cell.ours {
     background: var(--primary-bg);
     border: 1px solid var(--primary-border);
+    border-radius: 10px;
   }
   .score-num {
     font-size: 24px;
@@ -997,8 +978,15 @@ import SimpleFooter from "../components/SimpleFooter.astro";
       display: none;
     }
     .feature-row {
-      grid-template-columns: repeat(5, 1fr);
-      margin-bottom: 16px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      padding: 8px 0 12px;
+    }
+    .cell {
+      border-radius: var(--radius);
+      overflow-wrap: anywhere;
+    }
+    .note {
+      font-size: 9px;
     }
     .feat-label {
       grid-column: 1 / -1;
