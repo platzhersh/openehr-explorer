@@ -1,9 +1,12 @@
 mod commands;
+pub mod crash_report;
 pub mod credentials;
 pub mod inspector;
 pub mod settings;
 
-use commands::{composition, contribution, dashboard, ehr, query, server, template, terminology};
+use commands::{
+    composition, contribution, dashboard, ehr, query, server, template, terminology, tx_registry,
+};
 #[cfg(not(target_os = "macos"))]
 use tauri::menu::HELP_SUBMENU_ID;
 use tauri::{
@@ -130,10 +133,20 @@ fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// Initialize and run the desktop app, migrating stored credentials and loading
+/// panic-reporting consent from settings. Flush pending analytics events on exit.
+/// The caller must enter a Tokio runtime for the Aptabase plugin's background work.
+///
+/// # Panics
+/// Panics if Tauri application construction fails, including plugin or menu setup,
+/// or if the bundled About icon cannot be decoded.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Migrate any plaintext credentials from profiles.json to secure storage
     server::migrate_plaintext_credentials();
+
+    // Seed the panic hook's consent mirror before any plugin can panic.
+    crash_report::set_enabled(settings::load_settings().analytics_enabled);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -141,7 +154,22 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_aptabase::Builder::new(APTABASE_APP_KEY).build())
+        .plugin(
+            tauri_plugin_aptabase::Builder::new(APTABASE_APP_KEY)
+                // Consent-gated, once per session, location only (never the
+                // panic message) — see `crash_report` and ADR-0018.
+                .with_panic_hook(Box::new(|client, info, _msg| {
+                    if !crash_report::should_report() {
+                        return;
+                    }
+                    let location = info
+                        .location()
+                        .map(|l| crash_report::sanitize_location(l.file(), l.line()))
+                        .unwrap_or_else(|| "unknown".to_string());
+                    let _ = client.track_event("panic", Some(serde_json::json!({ "location": location })));
+                }))
+                .build(),
+        )
         .manage(terminology::TerminologyCache::default())
         .setup(|app| {
             install_update_check_menu_item(app)?;
@@ -189,9 +217,12 @@ pub fn run() {
             composition::get_composition_flat,
             composition::get_composition_versions,
             composition::get_composition_version_contribution,
+            composition::validate_composition,
             composition::create_composition,
             composition::update_composition,
             composition::delete_composition,
+            composition::get_composition_state,
+            composition::restore_composition,
             // Contribution
             contribution::get_contribution,
             // Dashboard
@@ -201,7 +232,13 @@ pub fn run() {
             template::get_web_template,
             template::get_template_opt,
             template::upload_template,
+            template::delete_template,
+            template::retire_template,
+            template::unretire_template,
+            template::parse_opt_template_id,
             template::get_template_example,
+            template::list_template_ids_by_tags,
+            template::get_template_tags,
             template::get_term_bindings,
             // AQL Query
             query::execute_aql,
@@ -222,11 +259,20 @@ pub fn run() {
             terminology::expand_valueset,
             terminology::validate_code,
             terminology::test_subsumption,
+            tx_registry::list_tx_servers,
+            tx_registry::test_tx_server,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit = event {
+                // Aptabase has no session-end API: session duration is the span
+                // between a session's first and last event. Emit `app_exited`
+                // (consent-gated, no props) so the last event marks the real
+                // quit time. Force-quits/crashes skip this; see ADR-0018.
+                if crash_report::is_enabled() {
+                    let _ = app_handle.track_event("app_exited", None);
+                }
                 // Flush any pending Aptabase events before shutdown so the
                 // final buffered payload is not lost. Safe no-op when the
                 // plugin was initialised without a key.

@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useSettingsStore, type GlobalSettings } from "../stores/settings";
 import { useUpdateStore } from "../stores/update";
 import { useTourStore } from "../stores/tour";
 import { APP_INTRO_TOUR_ID } from "../lib/tours";
 import { useWhatsNewStore } from "../stores/whatsNew";
 import { useAnalytics } from "../composables/useAnalytics";
+import { updateCheckResult } from "../lib/analyticsProps";
 import ToggleSwitch from "../components/ToggleSwitch.vue";
+import TerminologyServerSelect from "../components/TerminologyServerSelect.vue";
+
+const TX_DOCS_URL = "https://openehr-explorer.dev/docs.html#terminology-servers";
 
 const analytics = useAnalytics();
 
@@ -26,6 +30,7 @@ const form = ref<GlobalSettings>({
   tours_enabled: true,
   completed_tours: [],
   last_seen_version: null,
+  send_user_agent: true,
 });
 const saving = ref(false);
 const saveResult = ref<string | null>(null);
@@ -56,9 +61,13 @@ async function save() {
     };
     await settingsStore.saveSettings(toSave);
     saveResult.value = "Settings saved successfully.";
-    // Count of settings saves — not which specific setting changed, to
-    // avoid a per-toggle event storm and to keep the schema coarse.
-    void analytics.track("settings_saved");
+    // Resulting state of the boolean settings (yes/no) — not which one
+    // changed, and never the terminology URL itself.
+    void analytics.track("settings_saved", {
+      check_updates_on_startup: toSave.check_updates_on_startup ? "yes" : "no",
+      tours_enabled: toSave.tours_enabled ? "yes" : "no",
+      custom_terminology_server: toSave.terminology_server_url ? "yes" : "no",
+    });
   } catch (e) {
     saveError.value = String(e);
   } finally {
@@ -75,6 +84,10 @@ async function openConfigDir() {
 async function checkForUpdatesNow() {
   void analytics.track("update_check_triggered", { source: "settings" });
   await updateStore.checkForUpdates();
+  void analytics.track("update_check_completed", {
+    source: "settings",
+    result: updateCheckResult(updateStore.status),
+  });
 }
 
 async function replayAllTours() {
@@ -114,15 +127,32 @@ function viewWhatsNew() {
         <div class="section-divider"></div>
 
         <div class="form-group">
-          <label>Default terminology server URL</label>
-          <input
-            class="input"
+          <TerminologyServerSelect
             v-model="form.terminology_server_url"
+            label="Default terminology server URL"
             placeholder="https://tx.fhir.ch/r4"
           />
           <p class="form-help">
             Used for resolving external codes (SNOMED CT, LOINC, etc.) unless a server profile
             overrides it. Leave empty to disable code resolution globally.
+            <a href="#" @click.prevent="openUrl(TX_DOCS_URL)">Which server should I use?</a>
+          </p>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <h3>Network</h3>
+        <div class="section-divider"></div>
+
+        <div class="form-group">
+          <ToggleSwitch
+            v-model="form.send_user_agent"
+            label="Identify openEHR Explorer to servers (User-Agent)"
+          />
+          <p class="form-help">
+            When enabled, requests to openEHR servers carry a
+            <code>User-Agent: openehr-explorer/&lt;version&gt;</code> header so server operators can
+            tell which client is connecting. Turn off to send no User-Agent.
           </p>
         </div>
       </div>
@@ -209,22 +239,27 @@ function viewWhatsNew() {
           <p class="form-help">
             When enabled, openEHR Explorer sends coarse-grained, anonymous feature-usage events to
             <a href="https://aptabase.com" target="_blank" rel="noopener">Aptabase</a> (a
-            privacy-first, GDPR-compliant analytics service). We collect: app version, OS and
-            architecture, which features are used (e.g. <em>aql_executed</em>,
-            <em>composition_viewed</em>), and the CDR platform type
-            (<em>ehrbase</em>/<em>better_platform</em>/<em>ferro_ehr</em>/<em>generic</em>).
+            privacy-first, GDPR-compliant analytics service). We collect: which features are used
+            (e.g. <em>aql_executed</em>, <em>composition_viewed</em>), the CDR platform type
+            (<em>ehrbase</em>/<em>better_platform</em>/<em>ferro_ehr</em>/<em>generic</em>), and
+            standard system info that accompanies every event: app version, OS name and version,
+            language, and webview engine version. If the app crashes or hits an unexpected error, we
+            also receive the error type and the source file and line where it happened &mdash; never
+            the error message itself.
           </p>
           <p class="form-help">
             We <strong>never</strong> collect server URLs, credentials, patient data, EHR IDs,
-            composition content, query text, template content, or anything you type. No cookies, no
-            fingerprinting, no IP logging. Default is <strong>off</strong>.
+            composition content, query text, template content, or anything you type. Your IP address
+            reaches Aptabase's server with each request; per Aptabase's published policy it is not
+            stored, and no cookies are used. Default is <strong>off</strong>.
           </p>
           <p class="form-help">
             <strong>One exception:</strong> regardless of this toggle, the app sends a single
             <em>session_started</em> ping once per launch so the project can count total sessions
-            and see how many users opt in. That ping contains only your consent choice (<em>yes</em>
-            or <em>no</em>) and nothing else &mdash; no version, OS, or feature usage. When you
-            toggle this off, <strong>all other</strong> event collection stops immediately.
+            and see how many users opt in. Its only property is your consent choice (<em>yes</em> or
+            <em>no</em>), with no feature usage; like every event it also carries the standard
+            system info listed above and a random session ID. When you toggle this off,
+            <strong>all other</strong> event collection stops immediately.
           </p>
         </div>
       </div>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { apiRoot, customApiPrefixLabel } from "../lib/apiPath";
 import { ref, onMounted } from "vue";
 import { useServerStore, type ServerProfile } from "../stores/server";
 import { useAnalytics } from "../composables/useAnalytics";
@@ -8,6 +10,7 @@ import PlusIcon from "../components/PlusIcon.vue";
 import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
 import LockIcon from "../components/LockIcon.vue";
+import KeyIcon from "../components/KeyIcon.vue";
 
 const serverStore = useServerStore();
 const analytics = useAnalytics();
@@ -106,6 +109,38 @@ function defaultTooltip(profile: ServerProfile): string {
     : "Preselect this server on app start";
 }
 
+/**
+ * Clicking anywhere on a card selects that server (makes it active), except on interactive
+ * controls (buttons, links) which keep their own behavior, or while the user
+ * is selecting text. The Use button stays for keyboard/screen-reader users.
+ */
+function onCardClick(event: MouseEvent, profile: ServerProfile) {
+  if (profile.id === serverStore.activeServerId) return;
+  const target = event.target as HTMLElement | null;
+  // The URL and a test-result message are selectable text (to copy them), so
+  // clicks on them never select the server — that avoids switching servers on a
+  // double-click selection, whatever the platform's double-click interval.
+  // The name and badges are not selectable.
+  if (target?.closest("button, a, input, select, textarea, .profile-url, .card-test-message")) {
+    return;
+  }
+  if (window.getSelection()?.toString()) return;
+  serverStore.setActiveServer(profile.id);
+}
+
+/** Tooltip for the auth badge: how requests to this server authenticate. */
+function authTooltip(profile: ServerProfile): string {
+  const auth = profile.auth_method;
+  switch (auth.type) {
+    case "basic":
+      return `HTTP Basic authentication as "${auth.username}"`;
+    case "bearer":
+      return "Bearer token authentication (Authorization header)";
+    default:
+      return "No authentication — requests are sent without credentials";
+  }
+}
+
 function credentialBackendLabel(backend: string): string {
   switch (backend) {
     case "os_keychain":
@@ -114,6 +149,26 @@ function credentialBackendLabel(backend: string): string {
       return "Encrypted File";
     default:
       return backend;
+  }
+}
+
+const SANDBOX_DOCS_URL = "https://openehr-explorer.dev/docs.html#sandbox";
+
+// Opens the "Setting Up a Sandbox" docs section in the system browser.
+async function openSandboxDocs() {
+  try {
+    await openUrl(SANDBOX_DOCS_URL);
+  } catch (e) {
+    console.error("Could not open sandbox docs:", e);
+  }
+}
+
+// Opens a profile's full API root (base URL + prefix) in the system browser.
+async function openApiRoot(profile: ServerProfile) {
+  try {
+    await openUrl(apiRoot(profile.base_url, profile.api_path_prefix));
+  } catch (e) {
+    cardTestResult.value[profile.id] = { success: false, message: `Could not open browser: ${e}` };
   }
 }
 </script>
@@ -138,14 +193,31 @@ function credentialBackendLabel(backend: string): string {
           v-for="profile in serverStore.profiles"
           :key="profile.id"
           class="profile-card"
-          :class="{ active: profile.id === serverStore.activeServerId }"
+          :class="{
+            active: profile.id === serverStore.activeServerId,
+            clickable: profile.id !== serverStore.activeServerId,
+          }"
+          @click="onCardClick($event, profile)"
+          @keydown.enter.self="serverStore.setActiveServer(profile.id)"
         >
           <div class="profile-info">
             <div class="profile-name">{{ profile.name }}</div>
             <div class="profile-url">{{ profile.base_url }}</div>
             <div class="profile-meta">
               <span class="badge">{{ profile.server_type }}</span>
-              <span class="badge">{{ profile.auth_method.type }}</span>
+              <span class="badge auth-badge" :data-tooltip="authTooltip(profile)">
+                <KeyIcon />
+                {{ profile.auth_method.type }}
+              </span>
+              <a
+                v-if="customApiPrefixLabel(profile.api_path_prefix)"
+                class="badge prefix-badge"
+                :href="apiRoot(profile.base_url, profile.api_path_prefix)"
+                :data-tooltip="`Custom API path prefix — opens ${apiRoot(profile.base_url, profile.api_path_prefix)} in your browser`"
+                @click.prevent="openApiRoot(profile)"
+              >
+                {{ customApiPrefixLabel(profile.api_path_prefix) }}
+              </a>
               <span
                 v-if="serverStore.versionInfo[profile.id]?.server_version"
                 class="badge version-badge"
@@ -160,6 +232,13 @@ function credentialBackendLabel(backend: string): string {
               >
                 ⚠️ HTTP
               </span>
+              <output
+                v-if="profile.credentials_unavailable"
+                class="badge warning-badge"
+                data-tooltip="The saved password/token could not be read from the credential store (keychain access denied or cancelled?). Allow access when prompted, or edit the server and re-enter it."
+              >
+                Credentials unavailable
+              </output>
               <span
                 class="badge secure-badge"
                 :data-tooltip="`Credentials stored via ${credentialBackendLabel(profile.credential_backend)}`"
@@ -173,7 +252,23 @@ function credentialBackendLabel(backend: string): string {
               class="card-test-result"
               :class="cardTestResult[profile.id].success ? 'success' : 'error'"
             >
-              {{ cardTestResult[profile.id].message }}
+              <span class="card-test-message">{{ cardTestResult[profile.id].message }}</span>
+              <button
+                type="button"
+                class="card-test-dismiss"
+                aria-label="Dismiss test result"
+                @click="delete cardTestResult[profile.id]"
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                  <path
+                    d="M2 2l8 8M10 2l-8 8"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    fill="none"
+                  />
+                </svg>
+              </button>
             </div>
           </div>
           <div class="profile-actions">
@@ -221,6 +316,10 @@ function credentialBackendLabel(backend: string): string {
         <div v-if="serverStore.profiles.length === 0" class="empty-state">
           <h3>No servers configured</h3>
           <p>Add a server profile to connect to an openEHR CDR.</p>
+          <p>
+            No CDR of your own yet? Try a free hosted sandbox &mdash; see{{ " " }}
+            <a :href="SANDBOX_DOCS_URL" @click.prevent="openSandboxDocs">Setting Up a Sandbox</a>.
+          </p>
         </div>
       </div>
     </div>
@@ -275,8 +374,15 @@ function credentialBackendLabel(backend: string): string {
 .profile-card.active {
   border-color: var(--color-primary-dim);
 }
+.profile-card.clickable {
+  cursor: pointer;
+}
+.profile-card.clickable:hover {
+  border-color: var(--color-primary);
+}
 
 .profile-name {
+  user-select: none;
   font-weight: 600;
   margin-bottom: 4px;
 }
@@ -290,6 +396,42 @@ function credentialBackendLabel(backend: string): string {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+}
+/* Badges are labels, not text to select or click: arrow cursor, no selection.
+   The prefix badge is the one link, and keeps its pointer. */
+.profile-meta .badge {
+  user-select: none;
+  cursor: default;
+}
+.profile-meta .prefix-badge {
+  cursor: pointer;
+}
+.prefix-badge {
+  font-family: var(--font-mono);
+  text-decoration: none;
+}
+.prefix-badge:hover,
+.prefix-badge:focus-visible {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+/* The URL in the tooltip can be long: anchor it to the badge's left edge
+   (the default centering pokes out of the card) and let it wrap. */
+.prefix-badge[data-tooltip]::after {
+  left: 0;
+  transform: translateY(-2px);
+  font-family: var(--font-sans);
+  width: max-content;
+  max-width: min(480px, 70vw);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.prefix-badge[data-tooltip]:hover::after,
+.prefix-badge[data-tooltip]:focus-visible::after {
+  transform: translateY(0);
+}
+.auth-badge {
+  gap: 5px;
 }
 .version-badge {
   background: var(--color-primary-dim);
@@ -327,16 +469,50 @@ function credentialBackendLabel(backend: string): string {
   font-weight: 600;
   border: 1px solid rgba(34, 197, 94, 0.3);
 }
+/* Mirrors `.test-result` in ServerFormDialog.vue so the card and the dialog
+   present connection-test outcomes identically. */
 .card-test-result {
-  margin-top: 6px;
-  font-size: 12px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  font-size: 13px;
   line-height: 1.4;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.card-test-message {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.card-test-dismiss {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  margin: 0 -4px 0 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  color: inherit;
+  cursor: pointer;
+}
+.card-test-dismiss:hover {
+  background: rgba(255, 255, 255, 0.1);
 }
 .card-test-result.success {
+  background: rgba(107, 255, 142, 0.1);
   color: var(--color-success);
+  border: 1px solid var(--color-success);
 }
 .card-test-result.error {
+  background: rgba(255, 107, 107, 0.1);
   color: var(--color-error);
+  border: 1px solid var(--color-error);
 }
 .profile-actions {
   display: flex;
@@ -356,5 +532,12 @@ function credentialBackendLabel(backend: string): string {
 }
 .empty-state h3 {
   margin-bottom: 8px;
+}
+.empty-state a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+.empty-state a:hover {
+  text-decoration: underline;
 }
 </style>

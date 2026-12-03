@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { resolveNodeLabel } from "../lib/webtemplate";
+import CaretIcon from "./CaretIcon.vue";
 
 interface Props {
   data: Record<string, unknown>;
@@ -295,7 +296,17 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
 
       if (hasChildren) {
         headerChildren.push(
-          h("span", { class: "toggle", onClick: toggle }, collapsed.value ? "\u25B6" : "\u25BC"),
+          h(
+            "button",
+            {
+              type: "button",
+              class: "toggle",
+              "aria-expanded": !collapsed.value,
+              "aria-label": `${collapsed.value ? "Expand" : "Collapse"} ${node.label}`,
+              onClick: toggle,
+            },
+            [h(CaretIcon, { direction: collapsed.value ? "right" : "down", size: 12 })],
+          ),
         );
       } else {
         headerChildren.push(h("span", { class: "toggle-spacer" }));
@@ -410,12 +421,22 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
 }
 
 :deep(.toggle) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 16px;
-  text-align: center;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
   cursor: pointer;
-  font-size: 10px;
   color: var(--color-text-muted);
   user-select: none;
+}
+:deep(.toggle:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+  border-radius: 3px;
 }
 :deep(.toggle-spacer) {
   width: 16px;

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "openEHR Explorer",
-  "version": "0.9.2",
+  "version": "0.12.0",
   "identifier": "com.openehr-explorer",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -26,6 +26,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "Christian Glatthard",
     "targets": "all",
     "icon": [
       "icons/32x32.png",
@@ -35,6 +36,13 @@
       "icons/icon.ico"
     ],
     "homepage": "https://openehr-explorer.dev/",
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/share/metainfo/dev.openehr_explorer.Explorer.metainfo.xml": "linux/dev.openehr_explorer.Explorer.metainfo.xml"
+        }
+      }
+    },
     "macOS": {
       "minimumSystemVersion": "10.15",
       "signingIdentity": null,

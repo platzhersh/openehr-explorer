@@ -1,6 +1,6 @@
 import { ref, onMounted, onBeforeUnmount, watch, type Ref } from "vue";
-import { EditorView, keymap } from "@codemirror/view";
-import { EditorState, type Extension } from "@codemirror/state";
+import { EditorView, keymap, drawSelection } from "@codemirror/view";
+import { EditorState, Prec, type Extension } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { completionKeymap } from "@codemirror/autocomplete";
 import { syntaxHighlighting, HighlightStyle, bracketMatching } from "@codemirror/language";
@@ -14,6 +14,8 @@ export interface UseCodeMirrorOptions {
   onChange?: (value: string) => void;
   onFormat?: () => void;
   completionConfig: { value: AqlCompletionConfig };
+  /** Syntax-highlighted but not editable (text stays selectable/copyable). */
+  readOnly?: boolean;
 }
 
 /**
@@ -35,11 +37,13 @@ const darkTheme = EditorView.theme(
     ".cm-cursor": {
       borderLeftColor: "var(--color-text)",
     },
+    // --color-surface is nearly identical to --color-bg, so selections were
+    // invisible. Use a primary-tinted highlight; brighter when focused.
     ".cm-selectionBackground, ::selection": {
-      backgroundColor: "var(--color-surface) !important",
+      backgroundColor: "rgba(100, 255, 218, 0.18) !important",
     },
     "&.cm-focused .cm-selectionBackground, &.cm-focused ::selection": {
-      backgroundColor: "var(--color-surface) !important",
+      backgroundColor: "rgba(100, 255, 218, 0.35) !important",
     },
     ".cm-activeLine": {
       backgroundColor: "rgba(255, 255, 255, 0.03)",
@@ -115,10 +119,19 @@ export function useCodeMirror(container: Ref<HTMLElement | null>, options: UseCo
       aql(),
       aqlAutocomplete(options.completionConfig),
       history(),
+      // Render selection as CodeMirror layers so .cm-selectionBackground
+      // styles apply (the browser's native selection is hidden).
+      drawSelection(),
       syntaxHighlighting(aqlHighlightStyle),
       bracketMatching(),
       EditorView.lineWrapping,
       darkTheme,
+      EditorState.readOnly.of(options.readOnly ?? false),
+      // Also drop contenteditable so browsers/assistive tech don't treat it as
+      // editable; tabindex keeps it focusable for keyboard selection/copy.
+      ...(options.readOnly
+        ? [EditorView.editable.of(false), EditorView.contentAttributes.of({ tabindex: "0" })]
+        : []),
       // completionKeymap must come first so Enter/Escape/Arrow keys accept or
       // navigate an open suggestion popup before falling through to the
       // default editing bindings (e.g. Enter inserting a newline).
@@ -133,7 +146,8 @@ export function useCodeMirror(container: Ref<HTMLElement | null>, options: UseCo
     // Add custom keybindings
     const customKeys = [];
 
-    // Ctrl/Cmd+Enter for execute
+    // Cmd+Enter on macOS, Ctrl+Enter elsewhere ("Mod"). Custom keys get highest
+    // precedence below because defaultKeymap binds Mod-Enter to insertBlankLine.
     if (options.onExecute) {
       const executeHandler = options.onExecute;
       customKeys.push({
@@ -158,7 +172,7 @@ export function useCodeMirror(container: Ref<HTMLElement | null>, options: UseCo
     }
 
     if (customKeys.length > 0) {
-      extensions.push(keymap.of(customKeys));
+      extensions.push(Prec.highest(keymap.of(customKeys)));
     }
 
     const state = EditorState.create({

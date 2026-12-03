@@ -321,6 +321,7 @@
         version: 1,
         terminology_server_url: null,
         check_updates_on_startup: false,
+        send_user_agent: true,
         analytics_enabled: false,
         analytics_consent_asked: true,
       };

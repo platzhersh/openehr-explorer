@@ -5,8 +5,8 @@ import {
   extractPath,
   generateCurl,
   formatTimestamp,
-  statusClass,
-  statusText,
+  entryStatusClass,
+  entryStatusLabel,
   methodClass,
 } from "../stores/inspector";
 import type { RequestLogEntry } from "../stores/inspector";
@@ -17,8 +17,12 @@ import JsonViewer from "./JsonViewer.vue";
 import XmlViewer from "./XmlViewer.vue";
 import BashViewer from "./BashViewer.vue";
 import CompassIcon from "./CompassIcon.vue";
+import TrashIcon from "./TrashIcon.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
 import DrawerStateIcon from "./DrawerStateIcon.vue";
 import CopyButton from "./CopyButton.vue";
+import { useModifierHeld } from "../composables/useModifierHeld";
+import { isMacPlatform } from "../lib/navShortcuts";
 
 type DrawerState = "collapsed" | "half" | "expanded";
 
@@ -29,6 +33,10 @@ const DRAWER_STATES: { state: DrawerState; label: string }[] = [
 ];
 
 const store = useInspectorStore();
+// Shortcut hint shown on the header while Cmd/Ctrl is held (OEH-98).
+const isMac = isMacPlatform();
+const inspectorShortcutLabel = isMac ? "⌘⇧I" : "Ctrl+Shift+I";
+const { held: modifierHeld } = useModifierHeld(isMac);
 const analytics = useAnalytics();
 const tourStore = useTourStore();
 
@@ -134,6 +142,14 @@ function isXmlResponse(entry: RequestLogEntry | null): boolean {
   return contentType.includes("application/xml") || contentType.includes("text/xml");
 }
 
+// Check if response is HTML (e.g. a proxy/servlet error page)
+function isHtmlResponse(entry: RequestLogEntry | null): boolean {
+  if (!entry) return false;
+  const contentType = (entry.response_headers["content-type"] || "").toLowerCase();
+  if (contentType.includes("text/html") || contentType.includes("application/xhtml")) return true;
+  return /^\s*<(!doctype\s+html|html[\s>])/i.test(entry.response_body || "");
+}
+
 const responseJson = computed(() =>
   selected.value ? tryParseJson(selected.value.response_body) : undefined,
 );
@@ -141,7 +157,27 @@ const requestJson = computed(() =>
   selected.value ? tryParseJson(selected.value.request_body) : undefined,
 );
 
-const isResponseXml = computed(() => isXmlResponse(selected.value));
+const isResponseHtml = computed(() => isHtmlResponse(selected.value));
+// XML and HTML share the markup viewer / "xml" tab.
+const isResponseXml = computed(() => isXmlResponse(selected.value) || isResponseHtml.value);
+
+// Request body markup detection: by content-type header, falling back to a
+// body sniff (an XML declaration / root element, or an HTML doctype).
+const requestMarkupKind = computed<"xml" | "html" | null>(() => {
+  const entry = selected.value;
+  if (!entry?.request_body) return null;
+  const headerKey = Object.keys(entry.request_headers).find(
+    (k) => k.toLowerCase() === "content-type",
+  );
+  const contentType = (headerKey ? entry.request_headers[headerKey] : "").toLowerCase();
+  if (contentType.includes("html")) return "html";
+  if (contentType.includes("xml")) return "xml";
+  if (contentType.includes("json") || requestJson.value !== undefined) return null;
+  const body = entry.request_body;
+  if (/^\s*<(!doctype\s+html|html[\s>])/i.test(body)) return "html";
+  if (/^\s*<(\?xml\s|[A-Za-z_][\w:.-]*[\s>/])/.test(body)) return "xml";
+  return null;
+});
 
 const curlCommand = computed(() => (selected.value ? generateCurl(selected.value) : ""));
 
@@ -212,15 +248,18 @@ function doClear() {
 <template>
   <div class="inspector-drawer" :style="{ height: drawerHeight }">
     <!-- Header bar -->
-    <div class="inspector-header" data-tour="inspector-header" @click="toggleDrawer">
-      <div class="header-left">
+    <div class="inspector-header" data-tour="inspector-header">
+      <button type="button" class="header-left row-action" @click="toggleDrawer">
         <span class="header-title">Request Inspector</span>
         <span v-if="store.entries.length > 0" class="entry-count-badge">
           {{ store.entries.length }}
         </span>
         <span v-if="store.hasErrors && drawerState === 'collapsed'" class="error-dot" />
-      </div>
-      <div class="header-actions" @click.stop>
+        <kbd v-if="modifierHeld" class="shortcut-hint" aria-hidden="true">
+          {{ inspectorShortcutLabel }}
+        </kbd>
+      </button>
+      <div class="header-actions row-control">
         <button
           type="button"
           class="tour-trigger-btn"
@@ -229,14 +268,30 @@ function doClear() {
         >
           <CompassIcon />
         </button>
-        <button v-if="store.entries.length > 0" class="btn btn-sm" @click="confirmClear">
+        <button
+          v-if="store.entries.length > 0"
+          type="button"
+          class="btn btn-sm clear-btn"
+          @click="confirmClear"
+        >
+          <TrashIcon />
           Clear
         </button>
-        <div v-if="showClearConfirm" class="clear-confirm">
-          <span>Clear request history?</span>
-          <button class="btn btn-sm btn-danger" @click="doClear">Yes</button>
-          <button class="btn btn-sm" @click="showClearConfirm = false">No</button>
-        </div>
+        <ConfirmDialog
+          v-if="showClearConfirm"
+          title="Clear request history?"
+          confirm-label="Clear history"
+          id-prefix="inspector-clear"
+          @confirm="doClear"
+          @cancel="showClearConfirm = false"
+        >
+          <p class="clear-text">
+            This removes all {{ store.entries.length }} logged request{{
+              store.entries.length === 1 ? "" : "s"
+            }}
+            from the inspector. It can't be undone.
+          </p>
+        </ConfirmDialog>
         <fieldset class="drawer-state-group">
           <legend class="sr-only">Panel height</legend>
           <button
@@ -281,15 +336,14 @@ function doClear() {
               {{ extractPath(entry.url) }}
             </span>
             <span
-              :class="['entry-status', statusClass(entry.status)]"
-              :title="`${entry.status} ${statusText(entry.status)}`.trim()"
+              :class="['entry-status', entryStatusClass(entry)]"
+              :title="entry.error ?? entryStatusLabel(entry)"
             >
-              {{ entry.status
-              }}<span v-if="statusText(entry.status)" class="status-text">{{
-                ` ${statusText(entry.status)}`
-              }}</span>
+              {{ entryStatusLabel(entry) }}
             </span>
-            <span class="entry-duration">{{ entry.duration_ms }}ms</span>
+            <span class="entry-duration">{{
+              entry.state === "pending" ? "…" : `${entry.duration_ms}ms`
+            }}</span>
           </div>
           <div v-if="store.filteredEntries.length === 0" class="log-empty">
             {{ store.entries.length === 0 ? "No requests yet" : "No matches" }}
@@ -329,7 +383,9 @@ function doClear() {
                   <span class="summary-label">URL</span>
                   <span class="summary-value mono">{{ selected.url }}</span>
                   <span class="summary-label">Duration</span>
-                  <span class="summary-value">{{ selected.duration_ms }}ms</span>
+                  <span class="summary-value">{{
+                    selected.state === "pending" ? "In progress…" : `${selected.duration_ms}ms`
+                  }}</span>
                   <span class="summary-label">Time</span>
                   <span class="summary-value">{{ formatTimestamp(selected.timestamp_ms) }}</span>
                 </div>
@@ -355,7 +411,10 @@ function doClear() {
 
               <div v-if="selected.request_body" class="detail-section">
                 <div class="section-header">Request Body</div>
-                <div class="body-view-tabs">
+                <div v-if="requestMarkupKind" class="xml-container">
+                  <XmlViewer :xml="selected.request_body" :html="requestMarkupKind === 'html'" />
+                </div>
+                <div v-if="!requestMarkupKind" class="body-view-tabs">
                   <button
                     :class="['tab-btn-sm', { active: bodyViewTab === 'tree' }]"
                     @click="bodyViewTab = 'tree'"
@@ -370,18 +429,22 @@ function doClear() {
                   </button>
                 </div>
                 <div
-                  v-if="bodyViewTab === 'tree' && requestJson !== undefined"
+                  v-if="!requestMarkupKind && bodyViewTab === 'tree' && requestJson !== undefined"
                   class="tree-container"
                 >
                   <JsonTreeNode label="root" :value="requestJson" :depth="0" />
                 </div>
                 <div
-                  v-else-if="bodyViewTab === 'raw' && requestJson !== undefined"
+                  v-else-if="
+                    !requestMarkupKind && bodyViewTab === 'raw' && requestJson !== undefined
+                  "
                   class="raw-container"
                 >
                   <JsonViewer :value="requestJson" />
                 </div>
-                <pre v-else class="raw-body">{{ selected.request_body }}</pre>
+                <pre v-else-if="!requestMarkupKind" class="raw-body">{{
+                  selected.request_body
+                }}</pre>
               </div>
 
               <div class="detail-section">
@@ -402,12 +465,13 @@ function doClear() {
                 <div class="section-header">Summary</div>
                 <div class="summary-grid">
                   <span class="summary-label">Status</span>
-                  <span :class="['summary-value', statusClass(selected.status)]">
-                    {{ selected.status
-                    }}<span v-if="statusText(selected.status)">{{
-                      ` ${statusText(selected.status)}`
-                    }}</span>
+                  <span :class="['summary-value', entryStatusClass(selected)]">
+                    {{ entryStatusLabel(selected) }}
                   </span>
+                  <template v-if="selected.error">
+                    <span class="summary-label">Error</span>
+                    <span class="summary-value mono status-5xx">{{ selected.error }}</span>
+                  </template>
                   <span class="summary-label">Content-Type</span>
                   <span class="summary-value mono">{{
                     selected.response_headers["content-type"] || "N/A"
@@ -453,7 +517,7 @@ function doClear() {
                     :class="['tab-btn-sm', { active: bodyViewTab === 'xml' }]"
                     @click="bodyViewTab = 'xml'"
                   >
-                    XML
+                    {{ isResponseHtml ? "HTML" : "XML" }}
                   </button>
                   <button
                     :class="['tab-btn-sm', { active: bodyViewTab === 'raw' }]"
@@ -494,7 +558,7 @@ function doClear() {
 
                 <!-- XML View -->
                 <div v-else-if="bodyViewTab === 'xml'" class="xml-container">
-                  <XmlViewer :xml="selected.response_body || ''" />
+                  <XmlViewer :xml="selected.response_body || ''" :html="isResponseHtml" />
                 </div>
 
                 <!-- Raw View -->
@@ -564,7 +628,20 @@ function doClear() {
   flex-shrink: 0;
 }
 
+.shortcut-hint {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-tertiary);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
 .inspector-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -610,12 +687,14 @@ function doClear() {
   gap: 4px;
 }
 
-.clear-confirm {
-  display: flex;
+.clear-btn {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
+}
+
+.clear-text {
+  margin: 0 0 12px;
 }
 
 /* Drawer height state buttons — collapsed / half / expanded, each a
@@ -788,6 +867,10 @@ function doClear() {
 }
 .status-5xx {
   color: #ff7b7b;
+}
+.status-pending {
+  color: var(--color-text-secondary);
+  font-style: italic;
 }
 .status-other {
   color: var(--color-text-muted);

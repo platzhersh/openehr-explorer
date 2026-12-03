@@ -1,6 +1,21 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import type { CompositionValidation } from "../lib/compositionValidation";
+
+// Stateless, so it lives outside the store closure: the store's `loading` and
+// `error` describe writes, and validating saves nothing.
+function validateComposition(
+  serverId: string,
+  templateId: string,
+  compositionData: Record<string, unknown>,
+): Promise<CompositionValidation> {
+  return invoke<CompositionValidation>("validate_composition", {
+    serverId,
+    templateId,
+    compositionData,
+  });
+}
 
 export const useCompositionStore = defineStore("composition", () => {
   const loading = ref(false);
@@ -76,6 +91,7 @@ export const useCompositionStore = defineStore("composition", () => {
   return {
     loading,
     error,
+    validateComposition,
     createComposition,
     updateComposition,
     deleteComposition,

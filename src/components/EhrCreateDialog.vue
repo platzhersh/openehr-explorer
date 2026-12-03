@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { useServerStore } from "../stores/server";
 import { useEhrStore } from "../stores/ehr";
+import { useAnalytics } from "../composables/useAnalytics";
 import CopyButton from "./CopyButton.vue";
 
 defineProps<{
@@ -15,6 +16,7 @@ const emit = defineEmits<{
 
 const serverStore = useServerStore();
 const ehrStore = useEhrStore();
+const analytics = useAnalytics();
 
 const subjectNamespace = ref("");
 const subjectId = ref("");
@@ -56,6 +58,7 @@ async function handleSubmit() {
     }, 2000);
   } catch (e) {
     error.value = String(e);
+    void analytics.track("ehr_created", { outcome: "error" });
   } finally {
     loading.value = false;
   }

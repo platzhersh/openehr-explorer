@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from "vue";
+import { onBeforeUnmount, watch } from "vue";
 import { useTemplateUpload } from "../composables/useTemplateUpload";
 import TemplateUploadZone from "./TemplateUploadZone.vue";
 
@@ -11,25 +11,56 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-const { dragOver, uploading, uploadStatus, uploadError, resetState, handleDrop, handleFileSelect } =
-  useTemplateUpload();
+const {
+  dragOver,
+  uploading,
+  uploadStatus,
+  uploadError,
+  pendingOverwrite,
+  pendingTemplateId,
+  pendingServerName,
+  confirmOverwrite,
+  cancelOverwrite,
+  resetState,
+  handleDrop,
+  handleFileSelect,
+} = useTemplateUpload();
 
 // Reset transient state whenever the modal is (re)opened, so a previous
 // upload's success/error message doesn't linger into the next visit.
 watch(
   () => props.open,
   (isOpen) => {
-    if (isOpen) resetState();
+    if (isOpen) {
+      resetState();
+      window.addEventListener("keydown", handleKeydown);
+    } else {
+      window.removeEventListener("keydown", handleKeydown);
+    }
   },
+  { immediate: true },
 );
+
+onBeforeUnmount(() => window.removeEventListener("keydown", handleKeydown));
 
 function handleClose() {
   emit("close");
 }
+
+// Listen on window so Escape works even when focus is still on the opener.
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape") handleClose();
+}
 </script>
 
 <template>
-  <div v-if="open" class="dialog-overlay" @click.self="handleClose">
+  <div
+    v-if="open"
+    class="dialog-overlay"
+    role="presentation"
+    @click.self="handleClose"
+    @keydown.esc.stop="handleClose"
+  >
     <div class="dialog">
       <div class="dialog-header">
         <h2>Upload Template</h2>
@@ -46,6 +77,11 @@ function handleClose() {
           :uploading="uploading"
           :upload-status="uploadStatus"
           :upload-error="uploadError"
+          :can-overwrite="pendingOverwrite !== null"
+          :overwrite-template-id="pendingTemplateId"
+          :overwrite-server-name="pendingServerName"
+          @overwrite="confirmOverwrite"
+          @cancel-overwrite="cancelOverwrite"
           @dragover="dragOver = true"
           @dragleave="dragOver = false"
           @drop="handleDrop"

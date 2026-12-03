@@ -14,6 +14,8 @@ export interface GlobalSettings {
   completed_tours: string[];
   /** App version the What's New modal was last shown/acknowledged for. */
   last_seen_version: string | null;
+  /** Send `User-Agent: openehr-explorer/<version>` on requests to CDRs. */
+  send_user_agent: boolean;
 }
 
 export const useSettingsStore = defineStore("settings", () => {
@@ -26,6 +28,7 @@ export const useSettingsStore = defineStore("settings", () => {
     tours_enabled: true,
     completed_tours: [],
     last_seen_version: null,
+    send_user_agent: true,
   });
   const loaded = ref(false);
 

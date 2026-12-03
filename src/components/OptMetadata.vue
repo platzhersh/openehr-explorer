@@ -2,6 +2,8 @@
 import { computed, ref } from "vue";
 import LifecycleBadge from "./LifecycleBadge.vue";
 import CopyButton from "./CopyButton.vue";
+import CaretIcon from "./CaretIcon.vue";
+import CollapsibleSection from "./CollapsibleSection.vue";
 
 interface OptMetadata {
   originalAuthor: {
@@ -19,6 +21,8 @@ interface OptMetadata {
 
 const props = defineProps<{
   optXml: string;
+  /** Template ID, shown as the first metadata row with a copy button. */
+  templateId?: string;
 }>();
 
 const metadataExpanded = ref(true);
@@ -206,96 +210,108 @@ const descriptionPreview = computed(() => {
     </div>
 
     <div v-else class="metadata-container">
-      <div class="metadata-header" @click="metadataExpanded = !metadataExpanded">
-        <span class="header-icon">{{ metadataExpanded ? "▼" : "▶" }}</span>
-        <h3>Template Metadata</h3>
-      </div>
+      <h3 class="metadata-heading">
+        <button
+          type="button"
+          class="metadata-header"
+          :aria-expanded="metadataExpanded"
+          aria-controls="opt-metadata-content"
+          @click="metadataExpanded = !metadataExpanded"
+        >
+          <CaretIcon :direction="metadataExpanded ? 'down' : 'right'" :size="12" />
+          Template Metadata
+        </button>
+      </h3>
 
-      <div v-if="metadataExpanded" class="metadata-content">
-        <!-- Primary Metadata -->
-        <div class="metadata-section">
-          <div v-if="metadata.lifecycleStatePresent" class="metadata-row">
-            <span class="metadata-label">Lifecycle:</span>
-            <LifecycleBadge :value="metadata.lifecycleState" />
-          </div>
-
-          <div v-if="authorDisplay" class="metadata-row">
-            <span class="metadata-label">Author:</span>
-            <span class="metadata-value">
-              <a
-                v-if="metadata.originalAuthor.email"
-                :href="`mailto:${metadata.originalAuthor.email}`"
-                class="author-link"
-              >
-                {{ authorDisplay }}
-              </a>
-              <span v-else>{{ authorDisplay }}</span>
-              <span v-if="metadata.originalAuthor.email" class="author-email">
-                {{ metadata.originalAuthor.email }}
-              </span>
-            </span>
-          </div>
-
-          <div v-if="metadata.originalAuthor.date" class="metadata-row">
-            <span class="metadata-label">Date:</span>
-            <span class="metadata-value">{{ metadata.originalAuthor.date }}</span>
-          </div>
-
-          <div v-if="metadata.otherContributors.length > 0" class="metadata-row">
-            <span class="metadata-label">Contributors:</span>
-            <span class="metadata-value">{{ metadata.otherContributors.join(", ") }}</span>
-          </div>
-
-          <div
-            v-if="
-              metadata.otherDetails.custodian_organisation &&
-              metadata.otherDetails.custodian_organisation !== metadata.originalAuthor.organisation
-            "
-            class="metadata-row"
-          >
-            <span class="metadata-label">Custodian:</span>
-            <span class="metadata-value">{{ metadata.otherDetails.custodian_organisation }}</span>
-          </div>
-
-          <div v-if="metadata.otherDetails.original_publisher" class="metadata-row">
-            <span class="metadata-label">Publisher:</span>
-            <span class="metadata-value">{{ metadata.otherDetails.original_publisher }}</span>
-          </div>
-        </div>
-
-        <!-- Description/Purpose -->
-        <div v-if="shouldShowDescription" class="metadata-section">
-          <div class="description-container">
-            <div class="description-text" :class="{ expanded: descriptionExpanded }">
-              {{ descriptionExpanded ? metadata.details : descriptionPreview }}
+      <div v-show="metadataExpanded" id="opt-metadata-content" class="metadata-content">
+        <template v-if="metadataExpanded">
+          <!-- Primary Metadata -->
+          <div class="metadata-section">
+            <div v-if="templateId" class="metadata-row">
+              <span class="metadata-label">Template ID:</span>
+              <span class="metadata-value template-id-value">{{ templateId }}</span>
+              <CopyButton :text="templateId" title="Copy template ID" />
             </div>
-            <button
-              v-if="metadata.details && metadata.details.length > 150"
-              class="btn-text"
-              @click="descriptionExpanded = !descriptionExpanded"
+
+            <div v-if="metadata.lifecycleStatePresent" class="metadata-row">
+              <span class="metadata-label">Lifecycle:</span>
+              <LifecycleBadge :value="metadata.lifecycleState" />
+            </div>
+
+            <div v-if="authorDisplay" class="metadata-row">
+              <span class="metadata-label">Author:</span>
+              <span class="metadata-value">
+                <a
+                  v-if="metadata.originalAuthor.email"
+                  :href="`mailto:${metadata.originalAuthor.email}`"
+                  class="author-link"
+                >
+                  {{ authorDisplay }}
+                </a>
+                <span v-else>{{ authorDisplay }}</span>
+                <span v-if="metadata.originalAuthor.email" class="author-email">
+                  {{ metadata.originalAuthor.email }}
+                </span>
+              </span>
+            </div>
+
+            <div v-if="metadata.originalAuthor.date" class="metadata-row">
+              <span class="metadata-label">Date:</span>
+              <span class="metadata-value">{{ metadata.originalAuthor.date }}</span>
+            </div>
+
+            <div v-if="metadata.otherContributors.length > 0" class="metadata-row">
+              <span class="metadata-label">Contributors:</span>
+              <span class="metadata-value">{{ metadata.otherContributors.join(", ") }}</span>
+            </div>
+
+            <div
+              v-if="
+                metadata.otherDetails.custodian_organisation &&
+                metadata.otherDetails.custodian_organisation !==
+                  metadata.originalAuthor.organisation
+              "
+              class="metadata-row"
             >
-              {{ descriptionExpanded ? "Show less" : "Show more..." }}
-            </button>
-          </div>
-        </div>
+              <span class="metadata-label">Custodian:</span>
+              <span class="metadata-value">{{ metadata.otherDetails.custodian_organisation }}</span>
+            </div>
 
-        <!-- Technical Metadata (Collapsible) -->
-        <div v-if="technicalMetadata.length > 0" class="metadata-section">
-          <div class="technical-header" @click="technicalExpanded = !technicalExpanded">
-            <span class="toggle-icon">{{ technicalExpanded ? "▼" : "▶" }}</span>
-            <span class="technical-label">Technical Metadata</span>
-          </div>
-
-          <div v-if="technicalExpanded" class="technical-content">
-            <div v-for="item in technicalMetadata" :key="item.label" class="technical-row">
-              <span class="technical-key">{{ item.label }}:</span>
-              <span class="technical-value" :class="{ monospace: item.monospace }">
-                {{ item.value }}
-              </span>
-              <CopyButton v-if="item.monospace && item.value" :text="item.value" />
+            <div v-if="metadata.otherDetails.original_publisher" class="metadata-row">
+              <span class="metadata-label">Publisher:</span>
+              <span class="metadata-value">{{ metadata.otherDetails.original_publisher }}</span>
             </div>
           </div>
-        </div>
+
+          <!-- Description/Purpose -->
+          <div v-if="shouldShowDescription" class="metadata-section">
+            <div class="description-container">
+              <div class="description-text" :class="{ expanded: descriptionExpanded }">
+                {{ descriptionExpanded ? metadata.details : descriptionPreview }}
+              </div>
+              <button
+                v-if="metadata.details && metadata.details.length > 150"
+                class="btn-text"
+                @click="descriptionExpanded = !descriptionExpanded"
+              >
+                {{ descriptionExpanded ? "Show less" : "Show more..." }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Technical Metadata (Collapsible) -->
+          <div v-if="technicalMetadata.length > 0" class="metadata-section">
+            <CollapsibleSection v-model:open="technicalExpanded" title="Technical Metadata">
+              <div v-for="item in technicalMetadata" :key="item.label" class="technical-row">
+                <span class="technical-key">{{ item.label }}:</span>
+                <span class="technical-value" :class="{ monospace: item.monospace }">
+                  {{ item.value }}
+                </span>
+                <CopyButton v-if="item.monospace && item.value" :text="item.value" />
+              </div>
+            </CollapsibleSection>
+          </div>
+        </template>
       </div>
     </div>
   </div>
@@ -324,14 +340,29 @@ const descriptionPreview = computed(() => {
   overflow: hidden;
 }
 
+.metadata-heading {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+/* The heading's toggle is a real button (keyboard + aria-expanded); it keeps
+   the full-width header bar look. */
 .metadata-header {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   padding: 12px 16px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   user-select: none;
-  border-bottom: 1px solid var(--color-border);
   transition: background 0.15s;
 }
 
@@ -339,17 +370,9 @@ const descriptionPreview = computed(() => {
   background: rgba(255, 255, 255, 0.02);
 }
 
-.header-icon {
-  font-size: 10px;
-  color: var(--color-text-muted);
-  width: 12px;
-}
-
-.metadata-header h3 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text-secondary);
+.metadata-header:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .metadata-content {
@@ -380,6 +403,12 @@ const descriptionPreview = computed(() => {
 
 .metadata-value {
   color: var(--color-text);
+}
+
+.template-id-value {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-all;
 }
 
 .author-link {
@@ -428,37 +457,6 @@ const descriptionPreview = computed(() => {
 
 .btn-text:hover {
   color: var(--color-primary);
-}
-
-.technical-header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 0;
-  cursor: pointer;
-  user-select: none;
-}
-
-.technical-header:hover .technical-label {
-  color: var(--color-text);
-}
-
-.toggle-icon {
-  font-size: 9px;
-  color: var(--color-text-muted);
-  width: 12px;
-}
-
-.technical-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-text-secondary);
-  transition: color 0.15s;
-}
-
-.technical-content {
-  padding-left: 18px;
-  margin-top: 8px;
 }
 
 .technical-row {

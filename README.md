@@ -11,9 +11,13 @@
   <a href="https://openehr-explorer.dev/"><img src="https://img.shields.io/badge/docs-openehr--explorer.dev-blue" alt="Documentation"></a>
 </p>
 
+# openEHR Explorer
+
 A cross-platform desktop application for browsing, querying, and inspecting openEHR CDR instances (EHRBase, Better Platform, etc.) — a Postman alternative built specifically for openEHR.
 
 Built with [Tauri](https://tauri.app) (Rust) + Vue 3 + TypeScript.
+
+Maintained by Christian Glatthard ([@platzhersh](https://github.com/platzhersh)).
 
 ## Features
 
@@ -21,11 +25,12 @@ Built with [Tauri](https://tauri.app) (Rust) + Vue 3 + TypeScript.
 - **Overview Dashboard** — Landing view with live, refreshable EHR/composition/template counts and connected server info
 - **EHR Browser** — Paginated list with server-side AQL search (subject, namespace, system, modifiable, hasCompositions)
 - **Composition Viewer** — Template-aware "pretty" view with human-readable labels, raw JSON, and FLAT format
+- **Validate Without Saving** — Check a new or edited composition on the server before committing it (Better Platform)
 - **FLAT Path Panel** — One-click copy of FLAT paths for SDK development
 - **Template Browser** — Inspect Web Template trees, view OPT XML, drag-and-drop upload
 - **AQL Query Runner** — Execute AQL queries with 3-layer autocomplete, tabular results, saved queries, CSV export
 - **Request Inspector** — View all HTTP traffic with request/response details, copy as curl
-- **Keyboard Shortcuts** — Navigate with Cmd+1-4, toggle inspector with Cmd+Shift+I, execute queries with Cmd+Enter
+- **Keyboard Shortcuts** — Navigate with Cmd+1-6 (hold Cmd to see the keys), toggle inspector with Cmd+Shift+I, execute queries with Cmd+Enter
 
 ## Supported CDRs
 
@@ -101,7 +106,25 @@ chmod +x openEHR.Explorer_<version>_<amd64|aarch64>.AppImage && ./openEHR.Explor
 
 Arch / Omarchy users: see the [installation docs](https://openehr-explorer.dev/docs.html#installation).
 
-See the [installation docs](https://openehr-explorer.dev/docs.html#installation) for troubleshooting (unsigned builds, Gatekeeper/SmartScreen warnings).
+> **Ubuntu 24.04+:** running an AppImage requires `libfuse2t64` (`sudo apt install libfuse2t64`). On Ubuntu, prefer the `.deb`/APT install. AppImages released before the libwayland fix (≤ v0.9.2) crash on Ubuntu 26.04 with `EGL_BAD_PARAMETER`; workaround: `./*.AppImage --appimage-extract && rm -f squashfs-root/usr/lib/libwayland-* && ./squashfs-root/AppRun`.
+
+See the [installation docs](https://openehr-explorer.dev/docs.html#installation) for troubleshooting (Gatekeeper/SmartScreen warnings).
+
+### Windows security warnings
+
+Windows SmartScreen or your antivirus may warn about, or block, the installer. A few engines on [VirusTotal](https://www.virustotal.com) occasionally flag it with generic or machine-learning verdicts such as `Generic ML PUA`, `Malicious` or `Trojan-Downloader.…Galirus`. These are **false positives** that Tauri/NSIS installers commonly trigger: the installer is a self-extracting package with a new SHA-256 and no reputation for each release, so heuristic engines may flag it. Sandbox runs of the installer show only normal installer behaviour (extracting files, creating shortcuts and uninstall registry entries) and no malicious network activity.
+
+To check that your download is the genuine release:
+
+1. Compare the file's SHA-256 with the digest GitHub shows next to the asset on the [Releases](https://github.com/platzhersh/openehr-explorer/releases/latest) page:
+   ```powershell
+   Get-FileHash ".\openEHR.Explorer_<version>_x64-setup.exe" -Algorithm SHA256
+   ```
+2. Open the VirusTotal link in the release notes (added automatically for each tagged release) or search for the hash on virustotal.com. A handful of generic detections against a large number of clean engines is expected.
+3. Windows installers are **Authenticode-signed** (see the [code signing policy](#code-signing-policy)); you can check the signature under the file's Properties → Digital Signatures. SmartScreen reputation still builds with downloads over time, so a warning is possible for new releases. The `.sig` files on the Releases page are updater signatures used by the in-app updater, not Windows code signatures.
+4. If you prefer, [build from source](#build); the repository is open.
+
+Only if the SHA-256 matches the release asset: when SmartScreen shows "Windows protected your PC", click **More info → Run anyway**. If the hash does not match, do not run the installer. Should your antivirus quarantine a file whose hash matches, please report it as a false positive to the vendor and [open an issue](https://github.com/platzhersh/openehr-explorer/issues) with the vendor name and verdict.
 
 ## Prerequisites
 
@@ -148,13 +171,25 @@ See the full, always-up-to-date **[Tool Comparison](https://openehr-explorer.dev
 
 ## Star History
 
-<a href="https://www.star-history.com/#platzhersh/openehr-explorer&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=platzhersh/openehr-explorer&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=platzhersh/openehr-explorer&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=platzhersh/openehr-explorer&type=Date" />
-  </picture>
+<a href="https://www.star-history.com/?repos=platzhersh%2Fopenehr-explorer&type=date&releases=&legend=bottom-right">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=platzhersh/openehr-explorer&type=date&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=platzhersh/openehr-explorer&type=date&legend=bottom-right" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=platzhersh/openehr-explorer&type=date&legend=bottom-right" />
+ </picture>
 </a>
+
+## Code signing policy
+
+> **Status:** Windows releases are Authenticode-signed as described below. Windows SmartScreen or antivirus software may still warn about new releases while download reputation builds (see [Windows security warnings](#windows-security-warnings)).
+
+Windows releases are signed with a [Certum Open Source Code Signing](https://shop.certum.eu/open-source-code-signing.html) certificate issued to the maintainer (subject "Open Source Developer, Christian Glatthard"). Only the app executable, NSIS installer and MSI built from this repository by the GitHub Actions workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on GitHub-hosted runners for release tags (and manually triggered Windows builds) are signed. When signing is configured, the build fails if a binary comes out unsigned. See [ADR-0033](docs/adr/ADR-0033-certum-simplysign-code-signing.md).
+
+- **Privacy:** the app talks to the openEHR servers you configure and to GitHub Releases for update checks. Release builds that include an Aptabase app key also send anonymous analytics to [Aptabase](https://aptabase.com/): a single `session_started` event per launch is sent regardless of your consent choice (once you have answered the consent dialog). Its only property is that choice, but Aptabase's built-in session metadata, including app version and OS, accompanies it. All usage and error events are sent only if you opt in under Settings. See the [privacy policy](https://openehr-explorer.dev/privacy.html), [ADR-0018](docs/adr/ADR-0018-aptabase-opt-in-usage-analytics.md) and [PRD-0016](docs/prd/PRD-0016-non-intrusive-install-tracking.md).
+
+## Security
+
+Security fixes are provided for the latest release only. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## License
 

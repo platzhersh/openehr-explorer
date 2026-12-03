@@ -14,13 +14,14 @@ Update the version string in all of the following files (these are the exact fil
 3. `src-tauri/Cargo.toml` — `[package]` → `version`
 4. `src-tauri/Cargo.lock` — the `[[package]]` entry for `name = "openehr-explorer"`
 5. `src-tauri/tauri.conf.json` — top-level `"version"`
-6. `website/src/pages/index.astro` — the `version-badge` paragraph (e.g. `v0.4.0 &middot; macOS …`)
+6. `website/src/pages/index.astro` — the `version-badge` paragraph (e.g. `v0.4.0 &middot; macOS …`) **and** the JSON-LD `"softwareVersion"` field in the page's structured data (two separate spots in the same file)
 7. `website/src/pages/docs.astro` — the Debian/AppImage install snippets (`openEHR.Explorer_<version>_amd64.deb`/`.AppImage`)
+8. `src-tauri/linux/dev.openehr_explorer.Explorer.metainfo.xml` — the screenshot URL is pinned to the release tag (`.../openehr-explorer/v<version>/website/public/assets/screenshots/01-ehr-browser.webp`); replace `v<old-version>` with `v$1`. The tag is created at the end of the bump, so the URL resolves only once the release is tagged; it ships inside the AppImage and is what AppImageHub shows as the listing screenshot.
 
 Rules:
 - Only replace the current version with `$1`. Do NOT touch historical version references in `docs/prd/` or `docs/adr/` (these are intentional historical records).
 - Do not touch the `#changelog` section of `website/src/pages/docs.astro` here — that's Step 2, and lands in a separate commit.
-- After editing, run `git diff --stat` and confirm exactly 7 files changed, matching the stat of commit `287322b`.
+- After editing, run `git diff --stat` and confirm exactly 8 files changed: the 7 files of commit `287322b` plus the metainfo file.
 - Commit the changes with this message:
 
   ```
@@ -37,8 +38,8 @@ Rules:
 Add a new changelog entry for `$1` in `website/src/pages/docs.astro`:
 
 1. Find the previous tag: `git describe --tags --abbrev=0` (before the tag for `$1` is created).
-2. Review what changed since that tag: `git log <previous-tag>..HEAD --oneline`. Read the underlying commits/PRs as needed to understand user-facing impact — don't just paraphrase commit subjects.
-3. Add a new `<h3>v$1 — <short theme>` block as the **first** entry under `<section id="changelog">` in `website/src/pages/docs.astro` (above the current top entry), matching the existing format: a short thematic title, then a `<ul>` of `<strong>Label:</strong> description` bullets covering user-facing highlights only (skip internal chores, CI tweaks, dependency bumps, etc. unless user-visible).
+2. Review what changed since that tag: `git log <previous-tag>..HEAD --oneline -- . ':!gpui-explorer'` (the `gpui-explorer/` experiment is excluded on purpose: never mention it or its commits in the changelog, What's New or any other release notes). Read the underlying commits/PRs as needed to understand user-facing impact — don't just paraphrase commit subjects.
+3. Add a new `<h3 id="v<major>-<minor>-<patch>">v$1 — <short theme>` block (the id is the version with dots replaced by dashes, e.g. `v0-10-1`, so each entry is linkable) as the **first** entry under `<section id="changelog">` in `website/src/pages/docs.astro` (above the current top entry), matching the existing format: a short thematic title, then a `<ul>` of `<strong>Label:</strong> description` bullets covering user-facing highlights only (skip internal chores, CI tweaks, dependency bumps, etc. unless user-visible).
 4. Commit separately with this message:
 
   ```
@@ -68,3 +69,18 @@ Regenerate the landing page screenshots and hero video/gif so they reflect the a
 
 1. Run the `/generate-demo-assets` command (`both`) — it covers prerequisites (ffmpeg, gifsicle, Playwright's Chromium, a running `npm run dev`), regenerates `website/public/assets/screenshots/*.webp`, `demo.mp4`, `demo.gif`, and `demo.vtt`, and commits the result itself.
 2. Skip this step only if the user explicitly says not to regenerate assets for this bump.
+
+## Step 5: Comparison table check
+
+Keep the tool comparison on the website (`website/src/pages/compare.astro`) honest — competitors ship on their own schedules, and we may have just shipped something that changes our own column:
+
+1. Reuse the changelog from Step 2 to spot which of our rows are affected (features newly shipped in `$1` that a competitor column currently beats us on, or vice versa).
+2. Check the other tools' current releases (the page's footnotes name each tool and the version/date it was last verified against) for features added or dropped since. Prefer primary sources (release notes, repo, docs) over marketing pages, and follow the existing footnote convention for anything not verified hands-on.
+3. Update any changed cells and footnotes, and bump the `Last updated <Month Year> · reflects openEHR Explorer v<version>.` line at the bottom of the page to today's month and `$1`. Update that line even if no cells changed, since it records that the review happened.
+4. Commit separately with this message:
+
+  ```
+  docs(website): refresh comparison table for v$1
+  ```
+
+- Do NOT push or open a PR unless the user explicitly asks.

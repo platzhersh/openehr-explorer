@@ -2,6 +2,7 @@
 import { ref, watch, computed, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useServerStore } from "../stores/server";
+import { apiRoot } from "../lib/apiPath";
 import { useEhrStore } from "../stores/ehr";
 import { useTemplateStore } from "../stores/template";
 import { useCompositionStore } from "../stores/composition";
@@ -13,6 +14,11 @@ import RefreshButton from "../components/RefreshButton.vue";
 import PlusIcon from "../components/PlusIcon.vue";
 import SearchableSelect, { type SearchableSelectOption } from "../components/SearchableSelect.vue";
 import { normalizeWebTemplate } from "../lib/webtemplate";
+import CompositionValidationResult from "../components/CompositionValidationResult.vue";
+import {
+  supportsCompositionValidation,
+  type CompositionValidation,
+} from "../lib/compositionValidation";
 
 const analytics = useAnalytics();
 
@@ -212,7 +218,7 @@ onMounted(async () => {
 
   // Push the web template — and, in edit mode, the composition's existing
   // FLAT data — into the mb-auto-form element once it has mounted.
-  hydrateMbForm();
+  void hydrateMbForm();
 });
 
 async function loadCompositionForEdit(existingComposition: Record<string, unknown> | null) {
@@ -304,7 +310,7 @@ async function hydrateMbForm(attempt = 0) {
       console.warn("mb-auto-form did not mount in time; could not initialize the form");
       return;
     }
-    setTimeout(() => hydrateMbForm(attempt + 1), 100);
+    setTimeout(() => void hydrateMbForm(attempt + 1), 100);
     return;
   }
 
@@ -340,6 +346,57 @@ async function hydrateMbForm(attempt = 0) {
   }
 }
 
+// Validate without saving (offered only where the server supports it).
+const canValidate = computed(() =>
+  supportsCompositionValidation(serverStore.activeServer?.server_type),
+);
+const validating = ref(false);
+const validationResult = ref<CompositionValidation | null>(null);
+const validationFailure = ref<string | null>(null);
+// Bumped whenever what was validated may no longer be what's on screen, so a
+// reply that arrives after an edit is dropped instead of shown as current.
+let validationRun = 0;
+
+function clearValidation() {
+  validationRun++;
+  validating.value = false;
+  validationResult.value = null;
+  validationFailure.value = null;
+}
+
+watch(
+  [
+    composerName,
+    language,
+    territory,
+    compositionTime,
+    resolvedTemplateId,
+    () => route.params.templateId,
+    () => serverStore.activeServerId,
+  ],
+  clearValidation,
+);
+
+async function handleValidate() {
+  clearValidation();
+  const run = validationRun;
+  validating.value = true;
+  try {
+    const result = await compositionStore.validateComposition(
+      serverStore.activeServerId as string,
+      resolveSubmitTemplateId(),
+      buildSubmitPayload(),
+    );
+    void analytics.track("composition_validated", { outcome: result.valid ? "valid" : "invalid" });
+    if (run === validationRun) validationResult.value = result;
+  } catch (e) {
+    void analytics.track("composition_validated", { outcome: "error" });
+    if (run === validationRun) validationFailure.value = String(e);
+  } finally {
+    if (run === validationRun) validating.value = false;
+  }
+}
+
 function handleMbSubmit(event: Event) {
   const customEvent = event as CustomEvent;
   flatData.value = customEvent.detail || {};
@@ -348,6 +405,7 @@ function handleMbSubmit(event: Event) {
 function handleMbChange(event: Event) {
   const customEvent = event as CustomEvent;
   console.log("mb-change event received:", customEvent.detail);
+  clearValidation();
   flatData.value = customEvent.detail || {};
 }
 
@@ -370,11 +428,11 @@ function shouldSkipMedblocksField(key: string): boolean {
   if (key.startsWith("ctx/")) return true;
   // Context-related fields medblocks exports alongside ctx/* (e.g.
   // "minimal/language|code" or "minimal/minimal:0/language|code")
-  if (key.match(/\/(language|territory|composer|encoding)\|/)) return true;
+  if (/\/(language|territory|composer|encoding)\|/.exec(key)) return true;
   // Name fields are metadata, not actual content — FLAT format omits them
   if (key.endsWith("/name")) return true;
   // Structural metadata at the event_series level
-  if (key.match(/event_series\/(duration|period)$/)) return true;
+  if (/event_series\/(duration|period)$/.exec(key)) return true;
   return false;
 }
 
@@ -541,16 +599,22 @@ function resolveSubmitTemplateId(): string {
 // 404s ("only UUID-type versionedObjectUids are supported") if the
 // ::system::version suffix is left on; that full string belongs in If-Match
 // instead. Mirrors update_composition's versioned_object_uid.
+// Full API root (base URL + prefix), same as the backend's `api_root()`.
+function activeApiRoot(): string {
+  const server = serverStore.activeServer;
+  return server ? apiRoot(server.base_url, server.api_path_prefix) : "";
+}
+
 function buildRequestUrl(templateId: string): { method: string; url: string } {
   if (isEditMode.value) {
     return {
       method: "PUT",
-      url: `/rest/openehr/v1/ehr/${selectedEhrId.value}/composition/${props.compositionUid?.split("::")[0]}`,
+      url: `${activeApiRoot()}/ehr/${selectedEhrId.value}/composition/${props.compositionUid?.split("::")[0]}`,
     };
   }
   return {
     method: "POST",
-    url: `/rest/openehr/v1/ehr/${selectedEhrId.value}/composition?templateId=${encodeURIComponent(templateId)}`,
+    url: `${activeApiRoot()}/ehr/${selectedEhrId.value}/composition?templateId=${encodeURIComponent(templateId)}`,
   };
 }
 
@@ -572,7 +636,7 @@ async function submitCompositionPayload(
     );
     success.value = `Composition updated successfully! New version: ${result}`;
     console.log("Update successful:", result);
-    void analytics.track("composition_edited");
+    void analytics.track("composition_edited", { outcome: "success" });
     return result;
   }
 
@@ -585,8 +649,19 @@ async function submitCompositionPayload(
   );
   success.value = `Composition created successfully! UID: ${result}`;
   console.log("Create successful:", result);
-  void analytics.track("composition_created");
+  void analytics.track("composition_created", { outcome: "success" });
   return result;
+}
+
+// The FLAT payload for the form as it stands. Shared by validate and submit, so
+// what is validated is what would be saved.
+function buildSubmitPayload(): Record<string, unknown> {
+  const formData = exportFormData();
+  // Build payload following EHRBase 2.x actual format
+  const isoTime = compositionTime.value
+    ? new Date(compositionTime.value).toISOString()
+    : new Date().toISOString();
+  return withContextFields(formData, isoTime);
 }
 
 async function handleSubmit() {
@@ -603,14 +678,8 @@ async function handleSubmit() {
   loading.value = true;
 
   try {
-    const formData = exportFormData();
+    const payload = buildSubmitPayload();
     const templateId = resolveSubmitTemplateId();
-
-    // Build payload following EHRBase 2.x actual format
-    const isoTime = compositionTime.value
-      ? new Date(compositionTime.value).toISOString()
-      : new Date().toISOString();
-    const payload = withContextFields(formData, isoTime);
 
     console.log("Final payload:", payload);
     console.log("Template ID:", templateId);
@@ -644,6 +713,9 @@ async function handleSubmit() {
     }, 2000);
   } catch (e) {
     console.error("Composition submission error:", e);
+    void analytics.track(isEditMode.value ? "composition_edited" : "composition_created", {
+      outcome: "error",
+    });
     error.value = String(e);
     responseSummaryLine.value = `Error: ${e}`;
     responsePayload.value = null;
@@ -654,6 +726,7 @@ async function handleSubmit() {
 }
 
 function handleReset() {
+  clearValidation();
   // Editing an existing composition: revert to the composition as loaded,
   // not a blank form — the user is undoing their in-progress edits, not
   // starting a new composition.
@@ -763,6 +836,9 @@ watch(
   async (newTemplateId, oldTemplateId) => {
     if (newTemplateId && newTemplateId !== oldTemplateId) {
       console.log(`Template changed from ${oldTemplateId} to ${newTemplateId}, resetting form`);
+
+      // Validate and submit must name the template whose fields are on screen.
+      resolvedTemplateId.value = newTemplateId as string;
 
       // Reset form state
       flatData.value = {};
@@ -882,7 +958,14 @@ watch(
       <!-- medblocks-ui Form -->
       <div v-if="isReady" class="form-section">
         <h3>Composition Data</h3>
-        <mb-auto-form ref="mbFormRef" @mb-submit="handleMbSubmit" @mb-change="handleMbChange" />
+        <mb-auto-form
+          ref="mbFormRef"
+          @mb-submit="handleMbSubmit"
+          @mb-change="handleMbChange"
+          @input="clearValidation"
+          @mb-input="clearValidation"
+          @mb-connect="clearValidation"
+        />
       </div>
 
       <div v-else class="loading">
@@ -895,6 +978,17 @@ watch(
       <!-- Submit -->
       <div class="form-actions">
         <button class="btn btn-secondary" @click="router.back()">Cancel</button>
+        <!-- No EHR needed: nothing is stored. -->
+        <button
+          v-if="canValidate"
+          type="button"
+          class="btn"
+          :disabled="!isReady || validating || loading || (isEditMode && editLoadFailed)"
+          title="Check this composition on the server without saving it"
+          @click="handleValidate"
+        >
+          {{ validating ? "Validating..." : "Validate" }}
+        </button>
         <button
           class="btn btn-primary"
           @click="handleSubmit"
@@ -911,6 +1005,11 @@ watch(
         >
           {{ loading ? "Submitting..." : isEditMode ? "Update Composition" : "Create Composition" }}
         </button>
+      </div>
+
+      <CompositionValidationResult v-if="validationResult" :result="validationResult" />
+      <div v-if="validationFailure" class="error-banner validation-failure" role="alert">
+        {{ validationFailure }}
       </div>
 
       <!-- Validation messages -->
@@ -997,6 +1096,10 @@ watch(
   color: var(--color-error);
   font-size: 13px;
   margin-bottom: 16px;
+}
+
+.validation-failure {
+  margin: 16px 0 0;
 }
 
 .success-banner {

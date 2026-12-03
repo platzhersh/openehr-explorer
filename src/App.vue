@@ -10,6 +10,8 @@ import { useUpdateStore } from "./stores/update";
 import { useTourStore } from "./stores/tour";
 import { useWhatsNewStore } from "./stores/whatsNew";
 import { useAnalytics } from "./composables/useAnalytics";
+import { updateCheckResult } from "./lib/analyticsProps";
+import { pathForShortcutKey } from "./lib/navShortcuts";
 import AppSidebar from "./components/AppSidebar.vue";
 import ServerSwitcher from "./components/ServerSwitcher.vue";
 import RequestInspector from "./components/RequestInspector.vue";
@@ -53,30 +55,13 @@ function handleKeydown(e: KeyboardEvent) {
       openUrl("https://openehr-explorer.dev/docs.html");
       void analytics.track("documentation_opened");
     }
-    // Ctrl/Cmd + 1: Switch to EHR Browser
-    else if (e.key === "1") {
-      e.preventDefault();
-      router.push("/ehrs");
-    }
-    // Ctrl/Cmd + 2: Switch to Template Browser
-    else if (e.key === "2") {
-      e.preventDefault();
-      router.push("/templates");
-    }
-    // Ctrl/Cmd + 3: Switch to AQL Runner
-    else if (e.key === "3") {
-      e.preventDefault();
-      router.push("/aql");
-    }
-    // Ctrl/Cmd + 4: Switch to Server Manager
-    else if (e.key === "4") {
-      e.preventDefault();
-      router.push("/servers");
-    }
-    // Ctrl/Cmd + ,: Open Settings
-    else if (e.key === ",") {
-      e.preventDefault();
-      router.push("/settings");
+    // Ctrl/Cmd + 1..N: jump to the Nth sidebar tab; Ctrl/Cmd + ,: Settings
+    else {
+      const path = pathForShortcutKey(e.key);
+      if (path) {
+        e.preventDefault();
+        router.push(path);
+      }
     }
   }
 }
@@ -85,8 +70,10 @@ async function emitLaunchEvents() {
   // Two events fire at the start of every session:
   //
   //   1. `session_started { consent }`  — ALWAYS, regardless of consent
-  //      toggle. This is the denominator used to compute opt-in rate; it
-  //      carries nothing except the consent value itself. See ADR-0018.
+  //      toggle. This is the denominator used to compute opt-in rate. Its
+  //      own property is only the consent value, but the Aptabase plugin
+  //      adds standard system info (app version, OS, locale, webview
+  //      engine) and a session ID to every event. See ADR-0018.
   //   2. `app_launched  { version, os }` — ONLY if the user has opted in.
   //      Gives us the OS/version distribution for the opt-in population.
   //
@@ -212,7 +199,12 @@ onMounted(async () => {
 
   unlistenMenuCheckForUpdates = await listen("check-for-updates-requested", () => {
     void analytics.track("update_check_triggered", { source: "menu" });
-    void updateStore.checkForUpdates();
+    void updateStore.checkForUpdates().then(() => {
+      void analytics.track("update_check_completed", {
+        source: "menu",
+        result: updateCheckResult(updateStore.status),
+      });
+    });
   });
 
   if (!settingsStore.settings.analytics_consent_asked) {
@@ -232,14 +224,6 @@ onUnmounted(() => {
   unlistenMenuCheckForUpdates?.();
   serverStore.stopTrackingRequests();
 });
-
-// Reset inspector when active server changes
-watch(
-  () => serverStore.activeServerId,
-  () => {
-    inspectorStore.reset();
-  },
-);
 
 // Route-aware tour: offer the destination route's tour every time the user
 // navigates somewhere new, unless it's already been seen/skipped or a

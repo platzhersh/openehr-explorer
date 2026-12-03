@@ -7,7 +7,7 @@ import FeatureCard from "../components/FeatureCard.astro";
 import DownloadButton from "../components/vue/DownloadButton.vue";
 import DownloadsSparkline from "../components/vue/DownloadsSparkline.vue";
 import ScreenshotGallery from "../components/vue/ScreenshotGallery.vue";
-import CodeBlock from "../components/vue/CodeBlock.vue";
+import InstallTabs from "../components/vue/InstallTabs.vue";
 
 // Root-relative, base-prefixed — see SiteHeader.astro for why a plain
 // relative path like "assets/..." or "docs.html" isn't safe here.
@@ -35,26 +35,31 @@ const features = [
   {
     icon: "🖥️",
     title: "Native Desktop App",
+    href: "installation",
     body: "Cross-platform (macOS, Windows, Linux). No Docker, no backend, no runtime. Installs in seconds.",
   },
   {
     icon: "🔍",
     title: "Template-Aware Viewer",
+    href: "composition-viewer",
     body: 'Compositions render with human-readable archetype labels — at0006 becomes "Any Event", not noise.',
   },
   {
     icon: "⚡",
     title: "AQL Query Runner",
+    href: "aql-runner",
     body: "Write and execute AQL against your CDR. Results in a sortable table. Save queries, export CSV.",
   },
   {
     icon: "🗂️",
     title: "FLAT Path Panel",
+    href: "flat-path-panel",
     body: "One-click copy of any FLAT path from the Web Template tree. Built for SDK and integration developers.",
   },
   {
     icon: "🔌",
     title: "Multi-Server Profiles",
+    href: "server-profiles",
     body: "Save named connections to EHRBase, Better Platform, or any openEHR REST server. Switch instantly.",
   },
   {
@@ -73,6 +78,20 @@ const screenshots = [
     height: 554,
   },
   {
+    src: `${BASE}assets/screenshots/02-composition-pretty.webp`,
+    alt: "Composition viewer in Pretty mode showing a Vital Signs composition as a collapsible tree with RM types and archetype node IDs",
+    caption: "View any composition as a readable tree, with RM types and archetype IDs at a glance.",
+    width: 1200,
+    height: 406,
+  },
+  {
+    src: `${BASE}assets/screenshots/03-composition-flat.webp`,
+    alt: "Composition viewer in FLAT mode showing the denormalized key-value representation of a composition",
+    caption: "Switch to JSON or FLAT format to see exactly what the server stores.",
+    width: 1200,
+    height: 451,
+  },
+  {
     src: `${BASE}assets/screenshots/04-templates.webp`,
     alt: "Template Browser showing the list of templates on a server and an interactive OPT tree for the selected template",
     caption: "Inspect Web Templates as a readable tree, with FLAT paths and raw OPT XML alongside.",
@@ -85,6 +104,27 @@ const screenshots = [
     caption: "Write and run AQL queries with syntax highlighting, saved queries, and CSV export.",
     width: 1440,
     height: 691,
+  },
+  {
+    src: `${BASE}assets/screenshots/07-aql-autocomplete.webp`,
+    alt: "AQL editor showing autocomplete suggestions for archetype paths while typing a query",
+    caption: "Get path autocomplete in the AQL editor, driven by the selected template.",
+    width: 1200,
+    height: 576,
+  },
+  {
+    src: `${BASE}assets/screenshots/08-request-inspector.webp`,
+    alt: "Request Inspector panel below the AQL runner listing raw HTTP requests with status codes, timings, headers, body and a cURL command",
+    caption: "See every raw HTTP request and response, and copy any of them as a cURL command.",
+    width: 1440,
+    height: 1300,
+  },
+  {
+    src: `${BASE}assets/screenshots/05-servers.webp`,
+    alt: "Server Profiles page showing a local EHRBase profile with basic auth stored in the OS keychain and a successful connection test",
+    caption: "Manage multiple CDR profiles, with credentials kept in your OS keychain.",
+    width: 900,
+    height: 231,
   },
 ];
 ---
@@ -106,7 +146,7 @@ const screenshots = [
         "keywords": "openEHR, openEHR Explorer, openEHR Postman, Postman alternative for openEHR, EHRBase, AQL, openEHR REST API",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Windows, Linux",
-        "softwareVersion": "0.9.2",
+        "softwareVersion": "0.12.0",
         "image": "https://openehr-explorer.dev/assets/og-image.png",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "license": "https://www.apache.org/licenses/LICENSE-2.0",
@@ -119,8 +159,13 @@ const screenshots = [
 
   <main>
     <section class="hero">
-      <div class="hero-logo">
+      <div class="hero-logo" data-snow-toggle role="button" tabindex="0" aria-label="Toggle snowfall" aria-pressed="false">
         <Logo size={80} />
+        <svg class="santa-hat" viewBox="0 0 64 40" width="44" height="28" aria-hidden="true">
+          <path d="M6 36 C10 10 30 2 50 12 C44 14 40 22 40 36 Z" fill="#e53935"></path>
+          <rect x="3" y="31" width="40" height="8" rx="4" fill="#fff"></rect>
+          <circle cx="52" cy="12" r="6" fill="#fff"></circle>
+        </svg>
       </div>
       <h1>openEHR Explorer</h1>
       <p class="hero-tagline">Browse, query, and inspect any openEHR CDR &mdash; no curl or Postman collection required.</p>
@@ -128,7 +173,7 @@ const screenshots = [
         <DownloadButton client:load />
         <a href="https://github.com/platzhersh/openehr-explorer" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">View on GitHub</a>
       </div>
-      <p class="version-badge">v0.9.2 &middot; macOS &middot; Windows &middot; Linux &middot; <a href={`${BASE}docs.html#installation`}>Installation guide</a></p>
+      <p class="version-badge">v0.12.0 &middot; macOS &middot; Windows &middot; Linux &middot; <a href={`${BASE}docs.html#installation`}>Installation guide</a> &middot; <a href={`${BASE}docs.html#changelog`}>Changelog</a></p>
       <p class="downloads-badge">
         <a href="https://github.com/platzhersh/openehr-explorer/releases"
           ><img src="https://img.shields.io/github/downloads/platzhersh/openehr-explorer/total" alt="Total downloads" /></a
@@ -162,7 +207,7 @@ const screenshots = [
     <section class="features" id="features">
       <h2 class="section-heading">Features</h2>
       <div class="features-grid">
-        {features.map((f) => <FeatureCard icon={f.icon} title={f.title}>{f.body}</FeatureCard>)}
+        {features.map((f) => <FeatureCard icon={f.icon} title={f.title} href={f.href && `${BASE}docs.html#${f.href}`}>{f.body}</FeatureCard>)}
       </div>
     </section>
 
@@ -188,52 +233,7 @@ const screenshots = [
     <section class="quickstart" id="quickstart">
       <h2 class="section-heading">Get started in 30 seconds</h2>
       <div class="quickstart-inner">
-        <h3>macOS (Homebrew)</h3>
-        <CodeBlock client:load segments={[{ cmd: "brew install --cask platzhersh/openehr-explorer/openehr-explorer" }]} />
-        <p class="quickstart-note">
-          Not yet notarized by Apple &mdash; on first launch, run <code>xattr -cr "/Applications/openEHR Explorer.app"</code> if macOS reports
-          the app as damaged.
-        </p>
-
-        <h3>Direct Download</h3>
-        <div class="code-block"><a href="https://github.com/platzhersh/openehr-explorer/releases">Download from GitHub Releases</a></div>
-        <p class="quickstart-note">
-          macOS: not yet notarized by Apple &mdash; if Gatekeeper reports the app as damaged on first launch, see <a
-            href={`${BASE}docs.html#troubleshooting`}>Troubleshooting</a
-          >.
-        </p>
-
-        <h3>Windows (Scoop)</h3>
-        <CodeBlock
-          client:load
-          segments={[
-            { cmd: "scoop bucket add openehr-explorer https://github.com/platzhersh/scoop-openehr-explorer" },
-            { cmd: "scoop install openehr-explorer" },
-          ]}
-        />
-        <p class="quickstart-note">
-          Not yet Authenticode-signed &mdash; Windows SmartScreen may warn on first launch; click &ldquo;More info&rdquo; &rarr;
-          &ldquo;Run anyway&rdquo;. winget support is planned.
-        </p>
-
-        <h3>Linux (apt)</h3>
-        <CodeBlock
-          client:load
-          segments={[
-            {
-              cmd: "curl -fsSL https://raw.githubusercontent.com/platzhersh/apt-openehr-explorer/main/openehr-explorer.gpg | sudo gpg --dearmor -o /usr/share/keyrings/openehr-explorer.gpg",
-            },
-            {
-              cmd: 'echo "deb [signed-by=/usr/share/keyrings/openehr-explorer.gpg] https://raw.githubusercontent.com/platzhersh/apt-openehr-explorer/main stable main" | sudo tee /etc/apt/sources.list.d/openehr-explorer.list',
-            },
-            { cmd: "sudo apt update && sudo apt install open-ehr-explorer" },
-          ]}
-        />
-        <p class="quickstart-note">
-          Debian/Ubuntu (amd64) &mdash; future releases arrive via <code>apt upgrade</code>. Prefer a one-off install or another distro? Grab the <code
-            >.deb</code
-          >/<code>.AppImage</code> directly &mdash; see <a href={`${BASE}docs.html#installation`}>Installation</a>.
-        </p>
+        <InstallTabs client:load />
       </div>
     </section>
 
@@ -273,6 +273,26 @@ const screenshots = [
   .hero-logo {
     animation: float 4s ease-in-out infinite;
     margin-bottom: 32px;
+    position: relative;
+    display: inline-block;
+    cursor: pointer;
+  }
+  .hero-logo:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 6px;
+    border-radius: var(--radius);
+  }
+  /* Santa hat: only shown in December (see Layout.astro). */
+  .santa-hat {
+    display: none;
+    position: absolute;
+    top: -14px;
+    right: -14px;
+    transform: rotate(18deg);
+    pointer-events: none;
+  }
+  :global(html.xmas) .santa-hat {
+    display: block;
   }
   .hero h1 {
     font-size: 4rem;
@@ -442,41 +462,6 @@ const screenshots = [
     max-width: 800px;
     margin: 0 auto;
   }
-  .quickstart-inner h3 {
-    font-size: 1.1rem;
-    font-weight: 600;
-    margin-bottom: 12px;
-    margin-top: 32px;
-    color: var(--text);
-  }
-  .quickstart-inner h3:first-of-type {
-    margin-top: 0;
-  }
-  .code-block {
-    background: var(--code-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 16px 20px;
-    font-family: var(--font-mono);
-    font-size: 14px;
-    color: var(--primary);
-    overflow-x: auto;
-    line-height: 1.7;
-  }
-  .code-block a {
-    color: var(--primary);
-  }
-  .quickstart-note {
-    margin-top: 8px;
-    font-size: 0.85rem;
-    color: var(--text-muted);
-  }
-  .quickstart-note code {
-    font-family: var(--font-mono);
-    font-size: 0.85em;
-    color: var(--text-secondary);
-  }
-
   .ecosystem {
     background: var(--surface);
     padding: 40px 24px;

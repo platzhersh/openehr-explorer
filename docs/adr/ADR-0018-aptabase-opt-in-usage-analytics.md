@@ -30,7 +30,7 @@ Aptabase is purpose-built for desktop and mobile apps with privacy as a core con
 
 - **Official Tauri plugin** (`tauri-plugin-aptabase`) — first-class integration, not a web analytics shim
 - **Open source** — can be self-hosted if data sovereignty requirements change
-- **No cookies, no fingerprinting** — compliant with GDPR/ePrivacy without a consent banner
+- **No cookies, no fingerprinting** (per Aptabase's published policy) — compliant with GDPR/ePrivacy without a consent banner
 - **Lightweight** — events are batched and sent in background, minimal performance impact
 - **Free tier** — sufficient for early-stage project (up to 20K events/month)
 
@@ -76,16 +76,27 @@ rates collapse after a UI change.
 The carveout is designed to minimise its footprint:
 
 - **Exactly one event per launch.** Not one per action, not one per view.
-- **Exactly one prop.** `consent: "yes" | "no"` — nothing else. No app
-  version, no OS, no architecture, no locale, no feature usage, no
-  identifiers.
+- **Exactly one app-supplied prop.** `consent: "yes" | "no"` — the app adds
+  nothing else: no feature usage, no URLs, no user-entered data. The
+  Aptabase plugin (`tauri-plugin-aptabase` 1.0.0) attaches the same
+  standard `systemProps` to *every* event, including this one: `isDebug`,
+  `osName`, `osVersion`, `locale`, `engineName`, `engineVersion`,
+  `appVersion`, `sdkVersion`, plus a timestamp and a random `sessionId`
+  (rotates after 4h of inactivity, not persisted). Architecture is not
+  sent. The HTTP User-Agent repeats OS, engine and locale, and Aptabase's
+  server necessarily receives the client IP; we cannot verify what the
+  server does with it and rely on Aptabase's published policy (not stored).
+  The stock plugin offers no way to suppress `systemProps` per event;
+  doing so would need a fork or a custom sender and is a project-owner
+  decision.
 - **Deferred until consent is answered.** On a first-run session, the ping
   does not fire until the user has picked yes or no in
   `AnalyticsConsentDialog.vue`. If the user quits without answering,
   nothing is sent.
 - **Explicitly disclosed.** Both the first-run consent dialog and the
   Settings page state that a single `session_started` ping fires even when
-  analytics are off, and describe exactly what it contains.
+  analytics are off, and that it carries the consent choice plus the
+  standard system info.
 - **Implemented via a separate code path.** `useAnalytics` exposes two
   functions: `track()` (consent-gated — used by every feature event) and
   `trackUngated()` (bypasses the gate). `trackUngated` is reserved for
@@ -93,10 +104,10 @@ The carveout is designed to minimise its footprint:
   back on any new call site.
 
 Every other event — `app_launched`, `aql_executed`, `composition_viewed`,
-etc. — remains strictly opt-in. In particular, the version/OS distribution
-signal lives on `app_launched { version, os }`, which is still
-consent-gated; opted-out sessions contribute the count but never the
-metadata.
+etc. — remains strictly opt-in. Note that opted-out sessions still
+contribute the plugin's standard `systemProps` (app version, OS, locale,
+engine) via `session_started`; only app-defined props such as
+`app_launched { version, os }` and feature events are consent-gated.
 
 ### Implementation
 
@@ -173,15 +184,20 @@ gated; see the **Session-counter carveout** section above.
 
 | Event | Gated? | Properties | Purpose |
 |---|---|---|---|
-| `session_started` | **no** | `consent` (`yes`/`no`) | Total session count + opt-in rate denominator |
+| `session_started` | **no** | `consent` (`yes`/`no`), plus plugin `systemProps` as on every event | Total session count + opt-in rate denominator |
 | `app_launched` | yes | `version`, `os` | Platform distribution among opt-in users |
-| `server_connected` | yes | `server_type` | CDR platform usage (ehrbase / better_platform / generic) |
-| `server_profile_created` | yes | `server_type` | New profile writes by CDR platform |
-| `server_profile_updated` | yes | `server_type` | Profile-edit activity |
+| `app_exited` | yes | — (sent by the Rust backend on exit, gated by the Rust consent mirror) | Aptabase has no session-end API; session duration = last event − first event, so this marks the real quit time. Not sent on force-quit/crash |
+| _all other gated events_ | yes | `server_type` (auto-attached by `track()` from the active profile when one exists, so `app_launched` only carries it once profiles have loaded; an explicit `server_type` prop, as on `server_connected` or an in-flight write captured at start, overrides it; enum only, never URL/name) | Usage breakdown by CDR platform |
+| `server_connected` | yes | `server_type`, `auth_method` (`none`/`basic`/`bearer`), `server_version` (CDR `major.minor` only, when reported) | CDR platform and release usage |
+| `server_connection_failed` | yes | `server_type`, `auth_method`, `reason` (`auth`/`not_found`/`tls`/`timeout`/`network`/`server_error`/`other`) | Onboarding/compatibility failures by CDR. Reason is derived from the error, never the message |
+| `server_connection_tested` | yes | `server_type`, `auth_method`, `outcome`, `reason` (on error) | Test Connection button in the profile form |
+| `api_error` | yes | `server_type`, `category` (`ehr`/`composition`/`directory`/`contribution`/`query`/`template`/`admin`/`other`), `method`, `status_class` (`4xx`/`5xx`/`network`) | Which CDRs fail on which endpoint family. Deduped per tuple and capped at 20 per session; derived from the request log, no URLs/IDs/messages |
+| `server_profile_created` | yes | `server_type`, `auth_method`, `has_api_path_prefix` (`yes`/`no`) | New profile writes by CDR platform; non-standard deployments |
+| `server_profile_updated` | yes | `server_type`, `auth_method`, `has_api_path_prefix` | Profile-edit activity |
 | `server_profile_deleted` | yes | — | Profile churn |
 | `ehr_browsed` | yes | — | Feature adoption |
-| `ehr_created` | yes | — | Write workflow adoption |
-| `ehr_deleted` | yes | — | Destructive-action signal |
+| `ehr_created` | yes | `outcome` (`success`/`error`) | Write workflow adoption and failure rate |
+| `ehr_deleted` | yes | `outcome` | Destructive-action signal |
 | `ehr_searched` | yes | `via` (`search_box`/`filter_modal`/`chip_removed`) | Search-feature discovery; text search vs. Filters modal |
 | `ehr_tab_viewed` | yes | `tab` (`detail`/`directory`/`status`/`compositions`/`json`/`contributions`) | Which EHR detail tabs get used |
 | `ehr_status_version_viewed` | yes | `mode` (`version`/`at_time`) | EHR_STATUS history adoption |
@@ -191,27 +207,66 @@ gated; see the **Session-counter carveout** section above.
 | `directory_history_viewed` | yes | `mode` (`revision`/`at_time`) | DIRECTORY version-history adoption |
 | `contribution_viewed` | yes | `from` (`composition_version`/`ehr_status`/`ehr_contributions_tab`/`manual_lookup`/`other`) | Which entry point leads to the Contribution viewer |
 | `composition_viewed` | yes | `format` (`pretty`/`json`/`flat`) | Preferred viewing format |
-| `composition_created` | yes | — | Write workflow adoption |
-| `composition_edited` | yes | — | Write workflow adoption |
-| `composition_deleted` | yes | — | Destructive-action signal |
-| `aql_executed` | yes | — | Feature adoption |
+| `composition_created` | yes | `outcome` | Write workflow adoption and failure rate |
+| `composition_edited` | yes | `outcome` | Write workflow adoption and failure rate |
+| `composition_deleted` | yes | `outcome` | Destructive-action signal |
+| `composition_validated` | yes | `outcome` (`valid`/`invalid`/`error`) | Validate-without-saving adoption (Better Platform) |
+| `composition_restored` | yes | `outcome` | Undo-delete adoption |
+| `composition_version_viewed` | yes | `mode` (`list`) | Version-history adoption |
+| `aql_executed` | yes | `outcome`, `row_count` (`0`/`1-10`/`11-100`/`100+`, success only), `duration` (`<100ms`/`<1s`/`<5s`/`5s+`) | Feature adoption; slow or failing queries per CDR. Never the query text |
 | `aql_query_saved` | yes | — | Query-library engagement |
 | `aql_query_loaded` | yes | — | Query reuse |
 | `aql_query_deleted` | yes | — | Query-library cleanup |
 | `aql_results_exported` | yes | — | CSV export usage |
+| `aql_results_copied` | yes | — | Results copied to clipboard |
 | `template_inspected` | yes | `view` (`tree`/`opt`/`json`/`flat`) | Feature adoption; preferred template view |
 | `template_list_sorted` | yes | `field` (`created_timestamp`/`template_id`/`concept`) | Template list sorting adoption |
 | `compose_started_from_template` | yes | — | Start of the template → composition funnel |
 | `terminology_query_run` | yes | `operation` (`lookup`/`expand`/`validate`/`subsumes`), `source` (`manual`/`example`/`deep_link`/`from_expansion`/`preset`), `outcome` (`success`/`error`), `system` (a known shortcut such as `snomed-ct`, else `other`; omitted for `expand`) | Terminology Browser usage, entry points, and failure rate |
+| `terminology_server_tested` | yes | `outcome` | Terminology server configuration |
 | `terminology_template_link_followed` | yes | — | Template Bound Concepts → Terminology Browser link |
-| `template_uploaded` | yes | — | Template-management writes |
-| `settings_saved` | yes | — | Settings-touch count |
+| `template_uploaded` | yes | `outcome` | Template-management writes and failure rate |
+| `template_lifecycle_changed` | yes | `action` (`delete`/`retire`/`unretire`), `outcome` | Template lifecycle management |
+| `settings_saved` | yes | `check_updates_on_startup`, `tours_enabled`, `custom_terminology_server` (each `yes`/`no`; resulting state, never the URL) | Which settings people run with |
+| `update_check_completed` | yes | `source`, `result` (`available`/`up_to_date`/`error`/`unknown`) | Manual update-check outcome |
+| `tour_started` | yes | `tour_id` | Tour completion-rate denominator |
 | `documentation_opened` | yes | — | Docs engagement (shortcut + sidebar) |
 | `inspector_toggled` | yes | `state` (`collapsed`/`half`/`expanded`) | Request-inspector usage |
 | `inspector_curl_copied` | yes | — | "Copy as curl" usage |
 | `inspector_cleared` | yes | — | Request-log clearing |
 | `server_switched` | yes | `server_type` | Multi-server usage |
 | `panel_search_used` | yes | `view` (`template`/`composition`), `tab` (the open tab, e.g. `tree`/`opt`/`json`/`flat` or `pretty`/`json`/`flat`/`versions`) | In-panel search (Ctrl/Cmd+F) adoption, per view tab |
+
+### Crash and error reports (OEH-101)
+
+Crashes and unexpected errors are reported as ordinary Aptabase events, using
+the plugin's `with_panic_hook` (Rust) and `window` `error` /
+`unhandledrejection` listeners plus `app.config.errorHandler` (frontend). This
+needs no beta API; Aptabase's newer `trackError` (stack traces, persisted
+fatal reports) can replace it once the Tauri plugin exposes it.
+
+| Event | Gated? | Properties | Source |
+|---|---|---|---|
+| `panic` | yes | `location` (scrubbed `file:line`) | Rust panic hook (`src-tauri/src/crash_report.rs`) |
+| `js_error` | yes | `kind` (error class enum), `location` (scrubbed `basename:line`) | `src/lib/errorReport.ts` |
+| `promise_rejected` | yes | `kind`, `location` (scrubbed `basename:line`) | `src/lib/errorReport.ts` |
+
+- **Consent:** strictly opt-in, no carve-out. The Rust panic hook sits below the
+  frontend gate, so `crash_report` keeps an atomic mirror of `analytics_enabled`,
+  seeded at startup and refreshed in `save_settings`.
+- **Never the message.** Panic and error messages routinely embed server URLs,
+  EHR IDs, AQL or JSON fragments. `kind` is mapped to a fixed enum
+  (`Error`/`TypeError`/…/`string`/`object`/`other`); `location` is scrubbed
+  per source. Rust `panic`: the last three components of a relative path or
+  cargo-registry dependency path; any other absolute path becomes `unknown`.
+  Frontend `js_error` / `promise_rejected`: the file basename plus line only
+  (`scrubLocation()`), whatever the original path. Either way, local usernames
+  never leave the machine.
+- **Quota protection:** one `panic` per session; frontend events are deduped by
+  (event, kind, location) and capped at 10 per session. The consent check runs
+  before the limiter, so opted-out errors never consume the budget.
+- App version, OS name/version, locale and webview engine arrive on every
+  event via the plugin's built-in `systemProps` (not architecture).
 
 **Hard rules:**
 - Never include free-text fields (query text, template names, server URLs)

@@ -70,8 +70,12 @@ defineEmits<{ click: [MouseEvent] }>();
 .refresh-tooltip {
   position: absolute;
   top: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%) translateY(-2px);
+  /* Anchor to the button's right edge (grows leftward): the button usually
+     sits at the right edge of a view, and a centred tooltip would overflow
+     the scroll container and cause a horizontal scrollbar (notably on
+     Windows, where classic scrollbars reduce the available width). */
+  right: 0;
+  transform: translateY(-2px);
   padding: 4px 8px;
   border-radius: 6px;
   background: var(--color-bg-secondary);
@@ -96,7 +100,7 @@ defineEmits<{ click: [MouseEvent] }>();
 .refresh-icon-wrap:focus-within .refresh-tooltip {
   opacity: 1;
   visibility: visible;
-  transform: translateX(-50%) translateY(0);
+  transform: translateY(0);
 }
 
 .refresh-icon-btn {
@@ -106,7 +110,10 @@ defineEmits<{ click: [MouseEvent] }>();
   flex-shrink: 0;
   padding: 0;
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
   color: var(--color-text-muted);
 }
 .refresh-icon-btn svg {

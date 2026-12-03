@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import CopyButton from "./CopyButton.vue";
+import CaretIcon from "./CaretIcon.vue";
 
 const props = defineProps<{
   label: string;
@@ -87,7 +88,16 @@ function toggle() {
 <template>
   <div class="tree-node" :class="{ 'search-match': matchesSearch }">
     <div class="node-row" @click="isExpandable ? toggle() : undefined">
-      <span v-if="isExpandable" class="toggle">{{ expanded ? "\u25BC" : "\u25B6" }}</span>
+      <button
+        v-if="isExpandable"
+        type="button"
+        class="toggle"
+        :aria-expanded="expanded"
+        :aria-label="`${expanded ? 'Collapse' : 'Expand'} ${label}`"
+        @click.stop="toggle"
+      >
+        <CaretIcon :direction="expanded ? 'down' : 'right'" :size="12" />
+      </button>
       <span v-else class="toggle-placeholder" />
 
       <span class="node-label">{{ label }}</span>
@@ -143,12 +153,23 @@ function toggle() {
 }
 
 .toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 14px;
-  font-size: 10px;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
   cursor: pointer;
   color: var(--color-text-muted);
   flex-shrink: 0;
-  text-align: center;
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+  border-radius: 3px;
 }
 
 .toggle-placeholder {

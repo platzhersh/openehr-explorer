@@ -2,6 +2,12 @@ import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import {
+  classifyConnectionError,
+  endpointCategory,
+  errorStatusClass,
+  majorMinor,
+} from "../lib/analyticsProps";
 
 /** Public profile returned from the backend — secrets are NOT included. */
 export interface ServerProfile {
@@ -19,8 +25,12 @@ export interface ServerProfile {
     | { type: "bearer"; has_token: boolean }
     | null;
   terminology_url?: string | null;
+  /** Path appended to base_url to reach the openEHR REST root. null/empty → DEFAULT_API_PATH_PREFIX. */
+  api_path_prefix?: string | null;
   credential_backend: string;
   is_default: boolean;
+  /** Stored secret could not be read (e.g. keychain access denied); re-enter it or allow access. */
+  credentials_unavailable?: boolean;
 }
 
 /** Input profile sent to the backend during save — includes credential values. */
@@ -39,6 +49,8 @@ export interface ServerProfileInput {
     | { type: "bearer"; token: string }
     | null;
   terminology_url?: string | null;
+  /** Path appended to base_url to reach the openEHR REST root. null/empty → DEFAULT_API_PATH_PREFIX. */
+  api_path_prefix?: string | null;
 }
 
 export interface ServerVersionInfo {
@@ -83,26 +95,41 @@ export const useServerStore = defineStore("server", () => {
     }
   }
 
+  // Coarse analytics only — the CDR platform type and its major.minor version,
+  // never the URL, host, or credentials. Runs detached so the (extra) version
+  // request never delays the connection result. Lazy-imported to avoid a cycle
+  // between the server store and the analytics composable.
+  async function trackConnected(profile: ServerProfile) {
+    const version = await fetchServerVersion(profile.id);
+    const serverVersion = majorMinor(version?.ehrbase_version ?? version?.server_version);
+    const { useAnalytics } = await import("../composables/useAnalytics");
+    void useAnalytics().track("server_connected", {
+      server_type: profile.server_type,
+      auth_method: profile.auth_method.type,
+      ...(serverVersion ? { server_version: serverVersion } : {}),
+    });
+  }
+
   async function testConnection(profileId: string): Promise<string> {
+    const profile = profiles.value.find((p) => p.id === profileId);
     try {
       const result = await invoke<string>("test_server_connection", { profileId });
       connectionStatus.value[profileId] = "connected";
-      fetchServerVersion(profileId);
 
-      // Fire a coarse-grained analytics event recording only the CDR platform
-      // type — never the URL, host, or credentials. Lazy-imported to avoid a
-      // cycle between the server store and the analytics composable.
-      const profile = profiles.value.find((p) => p.id === profileId);
-      if (profile) {
-        const { useAnalytics } = await import("../composables/useAnalytics");
-        void useAnalytics().track("server_connected", {
-          server_type: profile.server_type,
-        });
-      }
+      if (profile) void trackConnected(profile);
+      else void fetchServerVersion(profileId);
 
       return result;
     } catch (e) {
       connectionStatus.value[profileId] = "error";
+      if (profile) {
+        const { useAnalytics } = await import("../composables/useAnalytics");
+        void useAnalytics().track("server_connection_failed", {
+          server_type: profile.server_type,
+          auth_method: profile.auth_method.type,
+          reason: classifyConnectionError(e),
+        });
+      }
       throw e;
     }
   }
@@ -137,7 +164,7 @@ export const useServerStore = defineStore("server", () => {
   // event to keep the sidebar connection indicator live: any successful
   // response marks its server "connected", any 4xx marks it "error", without
   // requiring every command to separately report connection health.
-  function updateConnectionFromRequest(url: string, status: number) {
+  function findProfileForUrl(url: string): ServerProfile | null {
     // Avoid a `+`-quantified regex here (flagged by static analysis as
     // superlinear-backtracking-prone) — a simple loop strips the same
     // trailing slashes in linear time.
@@ -158,6 +185,11 @@ export const useServerStore = defineStore("server", () => {
         matchedBaseLength = base.length;
       }
     }
+    return matched;
+  }
+
+  function updateConnectionFromRequest(url: string, status: number) {
+    const matched = findProfileForUrl(url);
     if (!matched) return;
 
     if (status >= 400 && status < 500) {
@@ -167,16 +199,53 @@ export const useServerStore = defineStore("server", () => {
     }
   }
 
+  // `api_error` (OEH-154): one event per distinct (server type, endpoint
+  // category, method, status class) per session, capped overall, so a failing
+  // CDR can't burn through the Aptabase quota. Carries only enum values.
+  const MAX_API_ERROR_EVENTS = 20;
+  const seenApiErrors = new Set<string>();
+
+  async function trackApiError(entry: {
+    url: string;
+    method?: string;
+    status: number;
+    state: string;
+  }) {
+    const statusClass = errorStatusClass(entry.state, entry.status);
+    if (!statusClass) return;
+    const profile = findProfileForUrl(entry.url);
+    if (!profile) return;
+    const category = endpointCategory(entry.url);
+    const method = (entry.method ?? "").toUpperCase();
+    const key = [profile.server_type, category, method, statusClass].join("|");
+    if (seenApiErrors.has(key) || seenApiErrors.size >= MAX_API_ERROR_EVENTS) return;
+    seenApiErrors.add(key);
+    const { useAnalytics } = await import("../composables/useAnalytics");
+    void useAnalytics().track("api_error", {
+      server_type: profile.server_type,
+      category,
+      method: ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"].includes(method) ? method : "OTHER",
+      status_class: statusClass,
+    });
+  }
+
   let unlistenRequests: UnlistenFn | null = null;
 
   async function startTrackingRequests() {
     if (unlistenRequests) return;
-    unlistenRequests = await listen<{ url: string; status: number }>(
-      "cdr-inspector-entry",
-      (event) => {
-        updateConnectionFromRequest(event.payload.url, event.payload.status);
-      },
-    );
+    unlistenRequests = await listen<{
+      url: string;
+      method?: string;
+      status: number;
+      state: string;
+    }>("cdr-inspector-entry", (event) => {
+      // Transport failures are errors for analytics, but carry no HTTP status.
+      if (event.payload.state === "failed") void trackApiError(event.payload);
+      // In-flight and transport-failed entries carry no HTTP status.
+      if (event.payload.state !== "complete") return;
+      updateConnectionFromRequest(event.payload.url, event.payload.status);
+      void trackApiError(event.payload);
+    });
   }
 
   function stopTrackingRequests() {

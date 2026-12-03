@@ -22,6 +22,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { useSettingsStore } from "../stores/settings";
+import { useServerStore } from "../stores/server";
 
 /** Allowed property value types — enforced by Aptabase. */
 export type AnalyticsPropValue = string | number;
@@ -45,13 +46,31 @@ export type AnalyticsEvent =
    * `session_started` is the ONE event that is NOT gated on the consent
    * toggle — see `trackUngated` below and ADR-0018 for the rationale. It
    * fires once per launch with a single `consent: "yes" | "no"` prop so we
-   * can compute the opt-in rate and see total session counts. No version,
-   * OS, or any other data rides on it.
+   * can compute the opt-in rate and see total session counts. The app adds
+   * no other props; the Aptabase plugin attaches its standard system info
+   * (app version, OS, locale, webview engine) to every event.
    */
   | "session_started"
   | "app_launched"
+  // `app_exited` is emitted by the Rust backend on `RunEvent::Exit` (consent-
+  // gated via the Rust consent mirror, no props) so Aptabase session duration
+  // reflects the real quit time. Listed here for the audit trail; the frontend
+  // never sends it.
+  | "app_exited"
+  // --- crash / error reports (ADR-0018). Consent-gated, deduped, capped per
+  // session. Props: `kind` (fixed enum) + `location` (scrubbed `file:line`);
+  // never the error message. Rust panics emit a `panic` event from the
+  // backend with only `location` (see `src-tauri/src/crash_report.rs`).
+  | "js_error"
+  | "promise_rejected"
+  // CDR request errors (OEH-154). Props: `server_type`, `category` (fixed
+  // endpoint enum), `method`, `status_class` (4xx | 5xx | network). Deduped on
+  // that tuple and capped per session; never URLs, IDs or messages.
+  | "api_error"
   // --- server ---
   | "server_connected"
+  | "server_connection_failed"
+  | "server_connection_tested"
   | "server_profile_created"
   | "server_profile_updated"
   | "server_profile_deleted"
@@ -76,6 +95,9 @@ export type AnalyticsEvent =
   | "composition_created"
   | "composition_edited"
   | "composition_deleted"
+  | "composition_validated"
+  | "composition_restored"
+  | "composition_version_viewed"
   // --- contribution ---
   | "contribution_viewed"
   // --- AQL ---
@@ -84,16 +106,19 @@ export type AnalyticsEvent =
   | "aql_query_loaded"
   | "aql_query_deleted"
   | "aql_results_exported"
+  | "aql_results_copied"
   | "aql_stored_query_viewed"
   | "aql_stored_query_executed"
   // --- template ---
   | "template_inspected"
   | "template_uploaded"
+  | "template_lifecycle_changed"
   | "template_opt_exported"
   | "template_list_sorted"
   | "compose_started_from_template"
   // --- terminology ---
   | "terminology_query_run"
+  | "terminology_server_tested"
   | "terminology_template_link_followed"
   // --- settings / engagement ---
   | "settings_saved"
@@ -104,12 +129,14 @@ export type AnalyticsEvent =
   | "server_switched"
   | "panel_search_used"
   | "update_check_triggered"
+  | "update_check_completed"
   // --- feature tours / What's New (PRD-0018) ---
   /**
    * `tour_skipped` includes a `step_index` prop (0-based) — a small
    * bounded integer, not free text — so we can see how far into a tour
    * people typically get before dismissing it.
    */
+  | "tour_started"
   | "tour_completed"
   | "tour_skipped"
   | "tour_replayed"
@@ -128,7 +155,11 @@ export function useAnalytics() {
   async function track(event: AnalyticsEvent, props?: AnalyticsProps): Promise<void> {
     // Consent gate — if the user has not opted in, drop the event on the floor.
     if (!settings.settings.analytics_enabled) return;
-    await sendEvent(event, props);
+    // Attach the active CDR platform type (enum only — never URL/host/name) so
+    // usage can be broken down by CDR. Explicit props win; omitted when no
+    // server is active. Deliberately NOT added to `trackUngated`.
+    const serverType = useServerStore().activeServer?.server_type;
+    await sendEvent(event, serverType ? { server_type: serverType, ...props } : props);
   }
 
   /**
@@ -139,8 +170,9 @@ export function useAnalytics() {
    * `consent: "yes" | "no"` prop. The event exists so we can see the
    * denominator ("how many total sessions happened?") and compute an
    * opt-in rate. Opted-out users therefore send exactly ONE anonymous
-   * event per launch — and nothing else — with no version, no OS, no
-   * feature usage, no IDs, no URLs.
+   * event per launch whose only app-supplied prop is `consent` (no feature
+   * usage, no IDs, no URLs). The plugin still attaches standard system info
+   * and a random session ID, as it does to every event.
    *
    * See ADR-0018 "Consent model" for the rationale and the wording of
    * the user-facing disclosure.

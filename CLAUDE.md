@@ -64,7 +64,7 @@ cargo clippy -- -D warnings  # Clippy with warnings as errors (CI mode)
 ### Build
 ```bash
 npm run tauri build      # Build production app (creates DMG on macOS)
-npm run build            # Build frontend only (runs vue-tsc + vite build)
+npm run build            # Build frontend only (runs tsc + vite build)
 ```
 
 ### Storybook
@@ -82,7 +82,7 @@ Theme tokens live in `src/styles/tokens.css`; `src/lib/contrast.test.ts` enforce
 
 ### Type Checking
 ```bash
-npx vue-tsc --noEmit     # Type check Vue/TypeScript without emitting files
+npx tsc --runExternalCode  # Type check Vue/TypeScript (TS 7.1 + @vue/content-mapper; no vue-tsc)
 ```
 
 ### Rust Development
@@ -164,8 +164,15 @@ Vue Router defined in `src/main.ts`:
 Each server profile (`ServerProfile`) includes:
 - `server_type`: `"ehrbase" | "better_platform" | "ferro_ehr" | "generic"` — determines API path conventions
 - `auth_method`: `{ type: "none" | "basic" | "bearer", ... }` — discriminated union for auth
+- `api_path_prefix` (optional): path appended to `base_url` to reach the openEHR REST root; `None` → `/rest/openehr/v1`. Always build openEHR resource URLs from `profile.api_root()` (never hardcode `/rest/openehr/v1`); vendor-specific non-openEHR endpoints (EHRBase `/rest/admin`, `/rest/status`) still hang off `base_url`.
 
 When adding new API integrations, use the `server_type` to branch URL construction logic (see `src-tauri/src/commands/ehr.rs` for examples).
+
+### Expand/collapse carets
+Never draw a caret with a text glyph (`▶ ▼ ▾`). Use `src/components/CaretIcon.vue` (`direction="right"` = collapsed, `"down"` = expanded; decorative, so the toggle must expose `aria-expanded`), or `src/components/CollapsibleSection.vue` for a whole disclosure section (`v-model:open`, optional `summary`). A test (`caret-glyphs.test.ts`) enforces this.
+
+### Astro whitespace (website)
+In `website/**/*.astro`, whitespace is dropped when a source line ends in text and the next line starts with an inline element (`<a>`, `<code>`, `<strong>`, `<em>`), so words run into links ("underGitHub"). When wrapping or editing text, end such a line with `{" "}` (e.g. `... under{" "}` then `<a ...>`). After any `.astro` change, check for this: `rg -U '[A-Za-z,.;:)]\s*\n\s*<(a|code|strong|em|kbd)[ >]' website/src`.
 
 ### Web Template Processing
 The app fetches "Web Templates" (openEHR operational template JSON representation) and renders them as an interactive tree in `src/components/CompositionTree.vue`. The `src/lib/webtemplate.ts` module contains utilities for traversing and extracting FLAT paths from Web Template nodes.
@@ -176,11 +183,17 @@ This project uses **PRDs** (`docs/prd/`) and **ADRs** (`docs/adr/`) for governan
 - **PRD-XXXX-short-title.md**: Product requirements (what/why of features)
 - **ADR-XXXX-short-title.md**: Architecture decisions (technical choices, rationale, consequences)
 
+The overall architecture is documented in **[docs/architecture/README.md](docs/architecture/README.md)** (arc42); keep it in sync when building blocks, interfaces, or cross-cutting concepts change.
+
 When making significant architectural changes, create an ADR. When planning new features, reference or create a PRD.
 
 ## Commit & PR Conventions
 
 Follow [Conventional Commits](https://www.conventionalcommits.org/) for commit messages and PR titles: `<type>(<optional scope>): <description>`, e.g. `feat(website): publish working Windows install command`, `fix: gh api --jq doesn't accept extra jq flags`, `docs(readme): add header banner and badges`, `ci: add Windows package manager auto-publish workflows`, `chore: bump version to 0.4.2`. Common types in this repo: `feat`, `fix`, `docs`, `chore`, `ci`, `refactor`.
+
+### Experimental `gpui-explorer/`
+
+`gpui-explorer/` is an experimental GPUI proof-of-concept (OEH-130), marked as such in its README. It is not part of the app or its releases: **never mention `gpui-explorer` or its commits in release notes, the website changelog (`website/src/pages/docs.astro`), What's New (`src/lib/whats-new.ts`) or any other user-facing release text.** When reviewing history for those, exclude it (`git log <tag>..HEAD -- . ':!gpui-explorer'`).
 
 ## CI/CD
 

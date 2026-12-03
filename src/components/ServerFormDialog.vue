@@ -3,8 +3,13 @@ import { ref, computed, watch } from "vue";
 import { useServerStore, type ServerProfile, type ServerProfileInput } from "../stores/server";
 import { useSettingsStore } from "../stores/settings";
 import { useAnalytics } from "../composables/useAnalytics";
+import { classifyConnectionError } from "../lib/analyticsProps";
 import SearchableSelect, { type SearchableSelectOption } from "./SearchableSelect.vue";
 import LockIcon from "./LockIcon.vue";
+import CollapsibleSection from "./CollapsibleSection.vue";
+import TerminologyServerSelect from "./TerminologyServerSelect.vue";
+import { apiRoot, customApiPrefixLabel, DEFAULT_API_PATH_PREFIX } from "../lib/apiPath";
+import { useEscapeKey } from "../composables/useEscapeKey";
 
 const props = defineProps<{
   open: boolean;
@@ -21,6 +26,30 @@ const settingsStore = useSettingsStore();
 const analytics = useAnalytics();
 
 const globalTerminologyUrl = computed(() => settingsStore.settings.terminology_server_url || "");
+
+// Blank input means "use the default prefix" (null), which is distinct from an
+// explicit "/" (the base URL already is the API root).
+const apiPathPrefixInput = computed({
+  // A saved empty string means "no prefix"; show it as "/" so it isn't mistaken
+  // for the blank default-prefix state (and silently reset on the next save).
+  get: () => (form.value.api_path_prefix === "" ? "/" : (form.value.api_path_prefix ?? "")),
+  set: (value: string) => {
+    form.value.api_path_prefix = value.trim() === "" ? null : value;
+  },
+});
+
+const apiRootPreview = computed(() =>
+  apiRoot(form.value.base_url || "http://localhost:8080", form.value.api_path_prefix),
+);
+
+// Advanced settings always start collapsed (a custom prefix is also shown as a
+// badge on the profile's card, so it isn't hidden from view).
+const showAdvanced = ref(false);
+
+// Current prefix, shown on the collapsed "Advanced settings" row.
+const apiPrefixSummary = computed(
+  () => customApiPrefixLabel(form.value.api_path_prefix) ?? `${DEFAULT_API_PATH_PREFIX} (default)`,
+);
 
 const editingExistingId = ref<string | null>(null);
 const testResult = ref<string | null>(null);
@@ -111,8 +140,10 @@ function initNewForm() {
     server_type: "ehrbase",
     auth_method: { type: "basic", username: "", password: "" },
     terminology_url: null,
+    api_path_prefix: null,
   };
   editingExistingId.value = null;
+  showAdvanced.value = false;
   testResult.value = null;
   testError.value = null;
   urlValidationError.value = null;
@@ -132,8 +163,10 @@ function initEditForm(profile: ServerProfile) {
       ? publicAuthToInput(profile.admin_auth_method)
       : null,
     terminology_url: profile.terminology_url || null,
+    api_path_prefix: profile.api_path_prefix ?? null,
   };
   editingExistingId.value = profile.id;
+  showAdvanced.value = false;
   testResult.value = null;
   testError.value = null;
   urlValidationError.value = null;
@@ -214,6 +247,13 @@ async function save() {
   // create is recorded.
   const wasCreating = editingExistingId.value === null;
   const serverType = form.value.server_type;
+  // Profile shape (enums only): auth type and whether a custom API path prefix
+  // is set — a hint at non-standard CDR deployments. Never the prefix itself.
+  const profileProps = {
+    server_type: serverType,
+    auth_method: form.value.auth_method.type,
+    has_api_path_prefix: form.value.api_path_prefix?.trim() ? "yes" : "no",
+  };
   testResult.value = null;
   testError.value = null;
   saving.value = true;
@@ -222,9 +262,9 @@ async function save() {
     if (wasCreating) {
       // Platform-distribution signal — server_type is a known enum so it's
       // safe to include. Never URL, name, or auth material.
-      void analytics.track("server_profile_created", { server_type: serverType });
+      void analytics.track("server_profile_created", profileProps);
     } else {
-      void analytics.track("server_profile_updated", { server_type: serverType });
+      void analytics.track("server_profile_updated", profileProps);
     }
     emit("saved");
     handleClose();
@@ -241,8 +281,19 @@ async function testConnection() {
   try {
     // For unsaved profiles (or profiles being edited), use unsaved connection test
     testResult.value = await serverStore.testUnsavedConnection(form.value);
+    void analytics.track("server_connection_tested", {
+      server_type: form.value.server_type,
+      auth_method: form.value.auth_method.type,
+      outcome: "success",
+    });
   } catch (e) {
     testError.value = String(e);
+    void analytics.track("server_connection_tested", {
+      server_type: form.value.server_type,
+      auth_method: form.value.auth_method.type,
+      outcome: "error",
+      reason: classifyConnectionError(e),
+    });
   }
 }
 
@@ -286,6 +337,21 @@ function setAuthType(type: string) {
   }
 }
 
+// Server types with admin API routes this app uses (EHR/template deletion, template overwrite).
+const supportsAdminCredentials = computed(() =>
+  ["ehrbase", "ferro_ehr", "better_platform"].includes(form.value.server_type),
+);
+const adminCredentialsLabel = computed(() => {
+  switch (form.value.server_type) {
+    case "ehrbase":
+      return "Admin Credentials (for EHR deletion, template overwrite and deletion)";
+    case "better_platform":
+      return "Admin Credentials (for template deletion)";
+    default:
+      return "Admin Credentials (for EHR and template deletion)";
+  }
+});
+
 function setAdminAuthType(type: string) {
   if (type === "none_admin") {
     form.value.admin_auth_method = null;
@@ -314,14 +380,14 @@ function existingProfileHasToken(): boolean {
 function existingProfileHasAdminPassword(): boolean {
   if (!editingExistingId.value) return false;
   const existing = serverStore.profiles.find((p) => p.id === editingExistingId.value);
-  if (!existing || !existing.admin_auth_method) return false;
+  if (!existing?.admin_auth_method) return false;
   return existing.admin_auth_method.type === "basic" && existing.admin_auth_method.has_password;
 }
 
 function existingProfileHasAdminToken(): boolean {
   if (!editingExistingId.value) return false;
   const existing = serverStore.profiles.find((p) => p.id === editingExistingId.value);
-  if (!existing || !existing.admin_auth_method) return false;
+  if (!existing?.admin_auth_method) return false;
   return existing.admin_auth_method.type === "bearer" && existing.admin_auth_method.has_token;
 }
 
@@ -330,10 +396,17 @@ function handleClose() {
   testError.value = null;
   emit("close");
 }
+
+useEscapeKey(() => props.open, handleClose);
 </script>
 
 <template>
-  <div v-if="open" class="dialog-overlay" @click.self="handleClose">
+  <div
+    v-if="open"
+    class="dialog-overlay"
+    @click.self="handleClose"
+    @keydown.esc.prevent="handleClose"
+  >
     <div class="dialog">
       <div class="dialog-header">
         <h2>{{ editingExistingId ? "Edit" : "Add" }} Server Profile</h2>
@@ -367,6 +440,32 @@ function handleClose() {
               ⚠️ {{ urlValidationWarning }}
             </div>
           </div>
+
+          <CollapsibleSection
+            v-model:open="showAdvanced"
+            title="Advanced settings"
+            :summary="apiPrefixSummary"
+            class="advanced-section"
+          >
+            <div class="form-group">
+              <label for="server-api-path-prefix">API Path Prefix (optional)</label>
+              <input
+                id="server-api-path-prefix"
+                class="input"
+                v-model="apiPathPrefixInput"
+                :placeholder="DEFAULT_API_PATH_PREFIX"
+              />
+              <p class="form-help">
+                Path appended to the Base URL to reach the openEHR REST API. Leave empty for
+                <code>{{ DEFAULT_API_PATH_PREFIX }}</code> (EHRBase, Better Platform). Use a custom
+                path such as <code>/openehr/v1</code> if your server exposes the API elsewhere, or
+                <code>/</code> if the Base URL already is the API root.
+              </p>
+              <p class="form-help api-root-preview" data-testid="api-root-preview">
+                Requests go to: <code>{{ apiRootPreview }}/ehr</code>
+              </p>
+            </div>
+          </CollapsibleSection>
 
           <div class="form-group">
             <SearchableSelect
@@ -418,6 +517,8 @@ function handleClose() {
               <label for="server-token">Token</label>
               <input
                 id="server-token"
+                type="password"
+                autocomplete="off"
                 class="input"
                 v-model="bearerToken"
                 :placeholder="
@@ -431,11 +532,11 @@ function handleClose() {
             </div>
           </template>
 
-          <template v-if="form.server_type === 'ehrbase' || form.server_type === 'ferro_ehr'">
+          <template v-if="supportsAdminCredentials">
             <hr class="form-divider" />
             <div class="form-group">
               <SearchableSelect
-                label="Admin Credentials (for EHR deletion)"
+                :label="adminCredentialsLabel"
                 :options="ADMIN_AUTH_TYPE_OPTIONS"
                 :model-value="form.admin_auth_method ? form.admin_auth_method.type : 'none_admin'"
                 search-placeholder="Filter auth methods..."
@@ -473,6 +574,8 @@ function handleClose() {
                 <label for="server-admin-token">Admin Token</label>
                 <input
                   id="server-admin-token"
+                  type="password"
+                  autocomplete="off"
                   class="input"
                   v-model="adminBearerToken"
                   :placeholder="
@@ -491,11 +594,10 @@ function handleClose() {
 
           <hr class="form-divider" />
           <div class="form-group">
-            <label for="server-terminology-url">Terminology Server URL (optional)</label>
-            <input
-              id="server-terminology-url"
-              class="input"
+            <TerminologyServerSelect
               v-model="form.terminology_url"
+              label="Terminology Server URL (optional)"
+              :fallback-url="globalTerminologyUrl"
               :placeholder="
                 globalTerminologyUrl
                   ? `Using global default: ${globalTerminologyUrl}`
@@ -602,11 +704,25 @@ function handleClose() {
   width: 100%;
 }
 
+.advanced-section {
+  margin-bottom: 16px;
+}
+
+.advanced-section :deep(.form-group) {
+  margin-bottom: 0;
+}
+
 .form-help {
   margin-top: 4px;
   font-size: 12px;
   color: var(--color-text-muted);
   line-height: 1.4;
+}
+
+.form-help code {
+  font-family: var(--font-mono, monospace);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .secure-hint {
@@ -664,11 +780,11 @@ function handleClose() {
   border: 1px solid #fbbf24;
 }
 
-.input-error {
-  border-color: var(--color-error) !important;
+.form-group .input.input-error {
+  border-color: var(--color-error);
 }
-.input-warning {
-  border-color: #fbbf24 !important;
+.form-group .input.input-warning {
+  border-color: #fbbf24;
 }
 
 .dialog-actions {

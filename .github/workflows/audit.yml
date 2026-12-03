@@ -1,0 +1,37 @@
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  pull_request:
+    paths:
+      - 'package-lock.json'
+      - 'src-tauri/Cargo.lock'
+      - '.github/workflows/audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    name: npm audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm audit --omit=dev --audit-level=high
+
+  cargo:
+    name: cargo audit
+    runs-on: ubuntu-latest
+    # Advisory-only: some findings come from Tauri's pinned gtk-rs stack and
+    # cannot be fixed here (see dependabot.yml). Review the log, don't block.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo install --locked cargo-audit
+      - run: cargo audit
+        working-directory: src-tauri
