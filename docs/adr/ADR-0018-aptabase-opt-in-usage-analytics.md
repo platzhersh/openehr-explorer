@@ -186,6 +186,7 @@ gated; see the **Session-counter carveout** section above.
 |---|---|---|---|
 | `session_started` | **no** | `consent` (`yes`/`no`), plus plugin `systemProps` as on every event | Total session count + opt-in rate denominator |
 | `app_launched` | yes | `version`, `os` | Platform distribution among opt-in users |
+| `app_exited` | yes | — (sent by the Rust backend on exit, gated by the Rust consent mirror) | Aptabase has no session-end API; session duration = last event − first event, so this marks the real quit time. Not sent on force-quit/crash |
 | _all other gated events_ | yes | `server_type` (auto-attached by `track()` from the active profile when one exists, so `app_launched` only carries it once profiles have loaded; an explicit `server_type` prop, as on `server_connected` or an in-flight write captured at start, overrides it; enum only, never URL/name) | Usage breakdown by CDR platform |
 | `server_connected` | yes | `server_type`, `auth_method` (`none`/`basic`/`bearer`), `server_version` (CDR `major.minor` only, when reported) | CDR platform and release usage |
 | `server_connection_failed` | yes | `server_type`, `auth_method`, `reason` (`auth`/`not_found`/`tls`/`timeout`/`network`/`server_error`/`other`) | Onboarding/compatibility failures by CDR. Reason is derived from the error, never the message |

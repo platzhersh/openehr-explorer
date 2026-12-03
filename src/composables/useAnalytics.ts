@@ -52,6 +52,11 @@ export type AnalyticsEvent =
    */
   | "session_started"
   | "app_launched"
+  // `app_exited` is emitted by the Rust backend on `RunEvent::Exit` (consent-
+  // gated via the Rust consent mirror, no props) so Aptabase session duration
+  // reflects the real quit time. Listed here for the audit trail; the frontend
+  // never sends it.
+  | "app_exited"
   // --- crash / error reports (ADR-0018). Consent-gated, deduped, capped per
   // session. Props: `kind` (fixed enum) + `location` (scrubbed `file:line`);
   // never the error message. Rust panics emit a `panic` event from the
