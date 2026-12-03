@@ -347,7 +347,7 @@ a local EHRBase for development ([`LOCAL_TESTING.md`](../../LOCAL_TESTING.md)).
 
 ### 7.2 Build and release pipeline
 
-`ci.yml` runs frontend checks (lint, format, `tsc`, Vitest, build, Storybook + contrast gate)
+`ci.yml` runs frontend checks (lint, format, `tsc`, Vitest, build, Storybook + story tests + contrast gate)
 and Rust checks (fmt, clippy `-D warnings`, tests) on every push/PR, plus a macOS build.
 Pushing a `v*` tag triggers:
 
@@ -432,7 +432,7 @@ keyboard navigation (`navShortcuts.ts`, PRD-0015), `aria-expanded` on disclosure
 | Level | Tooling |
 |---|---|
 | Frontend unit | Vitest (`*.test.ts` next to sources, e.g. `webtemplate`, `virtualList`, `contrast`) |
-| Component / visual | Storybook stories + axe-core contrast run in CI |
+| Component / visual | Storybook stories run as browser tests ([ADR-0035](../adr/ADR-0035-storybook-addon-vitest-story-tests.md)) + axe-core contrast run in CI |
 | Backend unit | `cargo test` (credentials, URL building, parsing) |
 | Static | `tsc` (TS 7.1), oxlint, clippy |
 | Manual / integration | Local EHRBase via `docker-compose` |
