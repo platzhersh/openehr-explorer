@@ -23,6 +23,13 @@ pub fn set_enabled(enabled: bool) {
     ANALYTICS_ENABLED.store(enabled, Ordering::Relaxed);
 }
 
+/// Whether the user has opted in to analytics (the Rust-side consent mirror).
+/// Used by `app_exited`, which fires from the backend and so can't go through
+/// the frontend `track()` gate.
+pub fn is_enabled() -> bool {
+    ANALYTICS_ENABLED.load(Ordering::Relaxed)
+}
+
 /// Claim the process's single panic-report slot when analytics consent is enabled.
 /// Returns `false` without consuming the slot when disabled, or if already claimed.
 /// Toggling consent does not reset the slot, even if sending the report fails.

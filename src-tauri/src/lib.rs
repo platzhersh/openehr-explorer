@@ -266,6 +266,13 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit = event {
+                // Aptabase has no session-end API: session duration is the span
+                // between a session's first and last event. Emit `app_exited`
+                // (consent-gated, no props) so the last event marks the real
+                // quit time. Force-quits/crashes skip this; see ADR-0018.
+                if crash_report::is_enabled() {
+                    let _ = app_handle.track_event("app_exited", None);
+                }
                 // Flush any pending Aptabase events before shutdown so the
                 // final buffered payload is not lost. Safe no-op when the
                 // plugin was initialised without a key.
