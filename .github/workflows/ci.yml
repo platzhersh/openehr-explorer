@@ -543,7 +543,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload AppImage zsync file
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: openehr-explorer-linux-appimage-zsync
           path: src-tauri/target/release/bundle/appimage/*.AppImage.zsync
