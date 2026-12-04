@@ -6,6 +6,7 @@ import {
   endpointCategory,
   errorStatusClass,
   majorMinor,
+  upgradedFromVersion,
 } from "./analyticsProps";
 
 describe("classifyConnectionError", () => {
@@ -90,5 +91,23 @@ describe("endpointCategory", () => {
     ["https://cdr.example/rest/status", "other"],
   ])("%s -> %s", (url, expected) => {
     expect(endpointCategory(url)).toBe(expected);
+  });
+});
+
+describe("upgradedFromVersion", () => {
+  it("returns the previous version on an upgrade", () => {
+    expect(upgradedFromVersion("0.10.2", null, "0.10.3")).toBe("0.10.2");
+  });
+  it("prefers last_launched_version over last_seen_version", () => {
+    expect(upgradedFromVersion("0.10.2", "0.9.0", "0.10.3")).toBe("0.10.2");
+  });
+  it("falls back to last_seen_version for installs predating last_launched_version", () => {
+    expect(upgradedFromVersion(null, "0.10.2", "0.10.3")).toBe("0.10.2");
+  });
+  it("is null on a fresh install", () => {
+    expect(upgradedFromVersion(null, null, "0.10.3")).toBeNull();
+  });
+  it("is null on a same-version relaunch, even if last_seen_version is stale", () => {
+    expect(upgradedFromVersion("0.10.3", "0.9.0", "0.10.3")).toBeNull();
   });
 });

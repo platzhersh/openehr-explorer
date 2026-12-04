@@ -10,7 +10,7 @@ import { useUpdateStore } from "./stores/update";
 import { useTourStore } from "./stores/tour";
 import { useWhatsNewStore } from "./stores/whatsNew";
 import { useAnalytics } from "./composables/useAnalytics";
-import { updateCheckResult } from "./lib/analyticsProps";
+import { updateCheckResult, upgradedFromVersion } from "./lib/analyticsProps";
 import { pathForShortcutKey } from "./lib/navShortcuts";
 import AppSidebar from "./components/AppSidebar.vue";
 import ServerSwitcher from "./components/ServerSwitcher.vue";
@@ -66,6 +66,23 @@ function handleKeydown(e: KeyboardEvent) {
   }
 }
 
+// Emit `app_updated` on the first launch after a version change and record the
+// running version so it fires once per upgrade. Uses its own
+// `last_launched_version` (moved on every launch) rather than
+// `last_seen_version`, which only moves when What's New is acknowledged and
+// never moves while tours are disabled.
+async function trackUpgrade(version: string) {
+  const { last_launched_version, last_seen_version } = settingsStore.settings;
+  const from = upgradedFromVersion(last_launched_version, last_seen_version, version);
+  if (from) void analytics.track("app_updated", { from_version: from, to_version: version });
+  if (last_launched_version !== version) {
+    await settingsStore.saveSettings({
+      ...settingsStore.settings,
+      last_launched_version: version,
+    });
+  }
+}
+
 async function emitLaunchEvents() {
   // Two events fire at the start of every session:
   //
@@ -93,6 +110,7 @@ async function emitLaunchEvents() {
       version,
       os: navigator.platform || "unknown",
     });
+    await trackUpgrade(version);
   } catch (e) {
     console.debug("[analytics] app_launched failed:", e);
   }

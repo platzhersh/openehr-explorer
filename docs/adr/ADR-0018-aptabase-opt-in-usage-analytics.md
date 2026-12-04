@@ -229,6 +229,8 @@ gated; see the **Session-counter carveout** section above.
 | `template_lifecycle_changed` | yes | `action` (`delete`/`retire`/`unretire`), `outcome` | Template lifecycle management |
 | `settings_saved` | yes | `check_updates_on_startup`, `tours_enabled`, `custom_terminology_server` (each `yes`/`no`; resulting state, never the URL) | Which settings people run with |
 | `update_check_completed` | yes | `source`, `result` (`available`/`up_to_date`/`error`/`unknown`) | Manual update-check outcome |
+| `update_install_clicked` | yes | `from_version`, `to_version` (version strings) | Update funnel: Download & Install clicked (fired before the download starts) |
+| `app_updated` | yes | `from_version`, `to_version` (version strings) | Update funnel: first launch after a version change; not sent on fresh install or same-version relaunch |
 | `tour_started` | yes | `tour_id` | Tour completion-rate denominator |
 | `documentation_opened` | yes | — | Docs engagement (shortcut + sidebar) |
 | `inspector_toggled` | yes | `state` (`collapsed`/`half`/`expanded`) | Request-inspector usage |

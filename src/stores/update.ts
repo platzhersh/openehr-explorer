@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, shallowRef } from "vue";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { useAnalytics } from "../composables/useAnalytics";
 
 export type UpdateCheckStatus = "idle" | "checking" | "up-to-date" | "available" | "error";
 
@@ -51,6 +52,11 @@ export const useUpdateStore = defineStore("update", () => {
 
   async function downloadAndInstall() {
     if (!update.value) return;
+    // Before the download starts, so abandoned/failed installs still count as a click.
+    void useAnalytics().track("update_install_clicked", {
+      from_version: update.value.currentVersion,
+      to_version: update.value.version,
+    });
     downloading.value = true;
     error.value = null;
     downloadedBytes.value = 0;
