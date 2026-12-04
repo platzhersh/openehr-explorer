@@ -34,11 +34,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
         title: "Cleaner Overview on Windows",
         description: "The Overview page no longer shows a stray horizontal scrollbar on Windows.",
       },
-      {
-        title: "Opt-in analytics, clearly scoped",
-        description:
-          "If you have opted in to anonymous usage analytics, the app now also reports when it closes and the first launch after an update. Nothing is sent if you haven't opted in.",
-      },
     ],
   },
   {
