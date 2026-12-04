@@ -30,6 +30,7 @@ const form = ref<GlobalSettings>({
   tours_enabled: true,
   completed_tours: [],
   last_seen_version: null,
+  last_launched_version: null,
   send_user_agent: true,
 });
 const saving = ref(false);

@@ -52,6 +52,9 @@ export type AnalyticsEvent =
    */
   | "session_started"
   | "app_launched"
+  // `app_updated { from_version, to_version }` fires once on the first launch
+  // after a version change (never on fresh install / same-version relaunch).
+  | "app_updated"
   // `app_exited` is emitted by the Rust backend on `RunEvent::Exit` (consent-
   // gated via the Rust consent mirror, no props) so Aptabase session duration
   // reflects the real quit time. Listed here for the audit trail; the frontend
@@ -130,6 +133,9 @@ export type AnalyticsEvent =
   | "panel_search_used"
   | "update_check_triggered"
   | "update_check_completed"
+  // Download & Install clicked in the update banner. Props: `from_version`,
+  // `to_version`. Fired before the download starts.
+  | "update_install_clicked"
   // --- feature tours / What's New (PRD-0018) ---
   /**
    * `tour_skipped` includes a `step_index` prop (0-based) — a small
