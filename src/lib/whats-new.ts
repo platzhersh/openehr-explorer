@@ -27,6 +27,21 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.12.1",
+    date: "2026-12-04",
+    highlights: [
+      {
+        title: "Cleaner Overview on Windows",
+        description: "The Overview page no longer shows a stray horizontal scrollbar on Windows.",
+      },
+      {
+        title: "Opt-in analytics, clearly scoped",
+        description:
+          "If you have opted in to anonymous usage analytics, the app now also reports when it closes and the first launch after an update. Nothing is sent if you haven't opted in.",
+      },
+    ],
+  },
+  {
     version: "0.12.0",
     date: "2026-12-02",
     highlights: [
