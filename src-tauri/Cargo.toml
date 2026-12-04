@@ -1,6 +1,6 @@
 [package]
 name = "openehr-explorer"
-version = "0.12.0"
+version = "0.12.1"
 description = "Cross-platform desktop browser for openEHR CDR instances"
 authors = ["Christian Glatthard", "openEHR Explorer Contributors"]
 homepage = "https://openehr-explorer.dev/"
