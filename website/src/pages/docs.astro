@@ -142,12 +142,12 @@ const navGroups = [
         <p><strong>Debian/Ubuntu (.deb, manual download):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.12.0_amd64.deb" }]}
+          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.12.1_amd64.deb" }]}
         />
         <p><strong>AppImage (any distro):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ cmd: "chmod +x openEHR.Explorer_0.12.0_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.12.0_amd64.AppImage" }]}
+          segments={[{ cmd: "chmod +x openEHR.Explorer_0.12.1_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.12.1_amd64.AppImage" }]}
         />
         <p>
           An AUR package (<code>open-ehr-explorer-bin</code>) is prepared and will be published once <a href="https://aur.archlinux.org">AUR</a> account
@@ -631,6 +631,12 @@ const navGroups = [
 
       <section id="changelog">
         <h2><a class="heading-anchor" href="#changelog">Changelog</a></h2>
+
+        <h3 id="v0-12-1"><a class="heading-anchor" href="#v0-12-1">v0.12.1 &mdash; Overview Fix &amp; Website Refresh</a></h3>
+        <ul>
+          <li><strong>Overview:</strong> Fixed a stray horizontal scrollbar on the Overview page on Windows</li>
+          <li><strong>Website:</strong> A friendlier, OS-aware install section, refreshed comparison page, and Better Platform is now listed with full support in the comparison table</li>
+        </ul>
 
         <h3 id="v0-12-0"><a class="heading-anchor" href="#v0-12-0">v0.12.0 &mdash; Better Platform Admin &amp; Terminology Picker</a></h3>
         <ul>
