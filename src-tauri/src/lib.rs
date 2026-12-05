@@ -133,6 +133,38 @@ fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// Extract the `ID` field from `os-release` content, lowercased and restricted
+/// to `[a-z0-9._-]` (max 32 chars) so only a generic distro identifier (e.g.
+/// `omarchy`, `ubuntu`) can ever be reported as an analytics prop.
+fn parse_os_release_id(content: &str) -> Option<String> {
+    let raw = content
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("ID="))?
+        .trim()
+        .trim_matches(|c| c == '"' || c == '\'')
+        .to_ascii_lowercase();
+    let ok = !raw.is_empty()
+        && raw.len() <= 32
+        && raw
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    ok.then_some(raw)
+}
+
+/// Linux distribution ID from `/etc/os-release` (`None` on other platforms).
+/// Aptabase's own OS column only knows a fixed distro list, so this lets
+/// `app_launched` report e.g. `omarchy` (see ADR-0018).
+#[tauri::command]
+fn get_linux_distro() -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let content = std::fs::read_to_string("/etc/os-release")
+        .or_else(|_| std::fs::read_to_string("/usr/lib/os-release"))
+        .ok()?;
+    parse_os_release_id(&content)
+}
+
 /// Initialize and run the desktop app, migrating stored credentials and loading
 /// panic-reporting consent from settings. Flush pending analytics events on exit.
 /// The caller must enter a Tokio runtime for the Aptabase plugin's background work.
@@ -185,6 +217,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // App
             get_app_version,
+            get_linux_distro,
             // Server
             server::list_server_profiles,
             server::save_server_profile,
@@ -294,5 +327,29 @@ mod tests {
         let metadata = about_metadata();
         assert!(metadata.icon.is_some());
         assert_eq!(metadata.name.as_deref(), Some(APP_NAME));
+    }
+}
+
+#[cfg(test)]
+mod os_release_tests {
+    use super::parse_os_release_id;
+
+    #[test]
+    fn parses_plain_and_quoted_id() {
+        assert_eq!(
+            parse_os_release_id("NAME=\"Omarchy\"\nID=omarchy\n"),
+            Some("omarchy".into())
+        );
+        assert_eq!(
+            parse_os_release_id("ID=\"Ubuntu\"\nID_LIKE=debian"),
+            Some("ubuntu".into())
+        );
+    }
+
+    #[test]
+    fn ignores_id_like_and_rejects_bad_values() {
+        assert_eq!(parse_os_release_id("ID_LIKE=arch\n"), None);
+        assert_eq!(parse_os_release_id("ID=\"a b\"\n"), None);
+        assert_eq!(parse_os_release_id("ID=\n"), None);
     }
 }

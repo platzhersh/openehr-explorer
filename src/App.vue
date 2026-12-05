@@ -91,7 +91,7 @@ async function emitLaunchEvents() {
   //      own property is only the consent value, but the Aptabase plugin
   //      adds standard system info (app version, OS, locale, webview
   //      engine) and a session ID to every event. See ADR-0018.
-  //   2. `app_launched  { version, os }` — ONLY if the user has opted in.
+  //   2. `app_launched  { version, os, distro? }` — ONLY if the user has opted in.
   //      Gives us the OS/version distribution for the opt-in population.
   //
   // Deferred until after any first-run consent-dialog decision so the
@@ -106,9 +106,13 @@ async function emitLaunchEvents() {
   // Feature telemetry — consent-gated no-op for opted-out users.
   try {
     const version = await invoke<string>("get_app_version");
+    // Aptabase's OS column doesn't know every Linux distro (e.g. Omarchy shows
+    // as "Linux Unknown"), so report the generic os-release ID ourselves.
+    const distro = await invoke<string | null>("get_linux_distro").catch(() => null);
     analytics.track("app_launched", {
       version,
       os: navigator.platform || "unknown",
+      ...(distro ? { distro } : {}),
     });
     await trackUpgrade(version);
   } catch (e) {
