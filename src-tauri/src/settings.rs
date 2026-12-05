@@ -100,19 +100,9 @@ impl Default for GlobalSettings {
 }
 
 fn get_settings_path() -> PathBuf {
-    let config_dir = dirs_config_dir().join("openehr-explorer");
+    let config_dir = crate::paths::config_dir();
     fs::create_dir_all(&config_dir).ok();
     config_dir.join("settings.json")
-}
-
-pub(crate) fn dirs_config_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
-        PathBuf::from(dir)
-    } else if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home).join(".config")
-    } else {
-        PathBuf::from(".config")
-    }
 }
 
 pub fn load_settings() -> GlobalSettings {
@@ -152,7 +142,7 @@ pub fn effective_terminology_url(
 
 #[tauri::command]
 pub async fn get_config_dir() -> Result<String, String> {
-    let config_dir = dirs_config_dir().join("openehr-explorer");
+    let config_dir = crate::paths::config_dir();
     config_dir
         .to_str()
         .map(|s| s.to_string())

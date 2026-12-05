@@ -1,0 +1,159 @@
+//! Single source of truth for where the app keeps its files.
+//!
+//! Resolution order for the base directory:
+//! 1. `XDG_CONFIG_HOME` (any platform, if set and non-empty)
+//! 2. `%APPDATA%` (Windows only)
+//! 3. `$HOME/.config`
+//! 4. relative `.config` (last resort)
+//!
+//! Before this module existed, Windows (where `HOME`/`XDG_CONFIG_HOME` are
+//! normally unset) fell through to the relative `.config` of the working
+//! directory. Data from those legacy locations is copied once, without
+//! deleting the original, into the new directory.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+const APP_DIR: &str = "openehr-explorer";
+
+fn non_empty(v: Option<String>) -> Option<String> {
+    v.filter(|s| !s.is_empty())
+}
+
+fn resolve_base(
+    xdg: Option<String>,
+    appdata: Option<String>,
+    home: Option<String>,
+    windows: bool,
+) -> PathBuf {
+    if let Some(dir) = non_empty(xdg) {
+        return PathBuf::from(dir);
+    }
+    if windows {
+        if let Some(dir) = non_empty(appdata) {
+            return PathBuf::from(dir);
+        }
+    }
+    if let Some(home) = non_empty(home) {
+        return PathBuf::from(home).join(".config");
+    }
+    PathBuf::from(".config")
+}
+
+/// The pre-refactor lookup, kept only to find data to migrate.
+fn legacy_base(xdg: Option<String>, home: Option<String>) -> PathBuf {
+    resolve_base(xdg, None, home, false)
+}
+
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else if !target.exists() {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+/// Copy `legacy` into `new` when `new` does not exist yet. Never deletes.
+fn migrate(legacy: &Path, new: &Path) {
+    if legacy != new && !new.exists() && legacy.is_dir() {
+        if let Err(e) = copy_dir(legacy, new) {
+            eprintln!("config migration from {legacy:?} to {new:?} failed: {e}");
+        }
+    }
+}
+
+/// The app's config directory (not created, except by a migration).
+pub fn config_dir() -> PathBuf {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let var = |k: &str| std::env::var(k).ok();
+        let new = resolve_base(
+            var("XDG_CONFIG_HOME"),
+            var("APPDATA"),
+            var("HOME"),
+            cfg!(windows),
+        )
+        .join(APP_DIR);
+        let legacy = legacy_base(var("XDG_CONFIG_HOME"), var("HOME")).join(APP_DIR);
+        migrate(&legacy, &new);
+        new
+    })
+    .clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(v: &str) -> Option<String> {
+        Some(v.to_string())
+    }
+
+    #[test]
+    fn xdg_wins_everywhere() {
+        assert_eq!(
+            resolve_base(s("/x"), s("C:/a"), s("/h"), true),
+            PathBuf::from("/x")
+        );
+        assert_eq!(
+            resolve_base(s("/x"), None, s("/h"), false),
+            PathBuf::from("/x")
+        );
+    }
+
+    #[test]
+    fn windows_uses_appdata_before_home() {
+        assert_eq!(
+            resolve_base(None, s("C:/Users/u/AppData/Roaming"), s("/h"), true),
+            PathBuf::from("C:/Users/u/AppData/Roaming")
+        );
+    }
+
+    #[test]
+    fn unix_ignores_appdata() {
+        assert_eq!(
+            resolve_base(None, s("/ignored"), s("/home/u"), false),
+            PathBuf::from("/home/u/.config")
+        );
+    }
+
+    #[test]
+    fn empty_values_and_last_resort() {
+        assert_eq!(
+            resolve_base(s(""), s(""), s(""), true),
+            PathBuf::from(".config")
+        );
+    }
+
+    #[test]
+    fn migrate_copies_once_and_keeps_legacy() {
+        let root = std::env::temp_dir().join(format!("oe-paths-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let legacy = root.join("legacy");
+        let new = root.join("new");
+        fs::create_dir_all(legacy.join("sub")).unwrap();
+        fs::write(legacy.join("profiles.json"), "a").unwrap();
+        fs::write(legacy.join("sub/x"), "b").unwrap();
+
+        migrate(&legacy, &new);
+        assert_eq!(fs::read_to_string(new.join("profiles.json")).unwrap(), "a");
+        assert_eq!(fs::read_to_string(new.join("sub/x")).unwrap(), "b");
+        assert!(legacy.join("profiles.json").exists());
+
+        // An existing new dir is never overwritten.
+        fs::write(new.join("profiles.json"), "changed").unwrap();
+        migrate(&legacy, &new);
+        assert_eq!(
+            fs::read_to_string(new.join("profiles.json")).unwrap(),
+            "changed"
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+}
