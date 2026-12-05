@@ -41,9 +41,17 @@ fn resolve_base(
     PathBuf::from(".config")
 }
 
-/// The pre-refactor lookup, kept only to find data to migrate.
+/// The pre-refactor lookup, kept only to find data to migrate. Unlike
+/// `resolve_base` it accepts an explicitly empty value, exactly as the old
+/// code did, so data written under an empty `XDG_CONFIG_HOME` is still found.
 fn legacy_base(xdg: Option<String>, home: Option<String>) -> PathBuf {
-    resolve_base(xdg, None, home, false)
+    if let Some(dir) = xdg {
+        return PathBuf::from(dir);
+    }
+    if let Some(home) = home {
+        return PathBuf::from(home).join(".config");
+    }
+    PathBuf::from(".config")
 }
 
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -60,11 +68,27 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Copy `legacy` into `new` when `new` does not exist yet. Never deletes.
-fn migrate(legacy: &Path, new: &Path) {
-    if legacy != new && !new.exists() && legacy.is_dir() {
-        if let Err(e) = copy_dir(legacy, new) {
-            eprintln!("config migration from {legacy:?} to {new:?} failed: {e}");
+/// Copy `legacy` into `new` when `new` does not exist yet, and return the
+/// directory to use. The copy goes to a staging sibling that is renamed into
+/// place only once complete, so a failed migration never leaves a partial
+/// `new` behind: the legacy dir stays in use and the next launch retries.
+/// Never deletes the legacy dir.
+fn migrate(legacy: &Path, new: &Path) -> PathBuf {
+    if legacy == new || new.exists() || !legacy.is_dir() {
+        return new.to_path_buf();
+    }
+    let mut staging_name = new.file_name().unwrap_or_default().to_os_string();
+    staging_name.push(".migrating");
+    let staging = new.with_file_name(staging_name);
+    let _ = fs::remove_dir_all(&staging);
+    match copy_dir(legacy, &staging).and_then(|()| fs::rename(&staging, new)) {
+        Ok(()) => new.to_path_buf(),
+        Err(e) => {
+            eprintln!(
+                "config migration from {legacy:?} to {new:?} failed, keeping legacy dir: {e}"
+            );
+            let _ = fs::remove_dir_all(&staging);
+            legacy.to_path_buf()
         }
     }
 }
@@ -82,8 +106,7 @@ pub fn config_dir() -> PathBuf {
         )
         .join(APP_DIR);
         let legacy = legacy_base(var("XDG_CONFIG_HOME"), var("HOME")).join(APP_DIR);
-        migrate(&legacy, &new);
-        new
+        migrate(&legacy, &new)
     })
     .clone()
 }
@@ -142,18 +165,42 @@ mod tests {
         fs::write(legacy.join("profiles.json"), "a").unwrap();
         fs::write(legacy.join("sub/x"), "b").unwrap();
 
-        migrate(&legacy, &new);
+        assert_eq!(migrate(&legacy, &new), new);
         assert_eq!(fs::read_to_string(new.join("profiles.json")).unwrap(), "a");
         assert_eq!(fs::read_to_string(new.join("sub/x")).unwrap(), "b");
         assert!(legacy.join("profiles.json").exists());
 
         // An existing new dir is never overwritten.
         fs::write(new.join("profiles.json"), "changed").unwrap();
-        migrate(&legacy, &new);
+        assert_eq!(migrate(&legacy, &new), new);
         assert_eq!(
             fs::read_to_string(new.join("profiles.json")).unwrap(),
             "changed"
         );
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn failed_migration_keeps_legacy_and_leaves_no_partial_dir() {
+        let root = std::env::temp_dir().join(format!("oe-paths-fail-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let legacy = root.join("legacy");
+        fs::create_dir_all(&legacy).unwrap();
+        fs::write(legacy.join("profiles.json"), "a").unwrap();
+        // `new` lives under a regular file, so creating it must fail.
+        fs::write(root.join("blocker"), "x").unwrap();
+        let new = root.join("blocker").join("openehr-explorer");
+
+        assert_eq!(migrate(&legacy, &new), legacy);
+        assert!(!new.exists());
+        assert!(legacy.join("profiles.json").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn legacy_base_accepts_empty_xdg_like_the_old_code() {
+        assert_eq!(legacy_base(s(""), s("/h")), PathBuf::from(""));
+        assert_eq!(legacy_base(None, s("/h")), PathBuf::from("/h/.config"));
+        assert_eq!(legacy_base(None, None), PathBuf::from(".config"));
     }
 }
