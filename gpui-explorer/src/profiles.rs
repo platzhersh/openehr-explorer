@@ -112,14 +112,9 @@ pub struct ProfileInput {
 // ---------------------------------------------------------------------------
 
 pub fn config_dir() -> PathBuf {
-    let base = if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
-        PathBuf::from(dir)
-    } else if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home).join(".config")
-    } else {
-        PathBuf::from(".config")
-    };
-    base.join("openehr-explorer")
+    // The very same module the Tauri app compiles (see `main.rs`), so both
+    // apps agree on the directory, including %APPDATA% on Windows.
+    crate::paths::config_dir()
 }
 
 fn profiles_path() -> PathBuf {

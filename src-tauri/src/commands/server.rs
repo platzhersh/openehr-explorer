@@ -262,17 +262,7 @@ fn get_profiles_path() -> PathBuf {
 }
 
 pub fn get_config_dir() -> PathBuf {
-    dirs_config_dir().join("openehr-explorer")
-}
-
-fn dirs_config_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
-        PathBuf::from(dir)
-    } else if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home).join(".config")
-    } else {
-        PathBuf::from(".config")
-    }
+    crate::paths::config_dir()
 }
 
 // ---------------------------------------------------------------------------

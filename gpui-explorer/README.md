@@ -50,7 +50,7 @@ The write paths (create/delete) were exercised only against `bench/mock-cdr.mjs`
 
 The **Servers** tab reads and writes the *same* profiles the Tauri app uses, so you can switch between the two:
 
-* `<config>/openehr-explorer/profiles.json` (`$XDG_CONFIG_HOME`, else `~/.config`, exactly as the Tauri app resolves it),
+* `<config>/openehr-explorer/profiles.json` (`$XDG_CONFIG_HOME`, else `%APPDATA%` on Windows, else `~/.config`, resolved by the very same `paths.rs` the Tauri app compiles),
   same JSON shape, secrets stripped.
 * Secrets go to the OS keychain (service `openehr-explorer`, account `<profile id>:<field>`), or the encrypted-file
   fallback (`credentials.enc` + `.key`). This uses the **very same `credentials.rs`** the Tauri app compiles

@@ -25,6 +25,8 @@ mod analytics;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/credentials.rs"]
 mod credentials;
+#[path = "../../src-tauri/src/paths.rs"]
+mod paths;
 mod net;
 mod profiles;
 mod search;
