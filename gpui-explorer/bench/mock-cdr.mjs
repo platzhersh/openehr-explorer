@@ -138,13 +138,20 @@ function writeRoutes(req, path, get, cm) {
   return undefined;
 }
 
+// Template definition endpoints: OPT XML when asked for, Web Template JSON otherwise.
+function templateRoute(req, path) {
+  if (path.startsWith(`${R}/definition/template/adl1.4/`) && /xml/.test(req.headers.accept || "")) return [200, { __raw: '<?xml version="1.0"?><template xmlns="http://schemas.openehr.org/v1"><template_id><value>' + decodeURIComponent(path.split("/").pop()) + '</value></template_id><definition><rm_type_name>COMPOSITION</rm_type_name></definition></template>', type: "application/xml" }];
+  if (path.startsWith(`${R}/definition/template/adl1.4/`)) return [200, WEB_TEMPLATE(decodeURIComponent(path.split("/").pop()))];
+  return undefined;
+}
+
 function route(req, path, body) {
   const alt = altFormats(path);
   if (alt) return alt;
   if (path === "/rest/status") return [200, { ehrbase_version: "2.7.0", openehr_sdk_version: "2.19.0" }];
   if (path === `${R}/definition/template/adl1.4`) return [200, TEMPLATES];
-  if (path.startsWith(`${R}/definition/template/adl1.4/`) && /xml/.test(req.headers.accept || "")) return [200, { __raw: '<?xml version="1.0"?><template xmlns="http://schemas.openehr.org/v1"><template_id><value>' + decodeURIComponent(path.split("/").pop()) + '</value></template_id><definition><rm_type_name>COMPOSITION</rm_type_name></definition></template>', type: "application/xml" }];
-  if (path.startsWith(`${R}/definition/template/adl1.4/`)) return [200, WEB_TEMPLATE(decodeURIComponent(path.split("/").pop()))];
+  const tpl = templateRoute(req, path);
+  if (tpl) return tpl;
   const get = req.method === "GET";
   const dm = new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path);
   if (dm && get) {
