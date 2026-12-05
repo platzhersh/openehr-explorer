@@ -94,15 +94,17 @@ scoop bucket add openehr-explorer https://github.com/platzhersh/scoop-openehr-ex
 scoop install openehr-explorer
 ```
 
-**Linux** — `.deb` (Debian/Ubuntu) or portable `.AppImage` (any distro):
+**Linux** (x86_64 and ARM64) — `.deb` (Debian/Ubuntu) or portable `.AppImage` (any distro). Use `amd64`/`arm64` for the `.deb` and `amd64`/`aarch64` for the `.AppImage`:
 
 ```bash
 # .deb
-sudo apt install ./openehr-explorer_<version>_amd64.deb
+sudo apt install ./openEHR.Explorer_<version>_<amd64|arm64>.deb
 
 # or .AppImage
-chmod +x openehr-explorer_<version>_amd64.AppImage && ./openehr-explorer_<version>_amd64.AppImage
+chmod +x openEHR.Explorer_<version>_<amd64|aarch64>.AppImage && ./openEHR.Explorer_<version>_<amd64|aarch64>.AppImage
 ```
+
+Arch / Omarchy users: see the [installation docs](https://openehr-explorer.dev/docs.html#installation).
 
 > **Ubuntu 24.04+:** running an AppImage requires `libfuse2t64` (`sudo apt install libfuse2t64`). On Ubuntu, prefer the `.deb`/APT install. AppImages released before the libwayland fix (≤ v0.9.2) crash on Ubuntu 26.04 with `EGL_BAD_PARAMETER`; workaround: `./*.AppImage --appimage-extract && rm -f squashfs-root/usr/lib/libwayland-* && ./squashfs-root/AppRun`.
 
