@@ -23,7 +23,7 @@ Building from source needs Rust (stable), Node.js 18+ and the Tauri platform pre
 
 ## Documentation
 
-- [Full documentation as a single file](https://openehr-explorer.dev/llms-full.txt): everything below inlined (except the changelog), for assistants that prefer one fetch
+- [Full documentation as a single file](https://openehr-explorer.dev/llms-full.txt): generated from these docs (without the changelog), for assistants that prefer one fetch
 - [Installation guide](https://openehr-explorer.dev/docs.html#installation): all platforms, apt repository setup, Gatekeeper and SmartScreen notes
 - [First connection](https://openehr-explorer.dev/docs.html#first-connection): add a server profile and test the connection
 - [Public and local sandboxes](https://openehr-explorer.dev/docs.html#sandbox): hosted EHRbase / FerroEHR / Better sandboxes and local Docker setups to try the app against

@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import vue from "@astrojs/vue";
+import llmsFull from "./integrations/llms-full.mjs";
 
 // This site is published as a GitHub Pages site under the custom domain
 // https://openehr-explorer.dev, so it's served from the domain root (no
@@ -13,5 +14,5 @@ export default defineConfig({
   build: {
     format: "file",
   },
-  integrations: [vue()],
+  integrations: [vue(), llmsFull()],
 });

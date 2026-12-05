@@ -1,0 +1,116 @@
+// Astro integration: after the build, turn the rendered docs page into
+// `llms-full.txt` (https://llmstxt.org) so assistants can read the whole
+// documentation in one fetch. It converts the built `docs.html` (the single
+// source of truth) to Markdown with Turndown, so it never drifts from the docs.
+import { readFile, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import TurndownService from "turndown";
+
+const INTRO = `# openEHR Explorer: full documentation
+
+> openEHR Explorer is a free, open-source desktop app (macOS, Windows, Linux) for browsing, querying and inspecting openEHR CDR instances such as EHRbase, Better Platform and FerroEHR. A Postman alternative built specifically for openEHR. Built with Tauri 2 (Rust) and Vue 3 (TypeScript).
+
+This file is generated from https://openehr-explorer.dev/docs.html at build time, so it matches the published documentation. The release history is left out: see the changelog link at the end. A shorter index is at https://openehr-explorer.dev/llms.txt. Source code and issues: https://github.com/platzhersh/openehr-explorer.
+`;
+
+const classes = (node) => (node.getAttribute?.("class") ?? "").split(/\s+/);
+
+// Text of a code block, keeping one line per command/comment and <br> breaks.
+function codeText(node) {
+  if (node.nodeType === 3) return node.nodeValue.replace(/ /g, " ");
+  const name = node.nodeName;
+  if (name === "BUTTON" || name === "SVG" || name === "svg") return "";
+  if (name === "BR") return "\n";
+  const inner = Array.from(node.childNodes).map(codeText).join("");
+  const c = classes(node);
+  return c.includes("code-line") || c.includes("code-comment") ? `${inner}\n` : inner;
+}
+
+export function htmlToLlmsFull(html, site) {
+  const main = html.match(/<main class="docs-content"[^>]*>([\s\S]*?)<\/main>/);
+  if (!main) throw new Error("llms-full: <main class=\"docs-content\"> not found in docs.html");
+
+  const body = main[1]
+    // The changelog is long and changes every release: link to it instead.
+    .replace(
+      /<section id="changelog"[\s\S]*?<\/section>/,
+      `<section><h2>Changelog</h2><p>See <a href="#changelog">the changelog</a> and <a href="https://github.com/platzhersh/openehr-explorer/releases">GitHub Releases</a> for the release history.</p></section>`,
+    )
+    // Make in-page and relative links absolute so they work outside the site.
+    .replace(/href="#/g, `href="${site}/docs.html#`)
+    .replace(/href="(?!https?:|mailto:|\/|#)([^"]+)"/g, `href="${site}/$1"`);
+
+  const td = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-" });
+
+  td.addRule("headingAnchor", {
+    filter: (n) => n.nodeName === "A" && classes(n).includes("heading-anchor"),
+    replacement: (content) => content,
+  });
+  td.remove(["button", "svg", "style", "script"]);
+  td.addRule("codeBlock", {
+    filter: (n) => n.nodeName === "DIV" && classes(n).includes("code-block"),
+    replacement: (_c, n) => {
+      // Shell commands render as .code-line spans; AQL and FLAT paths are plain text.
+      const lang = n.querySelector(".code-line") ? "bash" : "";
+      return `\n\n\`\`\`${lang}\n${codeText(n).replace(/\n+$/, "")}\n\`\`\`\n\n`;
+    },
+  });
+  td.addRule("callout", {
+    filter: (n) => n.nodeName === "DIV" && (classes(n).includes("note") || classes(n).includes("warning")),
+    replacement: (_c, n) => {
+      const title = n.querySelector(".callout-title");
+      const titleText = title?.textContent.trim() ?? "";
+      title?.remove();
+      const text = td.turndown(n.innerHTML).trim().replace(/\n+/g, " ");
+      const sep = /[?!.:]$/.test(titleText) ? "" : ":";
+      return `\n\n> **${titleText}${sep}** ${text}\n\n`;
+    },
+  });
+
+  // Tables: always emit a header row (empty when the source has none).
+  td.addRule("tableCell", {
+    filter: ["th", "td"],
+    replacement: (content) => ` ${content.trim().replace(/\s*\n+\s*/g, " ").replace(/\|/g, "\\|")} |`,
+  });
+  td.addRule("tableRow", {
+    filter: "tr",
+    replacement: (content, n) => {
+      const cells = n.childNodes.length;
+      const row = `|${content}\n`;
+      const sep = `|${" --- |".repeat(cells)}\n`;
+      if (n.parentNode.parentNode.querySelector("tr") !== n) return row;
+      const isHeader = Array.from(n.childNodes).every((c) => c.nodeName === "TH");
+      return isHeader ? row + sep : `|${" |".repeat(cells)}\n${sep}${row}`;
+    },
+  });
+  td.addRule("tableSection", {
+    filter: ["thead", "tbody", "tfoot"],
+    replacement: (content) => content,
+  });
+  td.addRule("table", {
+    filter: "table",
+    replacement: (content) => `\n\n${content.trim()}\n\n`,
+  });
+
+  const md = td
+    .turndown(body)
+    .replace(/^(\s*)-   /gm, "$1- ") // Turndown pads bullets to 4 columns
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return `${INTRO}\n${md}\n`;
+}
+
+export default function llmsFull() {
+  return {
+    name: "llms-full",
+    hooks: {
+      "astro:build:done": async ({ dir, logger }) => {
+        const site = "https://openehr-explorer.dev";
+        const html = await readFile(fileURLToPath(new URL("docs.html", dir)), "utf8");
+        const out = htmlToLlmsFull(html, site);
+        await writeFile(fileURLToPath(new URL("llms-full.txt", dir)), out);
+        logger.info(`wrote llms-full.txt (${out.length} bytes)`);
+      },
+    },
+  };
+}
