@@ -17,7 +17,7 @@ const classes = (node) => (node.getAttribute?.("class") ?? "").split(/\s+/);
 
 // Text of a code block, keeping one line per command/comment and <br> breaks.
 function codeText(node) {
-  if (node.nodeType === 3) return node.nodeValue.replace(/ /g, " ");
+  if (node.nodeType === 3) return node.nodeValue.replaceAll("\u00a0", " ");
   const name = node.nodeName;
   if (name === "BUTTON" || name === "SVG" || name === "svg") return "";
   if (name === "BR") return "\n";
@@ -37,7 +37,7 @@ export function htmlToLlmsFull(html, site) {
       `<section><h2>Changelog</h2><p>See <a href="#changelog">the changelog</a> and <a href="https://github.com/platzhersh/openehr-explorer/releases">GitHub Releases</a> for the release history.</p></section>`,
     )
     // Make in-page and relative links absolute so they work outside the site.
-    .replace(/href="#/g, `href="${site}/docs.html#`)
+    .replaceAll('href="#', `href="${site}/docs.html#`)
     .replace(/href="(?!https?:|mailto:|\/|#)([^"]+)"/g, `href="${site}/$1"`);
 
   const td = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-" });
@@ -52,7 +52,7 @@ export function htmlToLlmsFull(html, site) {
     replacement: (_c, n) => {
       // Shell commands render as .code-line spans; AQL and FLAT paths are plain text.
       const lang = n.querySelector(".code-line") ? "bash" : "";
-      return `\n\n\`\`\`${lang}\n${codeText(n).replace(/\n+$/, "")}\n\`\`\`\n\n`;
+      return `\n\n\`\`\`${lang}\n${codeText(n).trimEnd()}\n\`\`\`\n\n`;
     },
   });
   td.addRule("callout", {
@@ -70,7 +70,10 @@ export function htmlToLlmsFull(html, site) {
   // Tables: always emit a header row (empty when the source has none).
   td.addRule("tableCell", {
     filter: ["th", "td"],
-    replacement: (content) => ` ${content.trim().replace(/\s*\n+\s*/g, " ").replace(/\|/g, "\\|")} |`,
+    replacement: (content) => {
+      const text = content.split("\n").map((l) => l.trim()).filter(Boolean).join(" ");
+      return ` ${text.replaceAll("|", String.raw`\|`)} |`;
+    },
   });
   td.addRule("tableRow", {
     filter: "tr",
@@ -94,7 +97,7 @@ export function htmlToLlmsFull(html, site) {
 
   const md = td
     .turndown(body)
-    .replace(/^(\s*)-   /gm, "$1- ") // Turndown pads bullets to 4 columns
+    .replace(/^( *)- {3}/gm, "$1- ") // Turndown pads bullets to 4 columns
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   return `${INTRO}\n${md}\n`;
