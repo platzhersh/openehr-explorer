@@ -45,6 +45,12 @@ pub struct GlobalSettings {
     /// records the current version as the baseline.
     #[serde(default)]
     pub last_seen_version: Option<String>,
+    /// App version of the previous launch, updated on every launch (unlike
+    /// `last_seen_version`, which only moves when What's New is acknowledged).
+    /// Lets the frontend detect "first launch after an upgrade" for the
+    /// `app_updated` analytics event even when tours / What's New are off.
+    #[serde(default)]
+    pub last_launched_version: Option<String>,
     /// Send `User-Agent: openehr-explorer/<version>` on requests to CDRs so
     /// servers and proxies can identify the app. Defaults to `true`; users can
     /// turn it off in Settings.
@@ -87,6 +93,7 @@ impl Default for GlobalSettings {
             tours_enabled: true,
             completed_tours: Vec::new(),
             last_seen_version: None,
+            last_launched_version: None,
             send_user_agent: true,
         }
     }

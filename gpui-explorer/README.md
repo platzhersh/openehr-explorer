@@ -7,8 +7,9 @@
 A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port of four screens of
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
-real openEHR CDR (see below). Still missing: horizontal scrolling for wide content, composition
-versions/directory/contributions, writes (create/edit/delete), the Terminology view.
+real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
+directory/contributions/EHR status, composition create/edit, template upload/delete/retire/tags, server-side stored queries,
+the Terminology view, tours, What's New and the in-app updater.
 
 ```bash
 cd gpui-explorer
@@ -42,8 +43,8 @@ auth, paging and analytics checks. It was also run, **read-only**, against the p
 `https://sandbox.ehrbase.org/ehrbase` (EHRBase 2.33.0, reads need no credentials): EHR paging, 506 templates with
 Web Template trees, compositions, and AQL all work (`gpui-sandbox-*.png`). That run caught two bugs the mock could not:
 `/rest/status` answers XML unless `Accept: application/json` is sent, and the template list needs to be virtualized.
-EHRBase 2.33 still rejects `ORDER BY` on EHR attributes, so the retry path is needed. Not tested against Better Platform,
-and writes are not implemented.
+EHRBase 2.33 still rejects `ORDER BY` on EHR attributes, so the retry path is needed. Not tested against Better Platform.
+The write paths (create/delete) were exercised only against `bench/mock-cdr.mjs`, never against a real CDR.
 
 ## Server profiles (Servers tab) — compatible with the Tauri app
 
@@ -137,28 +138,35 @@ Tauri-IPC mock (`scripts/demo-assets/mock.js`) — *not* the native Tauri/WebKit
 
 ## Results (4 vCPU container, no GPU, everything software-rendered)
 
+Re-run on 2026-12-05 with the later features included (GPUI release build, Vue production build, measured back to back on the same container).
+Absolute numbers are not comparable with earlier runs on other containers (this one is slower for both stacks): compare the two columns of one run.
+
 | | Vue (Chromium) | GPUI |
 |---|---|---|
-| Startup → first UI (median of 5) | 131 ms browser launch + 381 ms page load ≈ **512 ms** | **~67 ms** (spawn → first `render()`) |
-| Idle memory (PSS) | **338 MB** (8 processes) | **~109 MB** (1 process) |
-| Frontend artifact | 1.1 MB `dist/` (+ a ~290 MB browser runtime) | 39.6 MB self-contained binary (25 MB before `reqwest`/`tokio`/TLS were added) |
+| Startup → first UI (median of 5) | 138 ms browser launch + 453 ms page load ≈ **591 ms** | **~104 ms** (spawn → first `render()`) |
+| Idle memory (PSS) | **318 MB** (8 processes) | **~126 MB** (1 process) |
+| Frontend artifact | 1.1 MB `dist/` (+ a ~290 MB browser runtime) | 40.5 MB self-contained binary (25 MB before `reqwest`/`tokio`/TLS were added) |
 
 AQL Runner, click *Run* → rows on screen, then scroll the whole table in 300 frames:
 
-| Rows | Vue: run→render | Vue: memory | Vue: DOM nodes | Vue: scroll fps (p95 frame) | GPUI: run→render | GPUI: memory | GPUI: `render()` CPU p95 |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 3 | 28.3 ms | 382 MB | – | – | 1.0 ms | 110 MB | 0.08 ms |
-| 1,000 | 91.5 ms | 414 MB | 10,248 | 60 (16.7 ms) | 1.5 ms | 113 MB | 0.07 ms |
-| 10,000 | 949 ms | 719 MB | 100,248 | 35.6 (33.4 ms) | 5.8 ms | 116 MB | 0.07 ms |
-| 50,000 | 4.8 s | 2.1 GB | 500,248 | **5.9 (266.6 ms)** | 27.0 ms | 127 MB | 0.09 ms |
-| 1,000,000 | – | – | – | – | 504 ms | 386 MB | 0.07 ms |
+| Rows | Vue: run→render | Vue: memory | Vue: DOM nodes | Vue: scroll fps (p95 frame) | GPUI: run→render | GPUI: memory | GPUI: scroll fps (p95 frame) | GPUI: `render()` CPU p95 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 27.9 ms | 362 MB | – | – | 1.7 ms | 128 MB | 25.5 (48.1 ms) | 0.19 ms |
+| 1,000 | 99.9 ms | 394 MB | 10,263 | 60 (16.7 ms) | 2.4 ms | 131 MB | 21.3 (48.2 ms) | 0.21 ms |
+| 10,000 | 1.62 s | 687 MB | 100,263 | 18.7 (66.7 ms) | 12.4 ms | 134 MB | 21.2 (48.1 ms) | 0.19 ms |
+| 50,000 | 8.07 s | 2.07 GB | 500,263 | **4.3 (316.7 ms)** | 51.4 ms | 144 MB | 21.1 (48.1 ms) | 0.17 ms |
+| 1,000,000 | – | – | – | – | 828 ms | 403 MB | 21.2 (48.1 ms) | 0.19 ms |
+
+Previous run (another, faster container, before the saved-query/export/versions/EHR-write/OPT features): Vue ≈ 512 ms startup, 338 MB idle, 949 ms / 4.8 s for 10k / 50k rows;
+GPUI ≈ 67 ms startup, ≈ 109 MB idle, 5.8 ms / 27 ms for 10k / 50k rows, ~31 fps. The ratios are similar (startup 7.6× → 5.7×, 50k rows 178× → 157×), but this data cannot say how much of
+GPUI's difference is the new features and how much the machine: that needs the pre-#397 commit built and measured here.
 
 ## Read this before believing the numbers
 
 * **The AQL comparison is partly architecture, not framework.** The real app renders results as a plain
   `<table>` (no virtualization); the GPUI clone uses `uniform_list`, which only builds visible rows.
   Virtualizing the Vue table would close most of the gap at 10k–50k rows.
-* **GPUI frame rate is capped by software rendering here.** GPUI stays at ~31 fps (32 ms frames) at every row
+* **GPUI frame rate is capped by software rendering here.** GPUI stays at ~21 fps (48 ms frames) at every row
   count: that is lavapipe rasterizing a full 1440×960 frame + Xvfb present, not list cost. On a real GPU
   it would not be limited this way. Use the `render()` CPU column for the framework's own cost. Chromium
   scrolls with the compositor, so it hits 60 fps on small tables.
@@ -187,3 +195,39 @@ Response and request bodies are syntax-highlighted as **JSON, XML or HTML** (`sr
 Not ported: the Tauri tree/FLAT body viewers and the guided tour (long lines are clipped, there is no horizontal scroll).
 
 ![Request Inspector](screenshots/gpui-inspector-half.png)
+
+## Ported later (gap analysis against the Tauri app)
+
+Compared with the Tauri app's views and commands, these were missing and are now ported. Pure logic is unit-tested
+(`saved_queries.rs`, `export.rs`, `net.rs`); the GPUI glue is `src/features.rs`.
+
+* **AQL: saved queries.** *Save query* / *Saved (n)* use the **same `saved_queries.json`** as the Tauri app
+  (`{ "queries": [{ id, name, query, server_id, created_at }] }`), listed per active server plus the ones saved for no server;
+  *Load* puts the query into the editor, *Delete* removes it.
+* **AQL: export.** *Export CSV*, *Export JSON* and *Copy* (tab-separated, for spreadsheets) follow `serializeResults` in `AqlRunner.vue`:
+  CSV has a `#` row-number column and quotes every cell, TSV flattens tabs/newlines, JSON is an array of objects keyed by
+  column. Uses the native save dialog; where the platform can't open one it writes `aql_results.<ext>` to the home directory and says so.
+  Differences: headers are the column names shown in the grid (Tauri prefers the AQL path), and JSON null is exported as empty/`null`
+  from the grid's `—` glyph, so a literal `—` string would be treated as null. Nested JSON cells are no longer truncated in memory (the grid clips them).
+* **Composition: Versions tab** (`GET …/versioned_composition/{uid}/revision_history`): version id, change type, committer, time, description.
+* **Composition: delete** with inline confirmation (`DELETE …/composition/{uid}`, uid as listed, like Tauri).
+* **EHR: create** (`POST /ehr`, subject namespace + id, queryable/modifiable, optional custom id; the id is read from the `Location` header)
+  **and delete.** Delete routes like Tauri: EHRBase `…/rest/admin/ehr/{id}` and FerroEHR `{api root}/admin/ehr/{id}` with the profile's
+  admin credentials (falling back to the normal ones), anything else `DELETE /ehr/{id}`.
+* **Templates: OPT (XML) tab** (`Accept: application/xml`), pretty-printed and syntax-highlighted with the same XML highlighter as the Request Inspector.
+
+In demo mode these operate on the in-memory data (and saved queries still go to the real config file, so run with `XDG_CONFIG_HOME` set to a scratch dir if you don't want that).
+`bench/mock-cdr.mjs` gained revision history, EHR create/delete, composition delete and OPT XML so the flows can be tried without a CDR.
+
+![Saved queries and export](screenshots/gpui-saved-queries-export.png)
+![Composition versions](screenshots/gpui-composition-versions.png)
+![New EHR](screenshots/gpui-new-ehr.png)
+![Template OPT](screenshots/gpui-template-opt.png)
+
+### Not ported (still missing vs. the Tauri app)
+
+Composition create/edit form and validation, restore of deleted compositions, composition state banner, contribution viewer;
+EHR status (view/update/versions) and the Directory tree/editor; EHR filter modal and search history; template upload,
+delete, retire/unretire, tags, example composition and OPT metadata; server-side stored queries and query parameters;
+the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
+update notification, crash reporting; analytics consent dialog; horizontal scrolling.

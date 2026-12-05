@@ -72,6 +72,11 @@ npm run build            # Build frontend only (runs tsc + vite build)
 npm run storybook        # Run Storybook dev server (http://localhost:6006)
 npm run build-storybook  # Build static Storybook (storybook-static/, gitignored)
 ```
+```bash
+npm run test:stories     # Run every story (incl. play functions) as a real-browser Vitest test (CI gate)
+```
+`npm run test` runs only the fast unit project. Stories are tests: assert async UI with `findBy*`/`waitFor`, never synchronously. See ADR-0035.
+
 Component stories live next to the component they document, e.g. `src/components/ToggleSwitch.vue` + `src/components/ToggleSwitch.stories.ts`. See ADR-0021 for scope and rationale.
 
 ### Accessibility (contrast)

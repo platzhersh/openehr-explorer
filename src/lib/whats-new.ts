@@ -27,6 +27,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.12.1",
+    date: "2026-12-04",
+    highlights: [
+      {
+        title: "Cleaner Overview on Windows",
+        description: "The Overview page no longer shows a stray horizontal scrollbar on Windows.",
+      },
+    ],
+  },
+  {
     version: "0.12.0",
     date: "2026-12-02",
     highlights: [

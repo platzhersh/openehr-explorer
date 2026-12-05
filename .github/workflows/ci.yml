@@ -65,6 +65,11 @@ jobs:
       # shared Storybook build actually uses it.
       - run: npm ci --ignore-scripts
         working-directory: website
+
+      # Every story as a real-browser test, including play functions (ADR-0035). Needs the
+      # website deps above (some stories live in website/) and network access for the
+      # medblocks-ui CDN script (ADR-0008).
+      - run: npm run test:stories
       - run: npm run build-storybook
 
       # Contrast gate (ADR-0028): axe-core over every built story. Uses the

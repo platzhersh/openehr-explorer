@@ -34,6 +34,9 @@ mod highlight;
 mod inspector;
 mod inspector_ui;
 mod settings;
+mod saved_queries;
+mod export;
+mod features;
 
 use analytics::Analytics;
 use search::{Criteria, SortDir, SortField};
@@ -135,6 +138,7 @@ struct SearchState {
 enum CompTab {
     Json,
     Flat,
+    Versions,
 }
 
 #[derive(Clone)]
@@ -341,6 +345,8 @@ struct Explorer {
     run_clicked_at: Option<Instant>,
     bench: Option<Bench>,
     bench_scroll: bool,
+    /// Saved queries, versions, EHR create/delete, OPT view (see `features.rs`).
+    x: features::State,
 }
 
 /// Proportional set size (matches how the Chromium process tree is measured in bench/).
@@ -759,6 +765,7 @@ impl Explorer {
             run_clicked_at: None,
             bench: None,
             bench_scroll: o.bench_scroll,
+            x: features::State::new(),
         }
     }
 
@@ -950,6 +957,7 @@ impl Explorer {
 
     fn select_template(&mut self, i: usize, cx: &mut Context<Self>) {
         self.selected_template = i;
+        self.template_changed(cx);
         let Some(server) = self.server.clone() else { return };
         let Some(t) = self.templates.get(i) else { return };
         let id = t.id.to_string();
@@ -1176,6 +1184,8 @@ impl Explorer {
             base_url: input.base_url.clone(),
             server_type: input.server_type,
             auth_method: input.auth_method.clone(),
+            admin_auth_method: None,
+            admin_auth_error: None,
             api_path_prefix: profiles::normalize_api_path_prefix(input.api_path_prefix.clone()),
         };
         if let Some(stored) = self.profiles_ui.profiles.iter().find(|p| p.id == input.id) {
@@ -1267,6 +1277,8 @@ impl Explorer {
                 self.templates.clear();
                 self.tree.clear();
                 self.selected_template = 0;
+                self.template_changed(cx);
+                self.x.ehr_form = None;
                 self.table = None;
                 self.counts = None;
                 self.counts_error = None;
@@ -1656,8 +1668,10 @@ impl Explorer {
         self.comp_req += 1;
         let req = self.comp_req;
         self.comp_sel = Some(i);
+        self.x.confirm_delete_comp = false;
         self.comp_json_err = None;
         self.comp_flat_err = None;
+        self.load_versions(cx);
         let Some(server) = self.server.clone() else {
             let (j, f) = Self::demo_composition(&c);
             self.comp_json = Self::json_lines(&j);
@@ -1955,10 +1969,12 @@ impl Explorer {
         let tab = self.comp_tab;
         let ehr_short: String = self.selected_ehr_ref().map(|e| e.id.chars().take(8).collect()).unwrap_or_default();
         let (lines, err, loading) = match tab {
-            CompTab::Json => (&self.comp_json, &self.comp_json_err, self.comp_json_loading),
+            CompTab::Json | CompTab::Versions => (&self.comp_json, &self.comp_json_err, self.comp_json_loading),
             CompTab::Flat => (&self.comp_flat, &self.comp_flat_err, self.comp_flat_loading),
         };
-        let body: Div = if loading {
+        let body: Div = if tab == CompTab::Versions {
+            self.versions_body()
+        } else if loading {
             div().p_4().text_color(rgb(MUTED)).child("Loading…")
         } else if let Some(e) = err {
             div().p_4().text_size(px(13.)).text_color(rgb(0xff7b7b)).child(format!("{} view unavailable: {e}", if tab == CompTab::Json { "JSON" } else { "FLAT" }))
@@ -1988,6 +2004,10 @@ impl Explorer {
             .child(btn("tab-flat", "FLAT", tab == CompTab::Flat, cx.listener(|this, _, _, cx| {
                 this.comp_tab = CompTab::Flat;
                 cx.notify();
+            })))
+            .child(btn("tab-versions", "Versions", tab == CompTab::Versions, cx.listener(|this, _, _, cx| {
+                this.comp_tab = CompTab::Versions;
+                cx.notify();
             })));
         div()
             .flex_1()
@@ -2009,7 +2029,7 @@ impl Explorer {
                             .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(if c.uid.is_empty() { c.template.clone() } else { c.uid.clone() }))
                             .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
                     )
-                    .child(Self::back_to_ehrs(cx)),
+                    .child(div().flex().items_center().gap_3().child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx))),
             )
             .child(tabs)
             .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(body))
@@ -2712,6 +2732,7 @@ impl Explorer {
                 true,
                 cx,
             ))
+            .child(self.ehr_actions_bar(cx))
             .child(self.search_bar(window, cx))
             .children(self.search.as_ref().filter(|s| s.limit_reached).map(|_| div().px_4().pb_2().text_size(px(12.)).text_color(rgb(0xffd93d)).child(format!("Showing first {} results — refine your search to narrow down.", search::SEARCH_DISPLAY_LIMIT))))
             .children((!searching).then(|| self.sort_bar(cx)))
@@ -2792,7 +2813,7 @@ impl Explorer {
                     .flex()
                     .flex_col()
                     .gap_4()
-                    .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child("EHR Detail"))
+                    .child(div().flex().items_center().justify_between().child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child("EHR Detail")).child(self.ehr_delete_controls(cx)))
                     .child(
                         div()
                             .flex()
@@ -2806,6 +2827,7 @@ impl Explorer {
                     .child(comps)
             }
         };
+        let detail = if self.x.ehr_form.is_some() { self.ehr_form_view(window, cx) } else { detail };
         div().flex().size_full().child(list_pane).child(detail)
     }
 
@@ -2875,6 +2897,8 @@ impl Explorer {
         .track_scroll(self.tree_scroll.clone())
         .w_full()
         .flex_1();
+        let opt_tab = self.x.tpl_tab == features::TplTab::Opt;
+        let opt = self.opt_body(cx);
         div()
             .flex()
             .size_full()
@@ -2897,8 +2921,9 @@ impl Explorer {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(format!("{concept} — Web Template")))
-                    .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).child(tree)),
+                    .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(format!("{concept} — {}", if opt_tab { "OPT" } else { "Web Template" })))
+                    .child(self.template_tabs(cx))
+                    .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(if opt_tab { opt } else { div().flex().flex_col().flex_1().child(tree) })),
             )
     }
 
@@ -2975,6 +3000,7 @@ impl Explorer {
             .child(Self::page_title("AQL Runner", if self.server.is_some() { self.server_label() } else { "demo data — the query is not executed; pick a server in Servers".to_string() }))
             .child(editor)
             .child(div().flex().items_center().gap_3().child(run).child(format_btn).child(div().text_size(px(13.)).text_color(rgb(TEXT2)).child(status)))
+            .child(self.aql_extras(window, cx))
             .child(Self::help("Ctrl+Enter run · Tab/Shift+Tab indent · Ctrl+/ comment · Ctrl+Z/Y undo · Ctrl+D duplicate line · drag, double-click and triple-click select"))
             .child(results)
     }
@@ -3045,7 +3071,8 @@ impl Render for Explorer {
                         }))
                         .child(format!("{e}  (click to dismiss)"))
                 });
-                let main = div().flex_1().min_h_0().relative().child(content).children(banner);
+                let toast = self.toast_view(cx);
+                let main = div().flex_1().min_h_0().relative().child(content).children(banner).children(toast);
                 let drawer = self.inspector_drawer(window, cx);
                 div().flex_1().h_full().min_w_0().flex().flex_col().child(main).child(drawer)
             });

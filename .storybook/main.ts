@@ -9,7 +9,7 @@ const config: StorybookConfig = {
   // plugin, the same way it already does for src/.
   stories: ["../src/**/*.stories.@(js|ts)", "../website/src/components/vue/**/*.stories.@(js|ts)"],
   staticDirs: ["../website/public"],
-  addons: ["@storybook/addon-docs", "@storybook/addon-a11y"],
+  addons: ["@storybook/addon-docs", "@storybook/addon-a11y", "@storybook/addon-vitest"],
   framework: "@storybook/vue3-vite",
 };
 

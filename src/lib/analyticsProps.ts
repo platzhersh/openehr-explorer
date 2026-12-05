@@ -136,3 +136,19 @@ export function updateCheckResult(
   if (status === "error") return "error";
   return "unknown";
 }
+
+/**
+ * Decide whether this launch is the first one after an upgrade. Returns the
+ * previous version, or null on a fresh install (no previous version known) or
+ * a same-version relaunch. `lastLaunched` wins; `lastSeen` is the fallback for
+ * installs that predate the `last_launched_version` setting.
+ */
+export function upgradedFromVersion(
+  lastLaunched: string | null | undefined,
+  lastSeen: string | null | undefined,
+  current: string,
+): string | null {
+  const previous = lastLaunched ?? lastSeen ?? null;
+  if (previous === null || previous === current) return null;
+  return previous;
+}

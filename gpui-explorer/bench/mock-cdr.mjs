@@ -125,20 +125,51 @@ function altFormats(path) {
   return undefined;
 }
 
+// Writes + versions (used by the GPUI port): revision history, EHR create, composition/EHR delete (incl. EHRBase admin).
+function writeRoutes(req, path, get, cm) {
+  const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
+  if (vm && get) return [200, [
+    { version_id: { value: `${vm[2]}::mock.example.org::2` }, preceding_version_uid: `${vm[2]}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Corrected value" } }] },
+    { version_id: { value: `${vm[2]}::mock.example.org::1` }, audits: [{ change_type: { value: "creation" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-20T09:15:00Z" } }] },
+  ]];
+  const ehrPut = new RegExp(`^${R}/ehr/([0-9a-f-]+)$`).exec(path);
+  if (ehrPut && req.method === "PUT") return [201, { __raw: "", type: "application/json", location: `http://127.0.0.1:${port}${R}/ehr/${ehrPut[1]}` }];
+  if (ehrPut && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];
+  if (path === `${R}/ehr` && req.method === "POST") return [201, { __raw: "", type: "application/json", location: `http://127.0.0.1:${port}${R}/ehr/5f0c8d2e-aaaa-4bbb-8ccc-0123456789ab` }];
+  if (cm && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];
+  if (/^\/rest\/admin\/ehr\/[0-9a-f-]+$/.test(path) && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];
+  return undefined;
+}
+
+// Template definition endpoints: OPT XML when asked for, Web Template JSON otherwise.
+function templateRoute(req, path) {
+  if (path.startsWith(`${R}/definition/template/adl1.4/`) && /xml/.test(req.headers.accept || "")) return [200, { __raw: '<?xml version="1.0"?><template xmlns="http://schemas.openehr.org/v1"><template_id><value>' + decodeURIComponent(path.split("/").pop()) + '</value></template_id><definition><rm_type_name>COMPOSITION</rm_type_name></definition></template>', type: "application/xml" }];
+  if (path.startsWith(`${R}/definition/template/adl1.4/`)) return [200, WEB_TEMPLATE(decodeURIComponent(path.split("/").pop()))];
+  return undefined;
+}
+
+// GET /ehr/{id}/directory: present only for the EHRs that `hasDirectory` selects.
+function directoryRoute(path, get) {
+  const dm = new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path);
+  if (!dm || !get) return undefined;
+  const idx = BY_ID.get(dm[1]);
+  return idx !== undefined && hasDirectory(idx) ? [200, { _type: "FOLDER", name: { value: "Patient Record" } }] : [404, { error: "Not Found" }];
+}
+
 function route(req, path, body) {
   const alt = altFormats(path);
   if (alt) return alt;
   if (path === "/rest/status") return [200, { ehrbase_version: "2.7.0", openehr_sdk_version: "2.19.0" }];
   if (path === `${R}/definition/template/adl1.4`) return [200, TEMPLATES];
-  if (path.startsWith(`${R}/definition/template/adl1.4/`)) return [200, WEB_TEMPLATE(decodeURIComponent(path.split("/").pop()))];
+  const tpl = templateRoute(req, path);
+  if (tpl) return tpl;
   const get = req.method === "GET";
-  const dm = new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path);
-  if (dm && get) {
-    const idx = BY_ID.get(dm[1]);
-    return idx !== undefined && hasDirectory(idx) ? [200, { _type: "FOLDER", name: { value: "Patient Record" } }] : [404, { error: "Not Found" }];
-  }
+  const dir = directoryRoute(path, get);
+  if (dir) return dir;
   const cm = new RegExp(`^${R}/ehr/([^/]+)/composition/([^/]+)$`).exec(path);
   if (cm && get) return [200, /flat/.test(req.headers.accept || "") ? COMPOSITION_FLAT : compositionJson(cm[2])];
+  const written = writeRoutes(req, path, get, cm);
+  if (written) return written;
   if (path === `${R}/query/aql` && req.method === "POST") return aql(JSON.parse(body).q);
   return [404, { error: "Not Found", path }];
 }
@@ -148,7 +179,7 @@ http.createServer((req, res) => {
   req.on("data", (c) => (body += c));
   req.on("end", () => {
     const send = (code, obj) => {
-      if (obj?.__raw !== undefined) { res.writeHead(code, { "content-type": obj.type }); return res.end(obj.__raw); }
+      if (obj?.__raw !== undefined) { res.writeHead(code, { "content-type": obj.type, ...(obj.location ? { location: obj.location } : {}) }); return res.end(obj.__raw); }
       res.writeHead(code, { "content-type": "application/json" });
       res.end(JSON.stringify(obj));
     };
