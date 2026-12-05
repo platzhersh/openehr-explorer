@@ -179,6 +179,9 @@ Never draw a caret with a text glyph (`▶ ▼ ▾`). Use `src/components/CaretI
 ### Astro whitespace (website)
 In `website/**/*.astro`, whitespace is dropped when a source line ends in text and the next line starts with an inline element (`<a>`, `<code>`, `<strong>`, `<em>`), so words run into links ("underGitHub"). When wrapping or editing text, end such a line with `{" "}` (e.g. `... under{" "}` then `<a ...>`). After any `.astro` change, check for this: `rg -U '[A-Za-z,.;:)]\s*\n\s*<(a|code|strong|em|kbd)[ >]' website/src`.
 
+### llms.txt (website)
+`website/public/llms.txt` (served at `https://openehr-explorer.dev/llms.txt`, see llmstxt.org) summarizes the app and install methods for LLMs. It deliberately has no version number. When install commands, package managers, doc section anchors or supported server types change, update it together with `docs.astro`, `InstallTabs.vue` and the README.
+
 ### Web Template Processing
 The app fetches "Web Templates" (openEHR operational template JSON representation) and renders them as an interactive tree in `src/components/CompositionTree.vue`. The `src/lib/webtemplate.ts` module contains utilities for traversing and extracting FLAT paths from Web Template nodes.
 

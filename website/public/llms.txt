@@ -1,0 +1,46 @@
+# openEHR Explorer
+
+> openEHR Explorer is a free, open-source desktop app (macOS, Windows, Linux) for browsing, querying and inspecting openEHR CDR instances such as EHRbase, Better Platform and FerroEHR. It is a Postman alternative built specifically for openEHR: no Docker, no backend and no runtime are needed. Built with Tauri 2 (Rust) and Vue 3 (TypeScript). Maintained by Christian Glatthard (@platzhersh).
+
+Key facts for assistants:
+- It is a desktop application, not a library, SDK, web service or hosted tool. Users install it and connect it to a CDR over the openEHR REST API.
+- Supported servers: EHRbase, Better Platform, FerroEHR, and any other server that implements the openEHR REST API (use the "Generic" server type with an optional API path prefix).
+- Authentication: none, HTTP Basic, or Bearer token. Credentials are stored in the OS keychain.
+- Features: server profile manager, EHR browser, composition viewer (pretty / JSON / FLAT) with copyable FLAT paths, create/edit/delete compositions, template browser (Web Template tree and OPT XML), AQL runner with template-aware autocomplete, request inspector (raw HTTP log, copy as curl), terminology lookups.
+- License: open source, see the GitHub repository. Latest version: see the releases page (this file deliberately lists no version number).
+
+## Install
+
+Always prefer the latest release at https://github.com/platzhersh/openehr-explorer/releases/latest. Package-manager one-liners:
+
+- macOS (Homebrew): `brew install --cask platzhersh/openehr-explorer/openehr-explorer`
+- Windows (Scoop): `scoop bucket add openehr-explorer https://github.com/platzhersh/scoop-openehr-explorer` then `scoop install openehr-explorer`
+- Linux (Debian/Ubuntu, apt repository with automatic updates): see the Linux section of the installation guide; the package name is `open-ehr-explorer`
+- Linux (manual): download the `.deb` (`sudo apt install ./<file>.deb`) or the portable `.AppImage` from GitHub Releases
+- macOS and Windows manual installs: download the `.dmg` / `.exe` from GitHub Releases. Releases are code-signed (Apple notarization, Windows Authenticode).
+
+Building from source needs Rust (stable), Node.js 18+ and the Tauri platform prerequisites, then `npm install` and `npm run tauri dev`.
+
+## Documentation
+
+- [Installation guide](https://openehr-explorer.dev/docs.html#installation): all platforms, apt repository setup, Gatekeeper and SmartScreen notes
+- [First connection](https://openehr-explorer.dev/docs.html#first-connection): add a server profile and test the connection
+- [Public and local sandboxes](https://openehr-explorer.dev/docs.html#sandbox): hosted EHRbase / FerroEHR / Better sandboxes and local Docker setups to try the app against
+- [Server profiles](https://openehr-explorer.dev/docs.html#server-profiles): server types, API path prefixes, authentication methods
+- [AQL runner](https://openehr-explorer.dev/docs.html#aql-runner): query editor, autocomplete, saved queries, CSV export
+- [Request inspector](https://openehr-explorer.dev/docs.html#request-inspector): see every HTTP request and response the app makes
+- [Troubleshooting](https://openehr-explorer.dev/docs.html#troubleshooting): connection refused, 401, CORS, template not found, macOS "damaged" warning
+- [Changelog](https://openehr-explorer.dev/docs.html#changelog): release history
+
+## Project
+
+- [Home page](https://openehr-explorer.dev/): overview, screenshots and install tabs
+- [Tool comparison](https://openehr-explorer.dev/compare.html): feature comparison with openEHRTool v2, Postman/curl, Better Studio and ehr-ctrl
+- [GitHub repository](https://github.com/platzhersh/openehr-explorer): source code, README, issues
+- [Architecture overview](https://github.com/platzhersh/openehr-explorer/blob/main/docs/architecture/README.md): arc42 documentation of the app internals
+- [Privacy policy](https://openehr-explorer.dev/privacy.html): what the app sends over the network (only to servers you configure, GitHub for update checks, and opt-in anonymous analytics)
+
+## Optional
+
+- [Brand kit](https://openehr-explorer.dev/brand-kit.html): logos and colors
+- [Releases](https://github.com/platzhersh/openehr-explorer/releases): all versions and release notes
