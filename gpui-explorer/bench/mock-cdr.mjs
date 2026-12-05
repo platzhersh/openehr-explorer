@@ -125,6 +125,19 @@ function altFormats(path) {
   return undefined;
 }
 
+// Writes + versions (used by the GPUI port): revision history, EHR create, composition/EHR delete (incl. EHRBase admin).
+function writeRoutes(req, path, get, cm) {
+  const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
+  if (vm && get) return [200, [
+    { version_id: { value: `${vm[2]}::mock.example.org::2` }, preceding_version_uid: `${vm[2]}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Corrected value" } }] },
+    { version_id: { value: `${vm[2]}::mock.example.org::1` }, audits: [{ change_type: { value: "creation" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-20T09:15:00Z" } }] },
+  ]];
+  if (path === `${R}/ehr` && req.method === "POST") return [201, { __raw: "", type: "application/json", location: `http://127.0.0.1:${port}${R}/ehr/5f0c8d2e-aaaa-4bbb-8ccc-0123456789ab` }];
+  if (cm && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];
+  if (/^\/rest\/admin\/ehr\/[0-9a-f-]+$/.test(path) && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];
+  return undefined;
+}
+
 function route(req, path, body) {
   const alt = altFormats(path);
   if (alt) return alt;
@@ -140,15 +153,8 @@ function route(req, path, body) {
   }
   const cm = new RegExp(`^${R}/ehr/([^/]+)/composition/([^/]+)$`).exec(path);
   if (cm && get) return [200, /flat/.test(req.headers.accept || "") ? COMPOSITION_FLAT : compositionJson(cm[2])];
-  // Writes + versions (used by the GPUI port): revision history, EHR create, composition delete, EHRBase admin EHR delete.
-  const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
-  if (vm && get) return [200, [
-    { version_id: { value: `${vm[2]}::mock.example.org::2` }, preceding_version_uid: `${vm[2]}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Corrected value" } }] },
-    { version_id: { value: `${vm[2]}::mock.example.org::1` }, audits: [{ change_type: { value: "creation" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-20T09:15:00Z" } }] },
-  ]];
-  if (path === `${R}/ehr` && req.method === "POST") return [201, { __raw: "", type: "application/json", location: `http://127.0.0.1:${port}${R}/ehr/5f0c8d2e-aaaa-4bbb-8ccc-0123456789ab` }];
-  if (cm && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];
-  if (/^\/rest\/admin\/ehr\/[0-9a-f-]+$/.test(path) && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];
+  const written = writeRoutes(req, path, get, cm);
+  if (written) return written;
   if (path === `${R}/query/aql` && req.method === "POST") return aql(JSON.parse(body).q);
   return [404, { error: "Not Found", path }];
 }

@@ -2,7 +2,11 @@
 //! history + delete, EHR create/delete, and the template OPT XML view. Pure logic lives in `saved_queries.rs`,
 //! `export.rs` and `net.rs` (all unit-tested); this file is the GPUI glue.
 
-use super::*;
+use super::{
+    btn, is_inspector_shortcut, net, px, rgb, saved_queries, uniform_list, export, highlight, inspector_ui, AqlTable, ClipboardItem, Context, Div, ElementId, Ehr, Explorer, Field,
+    FluentBuilder, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, ParentElement, Range, ScrollStrategy, SharedString, Stateful, StatefulInteractiveElement, Styled, UniformListScrollHandle, View, Window,
+    div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TplTab {
@@ -220,12 +224,22 @@ impl Explorer {
                 Ok(Ok(None)) => None, // cancelled
                 _ => Some(dir.join(&name)),
             };
-            this.update(cx, |this, cx| {
+            this.update(cx, |_this, cx| {
                 if let Some(p) = chosen {
-                    match std::fs::write(&p, content) {
-                        Ok(()) => this.notify_ok(format!("Saved {}", p.display())),
-                        Err(e) => this.notify_err(format!("Failed to save {}: {e}", p.display())),
-                    }
+                    let path = p.clone();
+                    let write = net::runtime().spawn_blocking(move || std::fs::write(&path, content));
+                    cx.spawn(async move |this, cx| {
+                        let res = write.await.map_err(|e| e.to_string()).and_then(|r| r.map_err(|e| e.to_string()));
+                        this.update(cx, |this, cx| {
+                            match res {
+                                Ok(()) => this.notify_ok(format!("Saved {}", p.display())),
+                                Err(e) => this.notify_err(format!("Failed to save {}: {e}", p.display())),
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                    })
+                    .detach();
                 }
                 cx.notify();
             })
@@ -444,7 +458,7 @@ impl Explorer {
     // ---- EHR create / delete -------------------------------------------------------------------------
 
     pub fn open_ehr_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mut fields = vec![
+        let fields = vec![
             Field::new(cx, "", false, "e.g. hospital-mrn (optional)"),
             Field::new(cx, "", false, "e.g. P-10234 (optional)"),
             Field::new(cx, "", false, "UUID (optional, server generates one)"),

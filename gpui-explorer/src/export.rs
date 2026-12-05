@@ -30,7 +30,7 @@ pub fn csv<'a>(columns: &[impl AsRef<str>], rows: impl Iterator<Item = &'a [impl
 
 pub fn tsv<'a>(columns: &[impl AsRef<str>], rows: impl Iterator<Item = &'a [impl AsRef<str> + 'a]>) -> String {
     let clean = |s: &str| cell(s).split(|c| matches!(c, '\t' | '\r' | '\n')).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ");
-    let mut lines = vec![columns.iter().map(|c| c.as_ref()).collect::<Vec<_>>().join("\t")];
+    let mut lines = vec![columns.iter().map(AsRef::as_ref).collect::<Vec<_>>().join("\t")];
     lines.extend(rows.map(|r| r.iter().map(|v| clean(v.as_ref())).collect::<Vec<_>>().join("\t")));
     lines.join("\n")
 }
@@ -40,7 +40,7 @@ pub fn json<'a>(columns: &[impl AsRef<str>], rows: impl Iterator<Item = &'a [imp
         .map(|r| {
             let mut m = Map::new();
             for (i, c) in columns.iter().enumerate() {
-                let v = r.get(i).map(|v| v.as_ref()).unwrap_or(NULL_GLYPH);
+                let v = r.get(i).map(AsRef::as_ref).unwrap_or(NULL_GLYPH);
                 m.insert(c.as_ref().to_string(), if v == NULL_GLYPH { Value::Null } else { Value::String(v.to_string()) });
             }
             Value::Object(m)
