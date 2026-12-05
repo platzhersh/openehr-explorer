@@ -107,7 +107,7 @@ Every other event — `app_launched`, `aql_executed`, `composition_viewed`,
 etc. — remains strictly opt-in. Note that opted-out sessions still
 contribute the plugin's standard `systemProps` (app version, OS, locale,
 engine) via `session_started`; only app-defined props such as
-`app_launched { version, os }` and feature events are consent-gated.
+`app_launched { version, os, distro? }` and feature events are consent-gated.
 
 ### Implementation
 
@@ -185,7 +185,7 @@ gated; see the **Session-counter carveout** section above.
 | Event | Gated? | Properties | Purpose |
 |---|---|---|---|
 | `session_started` | **no** | `consent` (`yes`/`no`), plus plugin `systemProps` as on every event | Total session count + opt-in rate denominator |
-| `app_launched` | yes | `version`, `os` | Platform distribution among opt-in users |
+| `app_launched` | yes | `version`, `os`, `distro` (Linux only; the `ID` from `/etc/os-release`, e.g. `omarchy`, sanitized to `[a-z0-9._-]`) | Platform distribution among opt-in users; `distro` fills the gap where Aptabase's OS column shows unrecognized distros as "Linux Unknown" |
 | `app_exited` | yes | — (sent by the Rust backend on exit, gated by the Rust consent mirror) | Aptabase has no session-end API; session duration = last event − first event, so this marks the real quit time. Not sent on force-quit/crash |
 | _all other gated events_ | yes | `server_type` (auto-attached by `track()` from the active profile when one exists, so `app_launched` only carries it once profiles have loaded; an explicit `server_type` prop, as on `server_connected` or an in-flight write captured at start, overrides it; enum only, never URL/name) | Usage breakdown by CDR platform |
 | `server_connected` | yes | `server_type`, `auth_method` (`none`/`basic`/`bearer`), `server_version` (CDR `major.minor` only, when reported) | CDR platform and release usage |
