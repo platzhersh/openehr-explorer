@@ -44,6 +44,25 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
 
+      # The Microsoft Store rejects package URLs that redirect, and GitHub
+      # release downloads always redirect to a CDN. So the signed MSI of each
+      # version listed in website/store-versions.txt is copied from its
+      # release into the site and served directly from
+      # https://openehr-explorer.dev/downloads/<version>/. See RELEASING.md.
+      - name: Add Microsoft Store installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          grep -vE '^\s*(#|$)' store-versions.txt | while read -r version; do
+            dir="dist/downloads/${version}"
+            mkdir -p "$dir"
+            gh release download "v${version}" --pattern '*_x64_en-US.msi' --dir "$dir"
+            ls "$dir"/*.msi > /dev/null
+            sha256sum "$dir"/*.msi
+          done
+
       - name: Upload Pages artifact
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5

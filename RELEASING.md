@@ -176,6 +176,22 @@ the design.
   `xcrun notarytool history --apple-id <id> --team-id <TEAMID> --password <app-specific>`
   and fetch Apple's reason with `xcrun notarytool log <submission-id> ...`.
 
+## Microsoft Store installer hosting
+
+The Microsoft Store (EXE/MSI submission) needs a versioned package URL that
+does not redirect, and GitHub release asset URLs always redirect to a CDN. The
+Pages workflow therefore copies the signed `*_x64_en-US.msi` of every version
+listed in `website/store-versions.txt` from its GitHub Release into the site,
+served at `https://openehr-explorer.dev/downloads/<version>/<file>.msi`.
+
+- **Per release:** after the tag's release exists, add the version to
+  `website/store-versions.txt`, merge to `main`, and let the Pages workflow
+  deploy. Use the resulting URL in Partner Center (App type MSI, installer
+  parameters `/qn /norestart`).
+- **Keep old versions listed** so previous Store submissions stay valid.
+- The file is the byte-identical Certum-signed release asset; nothing is
+  committed to the repository.
+
 ## Windows code signing
 
 Windows binaries are Authenticode-signed in the `build-windows` job with the
