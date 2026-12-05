@@ -173,6 +173,21 @@ const navGroups = [
             { cmd: "sudo pacman -S --needed webkit2gtk-4.1 fuse2" },
           ]}
         />
+        <p>
+          <strong>Interim: install the release <code>.deb</code> directly.</strong> This unpacks the same files the AUR package will install. It is not tracked
+          by <code>pacman</code>, so updates are manual (repeat with the new version) and removal is manual too. Use <code>amd64</code> on x86_64 or{" "}
+          <code>arm64</code> on aarch64 (<code>uname -m</code>); arm64 packages exist from the first release that ships ARM64 builds.
+        </p>
+        <CodeBlock
+          client:load
+          segments={[
+            { cmd: "sudo pacman -S --needed webkit2gtk-4.1 gtk3 libarchive" },
+            { cmd: "mkdir deb && cd deb" },
+            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.12.1/openEHR.Explorer_0.12.1_amd64.deb" },
+            { cmd: "bsdtar -xf openEHR.Explorer_0.12.1_amd64.deb" },
+            { cmd: "sudo tar -xf data.tar.* -C /" },
+          ]}
+        />
         <p><strong>Build from source (Arch):</strong></p>
         <CodeBlock
           client:load
@@ -187,7 +202,7 @@ const navGroups = [
           <strong>Blank window or EGL errors (Wayland / VMs such as UTM on Apple Silicon):</strong> WebKitGTK's DMA-BUF renderer can fail under Hyprland or in
           virtual machines. Disable it with:
         </p>
-        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.9.2_aarch64.AppImage" }]} />
+        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.12.1_aarch64.AppImage" }]} />
       </section>
 
       <section id="first-connection">
