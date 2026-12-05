@@ -145,6 +145,14 @@ function templateRoute(req, path) {
   return undefined;
 }
 
+// GET /ehr/{id}/directory: present only for the EHRs that `hasDirectory` selects.
+function directoryRoute(path, get) {
+  const dm = new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path);
+  if (!dm || !get) return undefined;
+  const idx = BY_ID.get(dm[1]);
+  return idx !== undefined && hasDirectory(idx) ? [200, { _type: "FOLDER", name: { value: "Patient Record" } }] : [404, { error: "Not Found" }];
+}
+
 function route(req, path, body) {
   const alt = altFormats(path);
   if (alt) return alt;
@@ -153,11 +161,8 @@ function route(req, path, body) {
   const tpl = templateRoute(req, path);
   if (tpl) return tpl;
   const get = req.method === "GET";
-  const dm = new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path);
-  if (dm && get) {
-    const idx = BY_ID.get(dm[1]);
-    return idx !== undefined && hasDirectory(idx) ? [200, { _type: "FOLDER", name: { value: "Patient Record" } }] : [404, { error: "Not Found" }];
-  }
+  const dir = directoryRoute(path, get);
+  if (dir) return dir;
   const cm = new RegExp(`^${R}/ehr/([^/]+)/composition/([^/]+)$`).exec(path);
   if (cm && get) return [200, /flat/.test(req.headers.accept || "") ? COMPOSITION_FLAT : compositionJson(cm[2])];
   const written = writeRoutes(req, path, get, cm);
