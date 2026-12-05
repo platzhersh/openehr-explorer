@@ -16,6 +16,8 @@ pub enum TplTab {
 
 /// "New EHR" form (same inputs as `EhrCreateDialog.vue`).
 pub struct EhrForm {
+    /// Identifies this form instance, so a late response from an earlier (cancelled) form cannot touch a newer one.
+    pub id: u64,
     /// 0 = subject namespace, 1 = subject id, 2 = custom EHR id.
     pub fields: Vec<Field>,
     pub queryable: bool,
@@ -35,7 +37,9 @@ pub struct State {
     pub versions_loading: bool,
     pub confirm_delete_comp: bool,
     pub ehr_form: Option<EhrForm>,
-    pub confirm_delete_ehr: bool,
+    /// The EHR id the delete confirmation was opened for (a different selection never inherits it).
+    pub confirm_delete_ehr: Option<String>,
+    pub form_seq: u64,
     pub busy: bool,
     pub tpl_tab: TplTab,
     pub opt: Vec<(SharedString, f32, highlight::Runs)>,
@@ -48,7 +52,7 @@ pub struct State {
 impl State {
     pub fn new() -> Self {
         Self {
-            saved: saved_queries::load_from(&saved_queries::path()),
+            saved: saved_queries::load_from(&saved_queries::path()).unwrap_or_default(),
             saved_open: false,
             save_name: None,
             toast: None,
@@ -57,7 +61,8 @@ impl State {
             versions_loading: false,
             confirm_delete_comp: false,
             ehr_form: None,
-            confirm_delete_ehr: false,
+            confirm_delete_ehr: None,
+            form_seq: 0,
             busy: false,
             tpl_tab: TplTab::Tree,
             opt: Vec::new(),
@@ -126,9 +131,18 @@ impl Explorer {
         self.aql_editor.as_ref().map(|ae| ae.ed.text()).unwrap_or_else(|| self.query.to_string())
     }
 
-    fn persist_saved(&mut self) {
-        if let Err(e) = saved_queries::save_to(&saved_queries::path(), &self.x.saved) {
-            self.notify_err(format!("Could not save queries: {e}"));
+    /// Apply one change to the shared saved-queries file (re-read first, so other writers' entries survive).
+    /// Returns whether it was written; on failure an error toast is shown and the in-memory list stays as it was.
+    fn mutate_saved(&mut self, change: impl FnOnce(&mut Vec<saved_queries::SavedQuery>)) -> bool {
+        match saved_queries::mutate(&saved_queries::path(), change) {
+            Ok(all) => {
+                self.x.saved = all;
+                true
+            }
+            Err(e) => {
+                self.notify_err(format!("Could not save queries: {e}"));
+                false
+            }
         }
     }
 
@@ -145,8 +159,9 @@ impl Explorer {
             return;
         }
         let q = saved_queries::new_query(&name, &self.current_query_text(), self.server_scope().as_deref());
-        saved_queries::upsert(&mut self.x.saved, q);
-        self.persist_saved();
+        if !self.mutate_saved(|all| saved_queries::upsert(all, q)) {
+            return; // keep the name box open so the user can retry
+        }
         self.x.save_name = None;
         self.x.saved_open = true;
         self.notify_ok(format!("Saved “{name}”"));
@@ -182,8 +197,7 @@ impl Explorer {
     }
 
     fn delete_saved_query(&mut self, id: &str) {
-        saved_queries::remove(&mut self.x.saved, id);
-        self.persist_saved();
+        self.mutate_saved(|all| saved_queries::remove(all, id));
     }
 
     /// Serialise the current result grid.
@@ -291,7 +305,7 @@ impl Explorer {
         });
         let list = self.x.saved_open.then(|| {
             let items: Vec<saved_queries::SavedQuery> = saved_queries::for_server(&self.x.saved, self.server_scope().as_deref()).into_iter().cloned().collect();
-            let mut col = div().flex().flex_col().max_h(px(170.)).overflow_hidden().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE));
+            let mut col = div().id("saved-query-list").flex().flex_col().max_h(px(170.)).overflow_y_scroll().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE));
             if items.is_empty() {
                 col = col.child(div().p_3().text_size(px(12.)).text_color(rgb(MUTED)).child("No saved queries yet — write a query and press “Save query”."));
             }
@@ -376,8 +390,9 @@ impl Explorer {
             .child(cell(200., "Description".into(), false));
         let mut col = div().flex().flex_col().child(head);
         let n = self.x.versions.len();
+        let latest_ix = net::latest_version_index(&self.x.versions);
         for (i, v) in self.x.versions.iter().enumerate() {
-            let latest = i == 0;
+            let latest = i == latest_ix;
             col = col.child(
                 div()
                     .flex()
@@ -419,13 +434,25 @@ impl Explorer {
         let Some(ehr) = self.selected_ehr_ref().map(|e| e.id.to_string()) else { return };
         self.x.busy = true;
         let uid = c.uid.to_string();
+        let (ehr_of_req, uid_of_req) = (ehr.clone(), uid.clone());
         let req = self.comp_req;
         self.analytics.track("composition_deleted", None);
         self.spawn_net(cx, async move { server.delete_composition(&ehr, &uid).await }, move |this, res, _cx| {
             this.x.busy = false;
             match res {
                 Ok(msg) if this.comp_req == req => finish(this, msg),
-                Ok(msg) => this.notify_ok(msg),
+                Ok(msg) => {
+                    // The user moved on to another composition meanwhile: leave the viewer alone, but the deletion happened, so
+                    // drop the composition from the list if that EHR is still the one shown.
+                    if this.selected_ehr_ref().is_some_and(|e| e.id.as_ref() == ehr_of_req.as_str()) {
+                        this.comps.retain(|c| c.uid.as_ref() != uid_of_req.as_str());
+                        let n = this.comps.len() as u32;
+                        if let Some(e) = this.selected_ehr.and_then(|s| this.shown_mut().get_mut(s)) {
+                            e.compositions = n;
+                        }
+                    }
+                    this.notify_ok(msg)
+                }
                 Err(e) => this.notify_err(e),
             }
         });
@@ -464,8 +491,9 @@ impl Explorer {
             Field::new(cx, "", false, "UUID (optional, server generates one)"),
         ];
         fields[0].focus.focus(window);
-        self.x.ehr_form = Some(EhrForm { fields, queryable: true, modifiable: true, busy: false, error: None });
-        self.x.confirm_delete_ehr = false;
+        self.x.form_seq += 1;
+        self.x.ehr_form = Some(EhrForm { id: self.x.form_seq, fields, queryable: true, modifiable: true, busy: false, error: None });
+        self.x.confirm_delete_ehr = None;
     }
 
     fn ehr_form_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -513,6 +541,7 @@ impl Explorer {
             return;
         }
         let subject = req.subject_id.clone();
+        let form_id = form.id;
         let Some(server) = self.server.clone() else {
             let mut seed = (self.ehrs.len() as u64 + 1) * 7919;
             let id = req.ehr_id.clone().unwrap_or_else(|| fake_uuid(&mut seed));
@@ -523,9 +552,14 @@ impl Explorer {
         form.error = None;
         self.analytics.track("ehr_created", None);
         self.spawn_net(cx, async move { server.create_ehr(&req).await }, move |this, res, cx| match res {
-            Ok(id) => this.add_created_ehr(id, subject, cx),
+            // Only the form that sent the request is updated; a different form (opened after cancelling this one) is left alone.
+            Ok(id) if this.x.ehr_form.as_ref().is_none_or(|f| f.id == form_id) => this.add_created_ehr(id, subject, cx),
+            Ok(id) => {
+                this.ehrs.insert(0, Ehr { id: id.clone().into(), created: saved_queries::iso_now().into(), subject: subject.map(Into::into), system: SharedString::default(), compositions: 0 });
+                this.notify_ok(format!("EHR {id} created"));
+            }
             Err(e) => {
-                if let Some(f) = this.x.ehr_form.as_mut() {
+                if let Some(f) = this.x.ehr_form.as_mut().filter(|f| f.id == form_id) {
                     f.busy = false;
                     f.error = Some(e.into());
                 }
@@ -544,9 +578,12 @@ impl Explorer {
     }
 
     fn delete_selected_ehr(&mut self, cx: &mut Context<Self>) {
-        self.x.confirm_delete_ehr = false;
+        let confirmed = self.x.confirm_delete_ehr.take();
         let Some(i) = self.selected_ehr else { return };
         let Some(id) = self.shown().get(i).map(|e| e.id.to_string()) else { return };
+        if confirmed.as_deref() != Some(id.as_str()) {
+            return; // the confirmation was for another EHR
+        }
         let target = id.clone();
         let finish = move |this: &mut Self, msg: String| {
             this.ehrs.retain(|e| e.id.as_ref() != id.as_str());
@@ -580,7 +617,8 @@ impl Explorer {
 
     /// Delete button + inline confirmation for the EHR detail header.
     pub fn ehr_delete_controls(&self, cx: &mut Context<Self>) -> Div {
-        if self.x.confirm_delete_ehr {
+        let current = self.selected_ehr_ref().map(|e| e.id.to_string());
+        if current.is_some() && self.x.confirm_delete_ehr == current {
             div()
                 .flex()
                 .items_center()
@@ -591,12 +629,12 @@ impl Explorer {
                     cx.notify();
                 })))
                 .child(btn("ehr-del-no", "Cancel", false, cx.listener(|this, _, _, cx| {
-                    this.x.confirm_delete_ehr = false;
+                    this.x.confirm_delete_ehr = None;
                     cx.notify();
                 })))
         } else {
             div().child(btn("ehr-del", "Delete EHR", false, cx.listener(|this, _, _, cx| {
-                this.x.confirm_delete_ehr = true;
+                this.x.confirm_delete_ehr = this.selected_ehr_ref().map(|e| e.id.to_string());
                 cx.notify();
             })))
         }

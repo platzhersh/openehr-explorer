@@ -10,11 +10,32 @@ fn cell(s: &str) -> &str {
     if s == NULL_GLYPH { "" } else { s }
 }
 
+/// Headings are quoted only when they have to be (a comma, quote or line break would shift the columns).
+fn csv_heading(s: &str) -> String {
+    if s.contains([',', '"', '\n', '\r']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s.to_string() }
+}
+
+/// JSON object keys must be unique: repeated column names become `name`, `name_2`, `name_3`, …
+fn unique_keys(columns: &[impl AsRef<str>]) -> Vec<String> {
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut out: Vec<String> = Vec::with_capacity(columns.len());
+    for c in columns {
+        let n = seen.entry(c.as_ref().to_string()).or_insert(0);
+        *n += 1;
+        let mut key = if *n == 1 { c.as_ref().to_string() } else { format!("{}_{}", c.as_ref(), n) };
+        while out.contains(&key) {
+            key.push('_');
+        }
+        out.push(key);
+    }
+    out
+}
+
 pub fn csv<'a>(columns: &[impl AsRef<str>], rows: impl Iterator<Item = &'a [impl AsRef<str> + 'a]>) -> String {
     let mut out = String::from("#");
     for c in columns {
         out.push(',');
-        out.push_str(c.as_ref());
+        out.push_str(&csv_heading(c.as_ref()));
     }
     for (i, row) in rows.enumerate() {
         out.push('\n');
@@ -36,12 +57,13 @@ pub fn tsv<'a>(columns: &[impl AsRef<str>], rows: impl Iterator<Item = &'a [impl
 }
 
 pub fn json<'a>(columns: &[impl AsRef<str>], rows: impl Iterator<Item = &'a [impl AsRef<str> + 'a]>) -> String {
+    let keys = unique_keys(columns);
     let objects: Vec<Value> = rows
         .map(|r| {
             let mut m = Map::new();
-            for (i, c) in columns.iter().enumerate() {
+            for (i, key) in keys.iter().enumerate() {
                 let v = r.get(i).map(AsRef::as_ref).unwrap_or(NULL_GLYPH);
-                m.insert(c.as_ref().to_string(), if v == NULL_GLYPH { Value::Null } else { Value::String(v.to_string()) });
+                m.insert(key.clone(), if v == NULL_GLYPH { Value::Null } else { Value::String(v.to_string()) });
             }
             Value::Object(m)
         })
@@ -62,6 +84,21 @@ mod tests {
         let r = rows();
         let out = csv(&["c1", "c2"], r.iter().map(|v| v.as_slice()));
         assert_eq!(out, "#,c1,c2\n1,\"a\"\"b\",\"\"\n2,\"x,y\",\"line1\nline2\tz\"");
+    }
+
+    #[test]
+    fn csv_headings_are_quoted_when_needed() {
+        let r = vec![vec!["x".to_string(), "y".to_string()]];
+        let out = csv(&["last,name", "plain"], r.iter().map(|v| v.as_slice()));
+        assert_eq!(out, "#,\"last,name\",plain\n1,\"x\",\"y\"");
+    }
+
+    #[test]
+    fn json_keeps_duplicate_column_names() {
+        let r = vec![vec!["A".to_string(), "B".to_string()]];
+        let v: Value = serde_json::from_str(&json(&["value", "value"], r.iter().map(|v| v.as_slice()))).unwrap();
+        assert_eq!(v[0]["value"], "A");
+        assert_eq!(v[0]["value_2"], "B");
     }
 
     #[test]

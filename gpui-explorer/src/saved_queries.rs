@@ -22,8 +22,22 @@ pub fn path() -> PathBuf {
     crate::profiles::config_dir().join("saved_queries.json")
 }
 
-pub fn load_from(p: &Path) -> Vec<SavedQuery> {
-    std::fs::read_to_string(p).ok().and_then(|d| serde_json::from_str::<Store>(&d).ok()).map(|s| s.queries).unwrap_or_default()
+/// A missing file is an empty store; an unreadable or unparsable one is an error, so a bad file is never overwritten by a save.
+pub fn load_from(p: &Path) -> Result<Vec<SavedQuery>, String> {
+    match std::fs::read_to_string(p) {
+        Ok(d) => serde_json::from_str::<Store>(&d).map(|s| s.queries).map_err(|e| format!("{} is not valid: {e}", p.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(format!("{}: {e}", p.display())),
+    }
+}
+
+/// Re-read the shared file, apply one change, write it back and return the result. Working from the file rather than a
+/// possibly stale in-memory copy keeps queries the Tauri app saved in the meantime.
+pub fn mutate(p: &Path, change: impl FnOnce(&mut Vec<SavedQuery>)) -> Result<Vec<SavedQuery>, String> {
+    let mut all = load_from(p)?;
+    change(&mut all);
+    save_to(p, &all)?;
+    Ok(all)
 }
 
 pub fn save_to(p: &Path, queries: &[SavedQuery]) -> Result<(), String> {
@@ -96,12 +110,40 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("saved_queries.json");
         std::fs::write(&p, json).unwrap();
-        let loaded = load_from(&p);
+        let loaded = load_from(&p).unwrap();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].server_id, None);
         save_to(&p, &loaded).unwrap();
-        assert_eq!(load_from(&p), loaded);
-        assert!(load_from(&dir.join("missing.json")).is_empty());
+        assert_eq!(load_from(&p).unwrap(), loaded);
+        assert!(load_from(&dir.join("missing.json")).unwrap().is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_unreadable_store_is_an_error_and_never_overwritten() {
+        let dir = std::env::temp_dir().join(format!("oeh-sq-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("saved_queries.json");
+        std::fs::write(&p, "{ not json").unwrap();
+        assert!(load_from(&p).is_err());
+        assert!(mutate(&p, |all| all.push(q("a", None))).is_err());
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "{ not json");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn mutate_keeps_entries_written_by_another_process() {
+        let dir = std::env::temp_dir().join(format!("oeh-sq-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("saved_queries.json");
+        save_to(&p, &[q("a", None)]).unwrap();
+        // Another app saves "b" after this one loaded its list …
+        save_to(&p, &[q("a", None), q("b", None)]).unwrap();
+        // … so saving "c" must not drop it.
+        let all = mutate(&p, |all| all.push(q("c", None))).unwrap();
+        assert_eq!(all.iter().map(|q| q.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        let all = mutate(&p, |all| remove(all, "a")).unwrap();
+        assert_eq!(all.iter().map(|q| q.id.as_str()).collect::<Vec<_>>(), ["b", "c"]);
         std::fs::remove_dir_all(&dir).ok();
     }
 

@@ -67,6 +67,7 @@ pub struct Profile {
     auth: Auth,
     /// Credentials for vendor admin APIs (EHRBase `/rest/admin`); falls back to `auth` when unset.
     admin_auth: Option<Auth>,
+    admin_error: Option<String>,
     client: reqwest::Client,
 }
 
@@ -178,7 +179,13 @@ pub fn parse_versions(body: &Value) -> Vec<VersionRow> {
         .collect()
 }
 
-/// The EHR_STATUS (optionally wrapped with a custom id) POSTed to create an EHR — identical to `create_ehr` in Tauri.
+/// Index of the newest revision, judged by `time_committed` (ISO-8601 sorts lexicographically) rather than list position,
+/// since servers disagree on the order of a revision history. Falls back to the first entry when no times are present.
+pub fn latest_version_index(v: &[VersionRow]) -> usize {
+    v.iter().enumerate().filter_map(|(i, r)| r.time_committed.as_deref().map(|t| (t, i))).max().map_or(0, |(_, i)| i)
+}
+
+/// The EHR_STATUS body for creating an EHR (`POST /ehr`, or `PUT /ehr/{id}` for a custom id).
 pub fn build_create_ehr_body(r: &CreateEhr) -> Value {
     let mut status = json!({
         "_type": "EHR_STATUS",
@@ -192,13 +199,10 @@ pub fn build_create_ehr_body(r: &CreateEhr) -> Value {
     if let (Some(id), Some(ns)) = (r.subject_id.as_deref().filter(|s| !s.is_empty()), r.subject_namespace.as_deref().filter(|s| !s.is_empty())) {
         status["subject"] = json!({
             "_type": "PARTY_SELF",
-            "external_ref": { "_type": "PARTY_REF", "id": { "_type": "GENERIC_ID", "value": id, "scheme": ns }, "namespace": "external", "type": "PERSON" }
+            "external_ref": { "_type": "PARTY_REF", "id": { "_type": "GENERIC_ID", "value": id, "scheme": ns }, "namespace": ns, "type": "PERSON" }
         });
     }
-    match r.ehr_id.as_deref().filter(|s| !s.is_empty()) {
-        Some(id) => json!({ "ehr_id": { "_type": "HIER_OBJECT_ID", "value": id }, "ehr_status": status }),
-        None => status,
-    }
+    status
 }
 
 pub struct AqlOut {
@@ -222,6 +226,7 @@ impl Profile {
             api_prefix: api_prefix.unwrap_or_else(|| "/rest/openehr/v1".to_string()),
             auth,
             admin_auth: None,
+            admin_error: None,
             client,
         }
     }
@@ -246,6 +251,7 @@ impl Profile {
             AuthMethod::Basic { username, password } => Auth::Basic { user: username.clone(), password: password.clone() },
             AuthMethod::Bearer { token } => Auth::Bearer(token.clone()),
         });
+        profile.admin_error = p.admin_auth_error.clone();
         profile
     }
 
@@ -590,6 +596,13 @@ impl Profile {
                 return Err("The custom EHR id must be a UUID".to_string());
             }
         }
+        // A caller-chosen id is created with `PUT /ehr/{id}` and a plain EHR_STATUS body; `POST /ehr` lets the server pick the id.
+        if let Some(id) = req.ehr_id.as_deref().filter(|s| !s.is_empty()) {
+            let url = format!("{}/ehr/{}", self.api_root(), id);
+            let rb = self.req(Method::PUT, &url).header("Content-Type", "application/json").header("Accept", "application/json").json(&build_create_ehr_body(req));
+            self.send_ok(rb).await?;
+            return Ok(id.to_string());
+        }
         let url = format!("{}/ehr", self.api_root());
         let rb = self.req(Method::POST, &url).header("Content-Type", "application/json").header("Accept", "application/json").json(&build_create_ehr_body(req));
         let resp = self.send_ok_with_headers(rb).await?;
@@ -605,9 +618,17 @@ impl Profile {
         if ehr_id.is_empty() || !ehr_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
             return Err("Refusing to delete: EHR id is not a UUID".to_string());
         }
+        if let (Some(e), true) = (&self.admin_error, self.needs_admin_auth()) {
+            return Err(format!("Cannot delete: the admin credentials could not be read ({e})"));
+        }
         let (url, auth) = self.delete_ehr_target(ehr_id);
         self.send_ok(self.req_with(Method::DELETE, &url, &auth)).await?;
         Ok(format!("EHR {ehr_id} deleted successfully"))
+    }
+
+    fn needs_admin_auth(&self) -> bool {
+        use crate::profiles::ServerType;
+        matches!(self.server_type, ServerType::Ehrbase | ServerType::FerroEhr)
     }
 
     fn delete_ehr_target(&self, ehr_id: &str) -> (String, Auth) {
@@ -756,11 +777,23 @@ mod tests {
         assert_eq!(plain["is_modifiable"], false);
         assert_eq!(plain["subject"], json!({ "_type": "PARTY_SELF" }));
         let with_subject = build_create_ehr_body(&CreateEhr { subject_id: Some("P-1".into()), subject_namespace: Some("hosp".into()), is_queryable: true, is_modifiable: true, ehr_id: Some("0e0f".into()) });
-        assert_eq!(with_subject["ehr_id"]["value"], "0e0f");
-        assert_eq!(with_subject["ehr_status"]["subject"]["external_ref"]["id"]["scheme"], "hosp");
+        // The custom id travels in the URL (`PUT /ehr/{id}`), not in the body.
+        assert_eq!(with_subject["_type"], "EHR_STATUS");
+        assert!(with_subject.get("ehr_id").is_none());
+        assert_eq!(with_subject["subject"]["external_ref"]["id"]["scheme"], "hosp");
+        assert_eq!(with_subject["subject"]["external_ref"]["namespace"], "hosp");
         // A subject needs both id and namespace.
         let half = build_create_ehr_body(&CreateEhr { subject_id: Some("P-1".into()), is_queryable: true, is_modifiable: true, ..Default::default() });
         assert_eq!(half["subject"], json!({ "_type": "PARTY_SELF" }));
+    }
+
+    #[test]
+    fn latest_version_is_chosen_by_commit_time_not_position() {
+        let row = |t: Option<&str>| VersionRow { version_id: String::new(), preceding: None, change_type: None, committer: None, time_committed: t.map(String::from), description: None };
+        assert_eq!(latest_version_index(&[row(Some("2026-08-21T10:00:00Z")), row(Some("2026-08-20T09:00:00Z"))]), 0);
+        assert_eq!(latest_version_index(&[row(Some("2026-08-20T09:00:00Z")), row(Some("2026-08-21T10:00:00Z"))]), 1);
+        assert_eq!(latest_version_index(&[row(None), row(None)]), 0);
+        assert_eq!(latest_version_index(&[]), 0);
     }
 
     #[test]

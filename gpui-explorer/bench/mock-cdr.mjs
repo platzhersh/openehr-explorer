@@ -132,6 +132,9 @@ function writeRoutes(req, path, get, cm) {
     { version_id: { value: `${vm[2]}::mock.example.org::2` }, preceding_version_uid: `${vm[2]}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Corrected value" } }] },
     { version_id: { value: `${vm[2]}::mock.example.org::1` }, audits: [{ change_type: { value: "creation" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-20T09:15:00Z" } }] },
   ]];
+  const ehrPut = new RegExp(`^${R}/ehr/([0-9a-f-]+)$`).exec(path);
+  if (ehrPut && req.method === "PUT") return [201, { __raw: "", type: "application/json", location: `http://127.0.0.1:${port}${R}/ehr/${ehrPut[1]}` }];
+  if (ehrPut && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];
   if (path === `${R}/ehr` && req.method === "POST") return [201, { __raw: "", type: "application/json", location: `http://127.0.0.1:${port}${R}/ehr/5f0c8d2e-aaaa-4bbb-8ccc-0123456789ab` }];
   if (cm && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];
   if (/^\/rest\/admin\/ehr\/[0-9a-f-]+$/.test(path) && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];

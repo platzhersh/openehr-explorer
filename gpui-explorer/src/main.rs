@@ -1185,6 +1185,7 @@ impl Explorer {
             server_type: input.server_type,
             auth_method: input.auth_method.clone(),
             admin_auth_method: None,
+            admin_auth_error: None,
             api_path_prefix: profiles::normalize_api_path_prefix(input.api_path_prefix.clone()),
         };
         if let Some(stored) = self.profiles_ui.profiles.iter().find(|p| p.id == input.id) {
