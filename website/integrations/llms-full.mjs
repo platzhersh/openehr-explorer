@@ -13,6 +13,8 @@ const INTRO = `# openEHR Explorer: full documentation
 This file is generated from https://openehr-explorer.dev/docs.html at build time, so it matches the published documentation. The release history is left out: see the changelog link at the end. A shorter index is at https://openehr-explorer.dev/llms.txt. Source code and issues: https://github.com/platzhersh/openehr-explorer.
 `;
 
+const ESCAPED_PIPE = String.raw`\|`;
+
 const classes = (node) => (node.getAttribute?.("class") ?? "").split(/\s+/);
 
 // Text of a code block, keeping one line per command/comment and <br> breaks.
@@ -72,7 +74,7 @@ export function htmlToLlmsFull(html, site) {
     filter: ["th", "td"],
     replacement: (content) => {
       const text = content.split("\n").map((l) => l.trim()).filter(Boolean).join(" ");
-      return ` ${text.replaceAll("|", String.raw`\|`)} |`;
+      return ` ${text.replaceAll("|", ESCAPED_PIPE)} |`;
     },
   });
   td.addRule("tableRow", {
