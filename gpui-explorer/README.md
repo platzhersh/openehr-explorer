@@ -7,8 +7,9 @@
 A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port of four screens of
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
-real openEHR CDR (see below). Still missing: horizontal scrolling for wide content, composition
-versions/directory/contributions, writes (create/edit/delete), the Terminology view.
+real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
+directory/contributions/EHR status, composition create/edit, template upload/delete/retire/tags, server-side stored queries,
+the Terminology view, tours, What's New and the in-app updater.
 
 ```bash
 cd gpui-explorer
@@ -42,8 +43,8 @@ auth, paging and analytics checks. It was also run, **read-only**, against the p
 `https://sandbox.ehrbase.org/ehrbase` (EHRBase 2.33.0, reads need no credentials): EHR paging, 506 templates with
 Web Template trees, compositions, and AQL all work (`gpui-sandbox-*.png`). That run caught two bugs the mock could not:
 `/rest/status` answers XML unless `Accept: application/json` is sent, and the template list needs to be virtualized.
-EHRBase 2.33 still rejects `ORDER BY` on EHR attributes, so the retry path is needed. Not tested against Better Platform,
-and writes are not implemented.
+EHRBase 2.33 still rejects `ORDER BY` on EHR attributes, so the retry path is needed. Not tested against Better Platform.
+The write paths (create/delete) were exercised only against `bench/mock-cdr.mjs`, never against a real CDR.
 
 ## Server profiles (Servers tab) — compatible with the Tauri app
 
@@ -187,3 +188,39 @@ Response and request bodies are syntax-highlighted as **JSON, XML or HTML** (`sr
 Not ported: the Tauri tree/FLAT body viewers and the guided tour (long lines are clipped, there is no horizontal scroll).
 
 ![Request Inspector](screenshots/gpui-inspector-half.png)
+
+## Ported later (gap analysis against the Tauri app)
+
+Compared with the Tauri app's views and commands, these were missing and are now ported. Pure logic is unit-tested
+(`saved_queries.rs`, `export.rs`, `net.rs`); the GPUI glue is `src/features.rs`.
+
+* **AQL: saved queries.** *Save query* / *Saved (n)* use the **same `saved_queries.json`** as the Tauri app
+  (`{ "queries": [{ id, name, query, server_id, created_at }] }`), listed per active server plus the ones saved for no server;
+  *Load* puts the query into the editor, *Delete* removes it.
+* **AQL: export.** *Export CSV*, *Export JSON* and *Copy* (tab-separated, for spreadsheets) follow `serializeResults` in `AqlRunner.vue`:
+  CSV has a `#` row-number column and quotes every cell, TSV flattens tabs/newlines, JSON is an array of objects keyed by
+  column. Uses the native save dialog; where the platform can't open one it writes `aql_results.<ext>` to the home directory and says so.
+  Differences: headers are the column names shown in the grid (Tauri prefers the AQL path), and JSON null is exported as empty/`null`
+  from the grid's `—` glyph, so a literal `—` string would be treated as null. Nested JSON cells are no longer truncated in memory (the grid clips them).
+* **Composition: Versions tab** (`GET …/versioned_composition/{uid}/revision_history`): version id, change type, committer, time, description.
+* **Composition: delete** with inline confirmation (`DELETE …/composition/{uid}`, uid as listed, like Tauri).
+* **EHR: create** (`POST /ehr`, subject namespace + id, queryable/modifiable, optional custom id; the id is read from the `Location` header)
+  **and delete.** Delete routes like Tauri: EHRBase `…/rest/admin/ehr/{id}` and FerroEHR `{api root}/admin/ehr/{id}` with the profile's
+  admin credentials (falling back to the normal ones), anything else `DELETE /ehr/{id}`.
+* **Templates: OPT (XML) tab** (`Accept: application/xml`), pretty-printed and syntax-highlighted with the same XML highlighter as the Request Inspector.
+
+In demo mode these operate on the in-memory data (and saved queries still go to the real config file, so run with `XDG_CONFIG_HOME` set to a scratch dir if you don't want that).
+`bench/mock-cdr.mjs` gained revision history, EHR create/delete, composition delete and OPT XML so the flows can be tried without a CDR.
+
+![Saved queries and export](screenshots/gpui-saved-queries-export.png)
+![Composition versions](screenshots/gpui-composition-versions.png)
+![New EHR](screenshots/gpui-new-ehr.png)
+![Template OPT](screenshots/gpui-template-opt.png)
+
+### Not ported (still missing vs. the Tauri app)
+
+Composition create/edit form and validation, restore of deleted compositions, composition state banner, contribution viewer;
+EHR status (view/update/versions) and the Directory tree/editor; EHR filter modal and search history; template upload,
+delete, retire/unretire, tags, example composition and OPT metadata; server-side stored queries and query parameters;
+the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
+update notification, crash reporting; analytics consent dialog; horizontal scrolling.

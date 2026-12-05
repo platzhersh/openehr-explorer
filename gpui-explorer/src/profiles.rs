@@ -87,6 +87,8 @@ pub struct ServerProfile {
     pub base_url: String,
     pub server_type: ServerType,
     pub auth_method: AuthMethod,
+    /// Credentials for vendor admin APIs (EHR deletion); `None` = reuse `auth_method`.
+    pub admin_auth_method: Option<AuthMethod>,
     pub api_path_prefix: Option<String>,
 }
 
@@ -286,6 +288,10 @@ pub fn resolve(stored: &StoredProfile) -> Result<ServerProfile, String> {
         base_url: stored.base_url.clone(),
         server_type: stored.server_type,
         auth_method: resolve_auth(cred_manager(), &stored.id, "", &stored.auth_method, &dir)?,
+        admin_auth_method: match &stored.admin_auth_method {
+            Some(a) => Some(resolve_auth(cred_manager(), &stored.id, "admin_", a, &dir)?),
+            None => None,
+        },
         api_path_prefix: stored.api_path_prefix.clone(),
     })
 }

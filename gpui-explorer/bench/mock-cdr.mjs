@@ -130,6 +130,7 @@ function route(req, path, body) {
   if (alt) return alt;
   if (path === "/rest/status") return [200, { ehrbase_version: "2.7.0", openehr_sdk_version: "2.19.0" }];
   if (path === `${R}/definition/template/adl1.4`) return [200, TEMPLATES];
+  if (path.startsWith(`${R}/definition/template/adl1.4/`) && /xml/.test(req.headers.accept || "")) return [200, { __raw: '<?xml version="1.0"?><template xmlns="http://schemas.openehr.org/v1"><template_id><value>' + decodeURIComponent(path.split("/").pop()) + '</value></template_id><definition><rm_type_name>COMPOSITION</rm_type_name></definition></template>', type: "application/xml" }];
   if (path.startsWith(`${R}/definition/template/adl1.4/`)) return [200, WEB_TEMPLATE(decodeURIComponent(path.split("/").pop()))];
   const get = req.method === "GET";
   const dm = new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path);
@@ -139,6 +140,15 @@ function route(req, path, body) {
   }
   const cm = new RegExp(`^${R}/ehr/([^/]+)/composition/([^/]+)$`).exec(path);
   if (cm && get) return [200, /flat/.test(req.headers.accept || "") ? COMPOSITION_FLAT : compositionJson(cm[2])];
+  // Writes + versions (used by the GPUI port): revision history, EHR create, composition delete, EHRBase admin EHR delete.
+  const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
+  if (vm && get) return [200, [
+    { version_id: { value: `${vm[2]}::mock.example.org::2` }, preceding_version_uid: `${vm[2]}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Corrected value" } }] },
+    { version_id: { value: `${vm[2]}::mock.example.org::1` }, audits: [{ change_type: { value: "creation" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-20T09:15:00Z" } }] },
+  ]];
+  if (path === `${R}/ehr` && req.method === "POST") return [201, { __raw: "", type: "application/json", location: `http://127.0.0.1:${port}${R}/ehr/5f0c8d2e-aaaa-4bbb-8ccc-0123456789ab` }];
+  if (cm && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];
+  if (/^\/rest\/admin\/ehr\/[0-9a-f-]+$/.test(path) && req.method === "DELETE") return [204, { __raw: "", type: "application/json" }];
   if (path === `${R}/query/aql` && req.method === "POST") return aql(JSON.parse(body).q);
   return [404, { error: "Not Found", path }];
 }
@@ -148,7 +158,7 @@ http.createServer((req, res) => {
   req.on("data", (c) => (body += c));
   req.on("end", () => {
     const send = (code, obj) => {
-      if (obj?.__raw !== undefined) { res.writeHead(code, { "content-type": obj.type }); return res.end(obj.__raw); }
+      if (obj?.__raw !== undefined) { res.writeHead(code, { "content-type": obj.type, ...(obj.location ? { location: obj.location } : {}) }); return res.end(obj.__raw); }
       res.writeHead(code, { "content-type": "application/json" });
       res.end(JSON.stringify(obj));
     };

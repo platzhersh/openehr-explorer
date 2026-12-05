@@ -26,6 +26,12 @@ pub fn runtime() -> &'static tokio::runtime::Runtime {
 struct Logged {
     status: u16,
     body: String,
+    /// `Location` response header, when present (EHR creation returns the new id there).
+    location: Option<String>,
+}
+
+struct Ok2xx {
+    location: Option<String>,
 }
 
 fn new_entry(method: String, url: String) -> LogEntry {
@@ -59,6 +65,8 @@ pub struct Profile {
     server_type: crate::profiles::ServerType,
     api_prefix: String,
     auth: Auth,
+    /// Credentials for vendor admin APIs (EHRBase `/rest/admin`); falls back to `auth` when unset.
+    admin_auth: Option<Auth>,
     client: reqwest::Client,
 }
 
@@ -120,6 +128,79 @@ pub struct Counts {
     pub templates: u64,
 }
 
+/// One entry of a composition's revision history.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VersionRow {
+    pub version_id: String,
+    pub preceding: Option<String>,
+    pub change_type: Option<String>,
+    pub committer: Option<String>,
+    pub time_committed: Option<String>,
+    pub description: Option<String>,
+}
+
+/// Input of "Create EHR" (the Tauri `CreateEhrRequest`).
+#[derive(Clone, Debug, Default)]
+pub struct CreateEhr {
+    pub subject_namespace: Option<String>,
+    pub subject_id: Option<String>,
+    pub is_queryable: bool,
+    pub is_modifiable: bool,
+    pub ehr_id: Option<String>,
+}
+
+/// The versioned object uid is the part of a version uid before the first `::`.
+pub fn versioned_object_uid(uid: &str) -> &str {
+    uid.split("::").next().unwrap_or(uid)
+}
+
+fn http_error(status: u16, body: &str) -> String {
+    format!("Server returned HTTP {status}: {body}")
+}
+
+/// Same extraction as `get_composition_versions`: a bare array or `{ "items": [...] }`; metadata from the first audit.
+pub fn parse_versions(body: &Value) -> Vec<VersionRow> {
+    let items = body.as_array().or_else(|| body.get("items").and_then(|i| i.as_array())).cloned().unwrap_or_default();
+    items
+        .iter()
+        .map(|item| {
+            let text = |v: Option<&Value>| v.and_then(|x| x.as_str()).map(String::from);
+            let audit = item.get("audits").and_then(|a| a.as_array()).and_then(|a| a.first());
+            VersionRow {
+                version_id: text(item.get("version_id").and_then(|v| v.get("value"))).unwrap_or_default(),
+                preceding: text(item.get("preceding_version_uid")),
+                change_type: text(audit.and_then(|a| a.get("change_type")).and_then(|c| c.get("value"))),
+                committer: text(audit.and_then(|a| a.get("committer")).and_then(|c| c.get("name"))),
+                time_committed: text(audit.and_then(|a| a.get("time_committed")).and_then(|t| t.get("value"))),
+                description: text(audit.and_then(|a| a.get("description")).and_then(|d| d.get("value"))),
+            }
+        })
+        .collect()
+}
+
+/// The EHR_STATUS (optionally wrapped with a custom id) POSTed to create an EHR — identical to `create_ehr` in Tauri.
+pub fn build_create_ehr_body(r: &CreateEhr) -> Value {
+    let mut status = json!({
+        "_type": "EHR_STATUS",
+        "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
+        "archetype_details": { "_type": "ARCHETYPED", "archetype_id": { "_type": "ARCHETYPE_ID", "value": "openEHR-EHR-EHR_STATUS.generic.v1" }, "rm_version": "1.0.4" },
+        "name": { "_type": "DV_TEXT", "value": "EHR Status" },
+        "subject": { "_type": "PARTY_SELF" },
+        "is_queryable": r.is_queryable,
+        "is_modifiable": r.is_modifiable,
+    });
+    if let (Some(id), Some(ns)) = (r.subject_id.as_deref().filter(|s| !s.is_empty()), r.subject_namespace.as_deref().filter(|s| !s.is_empty())) {
+        status["subject"] = json!({
+            "_type": "PARTY_SELF",
+            "external_ref": { "_type": "PARTY_REF", "id": { "_type": "GENERIC_ID", "value": id, "scheme": ns }, "namespace": "external", "type": "PERSON" }
+        });
+    }
+    match r.ehr_id.as_deref().filter(|s| !s.is_empty()) {
+        Some(id) => json!({ "ehr_id": { "_type": "HIER_OBJECT_ID", "value": id }, "ehr_status": status }),
+        None => status,
+    }
+}
+
 pub struct AqlOut {
     pub columns: Vec<String>,
     pub rows: Vec<Vec<String>>,
@@ -140,6 +221,7 @@ impl Profile {
             server_type: crate::profiles::ServerType::Generic,
             api_prefix: api_prefix.unwrap_or_else(|| "/rest/openehr/v1".to_string()),
             auth,
+            admin_auth: None,
             client,
         }
     }
@@ -159,6 +241,11 @@ impl Profile {
         };
         let mut profile = Self::new(&p.base_url, p.api_path_prefix.clone(), auth);
         profile.server_type = p.server_type;
+        profile.admin_auth = p.admin_auth_method.as_ref().map(|a| match a {
+            AuthMethod::None => Auth::None,
+            AuthMethod::Basic { username, password } => Auth::Basic { user: username.clone(), password: password.clone() },
+            AuthMethod::Bearer { token } => Auth::Bearer(token.clone()),
+        });
         profile
     }
 
@@ -179,8 +266,12 @@ impl Profile {
     }
 
     fn req(&self, method: Method, url: &str) -> reqwest::RequestBuilder {
+        self.req_with(method, url, &self.auth)
+    }
+
+    fn req_with(&self, method: Method, url: &str, auth: &Auth) -> reqwest::RequestBuilder {
         let r = self.client.request(method, url);
-        match &self.auth {
+        match auth {
             Auth::None => r,
             Auth::Basic { user, password } => r.basic_auth(user, Some(password)),
             Auth::Bearer(t) => r.bearer_auth(t),
@@ -217,6 +308,7 @@ impl Profile {
             Err(e) => return Err(fail(entry, format!("Request failed: {e}"))),
         };
         let status = resp.status().as_u16();
+        let location = resp.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok()).map(String::from);
         let resp_headers = inspector::redact_headers(header_pairs(resp.headers()));
         let body = match resp.text().await {
             Ok(b) => b,
@@ -235,11 +327,11 @@ impl Profile {
         entry.duration_ms = start.elapsed().as_millis() as u64;
         entry.state = State::Complete;
         inspector::emit(&entry);
-        Ok(Logged { status, body })
+        Ok(Logged { status, body, location })
     }
 
     async fn send_json(&self, rb: reqwest::RequestBuilder) -> Result<Value, String> {
-        let Logged { status, body } = self.send_logged(rb).await?;
+        let Logged { status, body, .. } = self.send_logged(rb).await?;
         if !(200..300).contains(&status) {
             // One line, so HTML/XML error pages don't blow up the error banner.
             let snippet: String = body.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect();
@@ -472,6 +564,86 @@ impl Profile {
             .unwrap_or_default())
     }
 
+    // ---- versions / writes / OPT (composition.rs, ehr.rs, template.rs) -------------------------------
+
+    /// `GET /ehr/{ehr}/versioned_composition/{uid}/revision_history`; `uid` is the version uid cut at the first `::`.
+    pub async fn composition_versions(&self, ehr_id: &str, composition_uid: &str) -> Result<Vec<VersionRow>, String> {
+        let versioned = versioned_object_uid(composition_uid);
+        // Reuses the path-character validation of the composition URL.
+        self.composition_url(ehr_id, versioned)?;
+        let url = format!("{}/ehr/{}/versioned_composition/{}/revision_history", self.api_root(), ehr_id, versioned);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(parse_versions(&v))
+    }
+
+    /// `DELETE /ehr/{ehr}/composition/{uid}` with the uid exactly as listed (like the Tauri backend).
+    pub async fn delete_composition(&self, ehr_id: &str, uid: &str) -> Result<String, String> {
+        let url = self.composition_url(ehr_id, uid)?;
+        self.send_ok(self.req(Method::DELETE, &url)).await?;
+        Ok(format!("Composition {uid} deleted successfully"))
+    }
+
+    /// `POST /ehr`; EHRBase answers 201 with an empty body and a `Location` header holding the new id.
+    pub async fn create_ehr(&self, req: &CreateEhr) -> Result<String, String> {
+        if let Some(id) = req.ehr_id.as_deref() {
+            if !id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') || id.is_empty() {
+                return Err("The custom EHR id must be a UUID".to_string());
+            }
+        }
+        let url = format!("{}/ehr", self.api_root());
+        let rb = self.req(Method::POST, &url).header("Content-Type", "application/json").header("Accept", "application/json").json(&build_create_ehr_body(req));
+        let resp = self.send_ok_with_headers(rb).await?;
+        resp.location
+            .and_then(|l| l.trim_end_matches('/').rsplit('/').next().map(str::to_string))
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| "Location header not found in response".to_string())
+    }
+
+    /// The openEHR REST API has no EHR delete: EHRBase and FerroEHR expose admin APIs (with the admin credentials when
+    /// the profile has them), anything else is tried on the standard path. Same routing as `delete_ehr` in Tauri.
+    pub async fn delete_ehr(&self, ehr_id: &str) -> Result<String, String> {
+        if ehr_id.is_empty() || !ehr_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            return Err("Refusing to delete: EHR id is not a UUID".to_string());
+        }
+        let (url, auth) = self.delete_ehr_target(ehr_id);
+        self.send_ok(self.req_with(Method::DELETE, &url, &auth)).await?;
+        Ok(format!("EHR {ehr_id} deleted successfully"))
+    }
+
+    fn delete_ehr_target(&self, ehr_id: &str) -> (String, Auth) {
+        use crate::profiles::ServerType;
+        let admin = || self.admin_auth.clone().unwrap_or_else(|| self.auth.clone());
+        match self.server_type {
+            // EHRBase mounts its admin API beside, not under, the openEHR REST root.
+            ServerType::Ehrbase => (format!("{}/rest/admin/ehr/{}", self.base_url, ehr_id), admin()),
+            ServerType::FerroEhr => (format!("{}/admin/ehr/{}", self.api_root(), ehr_id), admin()),
+            _ => (format!("{}/ehr/{}", self.api_root(), ehr_id), self.auth.clone()),
+        }
+    }
+
+    /// The OPT 1.4 XML of a template.
+    pub async fn template_opt(&self, template_id: &str) -> Result<String, String> {
+        let url = format!("{}/definition/template/adl1.4/{}", self.api_root(), urlencode(template_id));
+        let Logged { status, body, .. } = self.send_logged(self.req(Method::GET, &url).header("Accept", "application/xml")).await?;
+        if !(200..300).contains(&status) {
+            return Err(http_error(status, &body));
+        }
+        Ok(body)
+    }
+
+    /// Send, treat any non-2xx as an error (same wording as the Tauri backend), discard the body.
+    async fn send_ok(&self, rb: reqwest::RequestBuilder) -> Result<(), String> {
+        self.send_ok_with_headers(rb).await.map(|_| ())
+    }
+
+    async fn send_ok_with_headers(&self, rb: reqwest::RequestBuilder) -> Result<Ok2xx, String> {
+        let resp = self.send_logged(rb).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(http_error(resp.status, &resp.body));
+        }
+        Ok(Ok2xx { location: resp.location })
+    }
+
     /// Flattened Web Template tree (depth-first), capped to keep the PoC responsive on huge templates.
     pub async fn web_template(&self, template_id: &str) -> Result<Vec<TreeRow>, String> {
         let url = format!("{}/definition/template/adl1.4/{}", self.api_root(), urlencode(template_id));
@@ -519,14 +691,8 @@ fn cell_to_string(v: &Value) -> String {
         Value::String(s) => s.clone(),
         Value::Number(n) => n.to_string(),
         Value::Bool(b) => b.to_string(),
-        other => {
-            let s = other.to_string();
-            if s.chars().count() > 60 {
-                format!("{}…", s.chars().take(60).collect::<String>())
-            } else {
-                s
-            }
-        }
+        // Nested values keep their full JSON (exports need it); the grid clips long cells with an ellipsis.
+        other => other.to_string(),
     }
 }
 
@@ -559,5 +725,61 @@ mod tests {
         assert!(p.composition_url("../x", "u").is_err());
         assert!(p.composition_url("e", "u?x=1").is_err());
         assert!(p.composition_url("e", "a/b").is_err());
+    }
+
+    #[test]
+    fn versions_parse_like_tauri() {
+        let body = json!([
+            { "version_id": { "value": "c1::sys::2" }, "preceding_version_uid": "c1::sys::1",
+              "audits": [{ "change_type": { "value": "modification" }, "committer": { "name": "Dr. A" },
+                           "time_committed": { "value": "2026-01-02T03:04:05Z" }, "description": { "value": "fix" } }] },
+            { "version_id": { "value": "c1::sys::1" } }
+        ]);
+        let v = parse_versions(&body);
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0].version_id, "c1::sys::2");
+        assert_eq!(v[0].preceding.as_deref(), Some("c1::sys::1"));
+        assert_eq!(v[0].change_type.as_deref(), Some("modification"));
+        assert_eq!(v[0].committer.as_deref(), Some("Dr. A"));
+        assert_eq!(v[0].description.as_deref(), Some("fix"));
+        assert_eq!(v[1].committer, None);
+        assert_eq!(parse_versions(&json!({ "items": [{ "version_id": { "value": "x" } }] })).len(), 1);
+        assert!(parse_versions(&json!({})).is_empty());
+        assert_eq!(versioned_object_uid("abc::sys::3"), "abc");
+        assert_eq!(versioned_object_uid("abc"), "abc");
+    }
+
+    #[test]
+    fn create_ehr_body_matches_tauri() {
+        let plain = build_create_ehr_body(&CreateEhr { is_queryable: true, is_modifiable: false, ..Default::default() });
+        assert_eq!(plain["_type"], "EHR_STATUS");
+        assert_eq!(plain["is_modifiable"], false);
+        assert_eq!(plain["subject"], json!({ "_type": "PARTY_SELF" }));
+        let with_subject = build_create_ehr_body(&CreateEhr { subject_id: Some("P-1".into()), subject_namespace: Some("hosp".into()), is_queryable: true, is_modifiable: true, ehr_id: Some("0e0f".into()) });
+        assert_eq!(with_subject["ehr_id"]["value"], "0e0f");
+        assert_eq!(with_subject["ehr_status"]["subject"]["external_ref"]["id"]["scheme"], "hosp");
+        // A subject needs both id and namespace.
+        let half = build_create_ehr_body(&CreateEhr { subject_id: Some("P-1".into()), is_queryable: true, is_modifiable: true, ..Default::default() });
+        assert_eq!(half["subject"], json!({ "_type": "PARTY_SELF" }));
+    }
+
+    #[test]
+    fn ehr_delete_routing_follows_server_type() {
+        use crate::profiles::ServerType;
+        let mut p = Profile::new("http://h/ehrbase/", None, Auth::Basic { user: "u".into(), password: "p".into() });
+        p.admin_auth = Some(Auth::Basic { user: "admin".into(), password: "a".into() });
+        p.server_type = ServerType::Ehrbase;
+        let (url, auth) = p.delete_ehr_target("e1");
+        assert_eq!(url, "http://h/ehrbase/rest/admin/ehr/e1");
+        assert!(matches!(auth, Auth::Basic { ref user, .. } if user == "admin"));
+        p.server_type = ServerType::FerroEhr;
+        assert_eq!(p.delete_ehr_target("e1").0, "http://h/ehrbase/rest/openehr/v1/admin/ehr/e1");
+        p.server_type = ServerType::Generic;
+        let (url, auth) = p.delete_ehr_target("e1");
+        assert_eq!(url, "http://h/ehrbase/rest/openehr/v1/ehr/e1");
+        assert!(matches!(auth, Auth::Basic { ref user, .. } if user == "u"));
+        p.server_type = ServerType::Ehrbase;
+        p.admin_auth = None;
+        assert!(matches!(p.delete_ehr_target("e1").1, Auth::Basic { ref user, .. } if user == "u"));
     }
 }
