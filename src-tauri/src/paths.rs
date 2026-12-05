@@ -80,7 +80,14 @@ fn migrate(legacy: &Path, new: &Path) -> PathBuf {
     let mut staging_name = new.file_name().unwrap_or_default().to_os_string();
     staging_name.push(".migrating");
     let staging = new.with_file_name(staging_name);
-    let _ = fs::remove_dir_all(&staging);
+    // A leftover staging dir must be gone before copying: `copy_dir` skips
+    // files that already exist, so stale content would be published.
+    if let Err(e) = fs::remove_dir_all(&staging) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            eprintln!("config migration: cannot clear {staging:?}, keeping legacy dir: {e}");
+            return legacy.to_path_buf();
+        }
+    }
     match copy_dir(legacy, &staging).and_then(|()| fs::rename(&staging, new)) {
         Ok(()) => new.to_path_buf(),
         Err(e) => {
@@ -194,6 +201,25 @@ mod tests {
         assert_eq!(migrate(&legacy, &new), legacy);
         assert!(!new.exists());
         assert!(legacy.join("profiles.json").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn uncleared_staging_falls_back_to_legacy() {
+        let root = std::env::temp_dir().join(format!("oe-paths-stale-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let legacy = root.join("legacy");
+        fs::create_dir_all(&legacy).unwrap();
+        fs::write(legacy.join("profiles.json"), "a").unwrap();
+        let new = root.join("openehr-explorer");
+        // A regular file where the staging dir should go cannot be cleared by
+        // `remove_dir_all`, so the stale entry must never be published.
+        let staging = root.join("openehr-explorer.migrating");
+        fs::write(&staging, "stale").unwrap();
+
+        assert_eq!(migrate(&legacy, &new), legacy);
+        assert!(!new.exists());
+        assert_eq!(fs::read_to_string(&staging).unwrap(), "stale");
         let _ = fs::remove_dir_all(&root);
     }
 
