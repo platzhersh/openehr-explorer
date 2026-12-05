@@ -115,3 +115,18 @@ export const ToggleIsKeyboardAccessible: Story = {
     await expect(toggle).toHaveAttribute("aria-expanded", initial === "true" ? "false" : "true");
   },
 };
+
+export const LargeArrayIsPaged: Story = {
+  args: {
+    label: "entry",
+    value: Array.from({ length: 250 }, (_, i) => i),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // Only the first page is rendered; the rest sit behind "Show more".
+    await expect(canvas.queryByText("[100]")).toBeNull();
+    await userEvent.click(await canvas.findByRole("button", { name: /Show 100 more/ }));
+    await expect(await canvas.findByText("[100]")).toBeInTheDocument();
+    await expect(canvas.queryByText("[200]")).toBeNull();
+  },
+};
