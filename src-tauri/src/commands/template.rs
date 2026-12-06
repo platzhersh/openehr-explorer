@@ -148,13 +148,15 @@ const EXAMPLE_DETAIL_LEVELS: [&str; 3] = ["required", "medium", "complete"];
 const EXAMPLE_TYPE_PARAM: &str = "type";
 
 /// `Accept` header matching the requested example format. ITS-REST picks the format
-/// by media type; the `format` query is sent as well because EHRBase and FerroEHR
-/// already answer it. FLAT stays `application/json` (what the composition form has
-/// always sent), since EHRBase only knows an older FLAT media type than the spec's.
-fn example_accept(format: &str) -> &'static str {
+/// by media type; the `format` query is sent as well because EHRBase answers it.
+/// FerroEHR ignores `format` (FLAT with `application/json` returns canonical JSON)
+/// and wants the spec's FLAT media type, which EHRBase doesn't know; the other
+/// servers keep `application/json` for FLAT, as the composition form always sent.
+fn example_accept(format: &str, server_type: &ServerType) -> &'static str {
     match format {
         "XML" => "application/xml",
         "STRUCTURED" => "application/openehr.wt.structured+json",
+        "FLAT" if matches!(server_type, ServerType::FerroEhr) => "application/openehr.wt.flat+json",
         _ => "application/json",
     }
 }
@@ -235,7 +237,7 @@ pub async fn get_template_example(
     let profile = get_profile_by_id(&server_id)?;
     let client = create_client(&profile);
     let api_root = profile.api_root();
-    let accept = example_accept(&format);
+    let accept = example_accept(&format, &profile.server_type);
 
     let url = standard_example_url(
         api_root.as_str(),
@@ -1203,14 +1205,23 @@ mod template_example_tests {
     }
 
     #[test]
-    fn xml_is_requested_as_xml() {
-        assert_eq!(example_accept("XML"), "application/xml");
+    fn accept_follows_format_and_server() {
+        let ehrbase = ServerType::Ehrbase;
+        assert_eq!(example_accept("XML", &ehrbase), "application/xml");
         assert_eq!(
-            example_accept("STRUCTURED"),
+            example_accept("STRUCTURED", &ehrbase),
             "application/openehr.wt.structured+json"
         );
-        for f in ["JSON", "FLAT"] {
-            assert_eq!(example_accept(f), "application/json");
-        }
+        assert_eq!(example_accept("FLAT", &ehrbase), "application/json");
+        assert_eq!(example_accept("JSON", &ehrbase), "application/json");
+        // FerroEHR only returns FLAT for the spec's FLAT media type.
+        assert_eq!(
+            example_accept("FLAT", &ServerType::FerroEhr),
+            "application/openehr.wt.flat+json"
+        );
+        assert_eq!(
+            example_accept("JSON", &ServerType::FerroEhr),
+            "application/json"
+        );
     }
 }
