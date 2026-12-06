@@ -329,11 +329,15 @@ async function hydrateMbForm(attempt = 0) {
       console.warn("mb-auto-form has no import() method; could not pre-populate composition data");
     }
   }
+  await loadExample(formEl);
+}
 
+// Pre-fills the form from the Template Browser's Example tab when it opened this
+// form; otherwise fetches the default example (only logged, for debugging).
+async function loadExample(formEl: any) {
   const templateId =
     resolvedTemplateId.value || props.templateId || (route.params.templateId as string);
 
-  // Opened from the Template Browser's Example tab: pre-fill with that example.
   const pending = templateStore.pendingExample;
   templateStore.pendingExample = null;
   if (
