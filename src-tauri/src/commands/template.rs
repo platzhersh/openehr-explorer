@@ -143,17 +143,19 @@ pub async fn get_template_tags(
 const EXAMPLE_FORMATS: [&str; 4] = ["JSON", "XML", "FLAT", "STRUCTURED"];
 /// Detail levels (ITS-REST Definition API `detail_level`; `required` is the spec default).
 const EXAMPLE_DETAIL_LEVELS: [&str; 3] = ["required", "medium", "complete"];
-/// Query parameter for input vs output examples on the standard endpoint. Not yet
-/// verified against the ITS-REST 1.1.0 spec or a live CDR (FerroEHR's UI calls it
-/// "Type"); kept in one place so it is a one-line fix if a server names it differently.
+/// Query parameter for input vs output examples on the standard endpoint (ITS-REST
+/// Definition API: `type`, `input` by default).
 const EXAMPLE_TYPE_PARAM: &str = "type";
 
-/// `Accept` header matching the requested example format.
+/// `Accept` header matching the requested example format. ITS-REST picks the format
+/// by media type; the `format` query is sent as well because EHRBase and FerroEHR
+/// already answer it. FLAT stays `application/json` (what the composition form has
+/// always sent), since EHRBase only knows an older FLAT media type than the spec's.
 fn example_accept(format: &str) -> &'static str {
-    if format == "XML" {
-        "application/xml"
-    } else {
-        "application/json"
+    match format {
+        "XML" => "application/xml",
+        "STRUCTURED" => "application/openehr.wt.structured+json",
+        _ => "application/json",
     }
 }
 
@@ -1203,7 +1205,11 @@ mod template_example_tests {
     #[test]
     fn xml_is_requested_as_xml() {
         assert_eq!(example_accept("XML"), "application/xml");
-        for f in ["JSON", "FLAT", "STRUCTURED"] {
+        assert_eq!(
+            example_accept("STRUCTURED"),
+            "application/openehr.wt.structured+json"
+        );
+        for f in ["JSON", "FLAT"] {
             assert_eq!(example_accept(f), "application/json");
         }
     }
