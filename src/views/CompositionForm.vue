@@ -330,9 +330,23 @@ async function hydrateMbForm(attempt = 0) {
     }
   }
 
-  // Fetch example FLAT composition from EHRBase (source of truth per Medium article)
   const templateId =
     resolvedTemplateId.value || props.templateId || (route.params.templateId as string);
+
+  // Opened from the Template Browser's Example tab: pre-fill with that example.
+  const pending = templateStore.pendingExample;
+  templateStore.pendingExample = null;
+  if (
+    pending &&
+    !isEditMode.value &&
+    pending.templateId === templateId &&
+    pending.serverId === serverStore.activeServerId
+  ) {
+    await prefillFromExample(formEl, pending.flat);
+    return;
+  }
+
+  // Fetch example FLAT composition from EHRBase (source of truth per Medium article)
   if (templateId && serverStore.activeServerId) {
     try {
       const example = await invoke("get_template_example", {
@@ -343,6 +357,22 @@ async function hydrateMbForm(attempt = 0) {
     } catch (e) {
       console.warn("Could not fetch template example:", e);
     }
+  }
+}
+
+// FLAT keys the form manages itself (ctx/* shortcuts, set from its own fields).
+function exampleFormData(flat: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(flat).filter(([key]) => !key.startsWith("ctx/")));
+}
+
+async function prefillFromExample(formEl: any, flat: Record<string, unknown>) {
+  const data = exampleFormData(flat);
+  flatData.value = data;
+  if (typeof formEl.updateComplete?.then === "function") await formEl.updateComplete;
+  if (typeof formEl.import === "function") {
+    formEl.import(data);
+  } else {
+    console.warn("mb-auto-form has no import() method; could not pre-fill the example");
   }
 }
 

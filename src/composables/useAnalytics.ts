@@ -117,6 +117,7 @@ export type AnalyticsEvent =
   | "template_uploaded"
   | "template_lifecycle_changed"
   | "template_opt_exported"
+  | "template_example_shown"
   | "template_list_sorted"
   | "compose_started_from_template"
   // --- terminology ---

@@ -21,6 +21,7 @@ import DismissibleError from "../components/DismissibleError.vue";
 import JsonViewer from "../components/JsonViewer.vue";
 import CopyButton from "../components/CopyButton.vue";
 import XmlViewer from "../components/XmlViewer.vue";
+import TemplateExampleTab from "../components/TemplateExampleTab.vue";
 import TemplateUploadModal from "../components/TemplateUploadModal.vue";
 import TemplateUploadZone from "../components/TemplateUploadZone.vue";
 import TemplateDeleteConfirmDialog from "../components/TemplateDeleteConfirmDialog.vue";
@@ -53,7 +54,7 @@ const analytics = useAnalytics();
 const templateFilterQuery = ref("");
 const panelSearchQuery = ref("");
 const showPanelSearch = ref(false);
-const activeTab = ref<"tree" | "json" | "opt" | "flat">("tree");
+const activeTab = ref<"tree" | "json" | "opt" | "flat" | "example">("tree");
 const currentMatchIndex = ref(0);
 const searchOverlayRef = ref<InstanceType<typeof SearchOverlay> | null>(null);
 const showBoundConceptsHelp = ref(false);
@@ -645,7 +646,10 @@ onUnmounted(() => {
     <!-- Right: Template detail -->
     <div
       class="panel-right"
-      :class="{ 'panel-right--bounded': activeTab === 'opt' || activeTab === 'json' }"
+      :class="{
+        'panel-right--bounded':
+          activeTab === 'opt' || activeTab === 'json' || activeTab === 'example',
+      }"
     >
       <template v-if="selectedTemplateId && templateStore.selectedWebTemplate">
         <div class="panel-header">
@@ -680,6 +684,13 @@ onUnmounted(() => {
                 @click="selectTab('flat')"
               >
                 FLAT Paths
+              </button>
+              <button
+                class="tab"
+                :class="{ active: activeTab === 'example' }"
+                @click="selectTab('example')"
+              >
+                Example
               </button>
             </div>
             <button
@@ -966,6 +977,14 @@ onUnmounted(() => {
             No paths match '{{ panelSearchQuery }}'
           </div>
         </div>
+
+        <!-- Example composition -->
+        <TemplateExampleTab
+          v-if="activeTab === 'example' && serverStore.activeServerId"
+          :server-id="serverStore.activeServerId"
+          :server-type="serverStore.activeServer?.server_type"
+          :template-id="selectedTemplateId"
+        />
       </template>
 
       <div v-else class="empty-state">
