@@ -1,5 +1,12 @@
 <script setup lang="ts">
 import { useRoute } from "vue-router";
+import type { Component } from "vue";
+import DashboardIcon from "./DashboardIcon.vue";
+import DatabaseIcon from "./DatabaseIcon.vue";
+import TemplateIcon from "./TemplateIcon.vue";
+import QueryIcon from "./QueryIcon.vue";
+import BookIcon from "./BookIcon.vue";
+import ServerIcon from "./ServerIcon.vue";
 import { ref, onMounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -17,6 +24,16 @@ const route = useRoute();
 const analytics = useAnalytics();
 const whatsNewStore = useWhatsNewStore();
 const appVersion = ref<string>("");
+
+// Same glyphs as the Dashboard stat cards where one exists.
+const navIcons: Record<string, Component> = {
+  "/dashboard": DashboardIcon,
+  "/ehrs": DatabaseIcon,
+  "/templates": TemplateIcon,
+  "/aql": QueryIcon,
+  "/terminology": BookIcon,
+  "/servers": ServerIcon,
+};
 
 const isMac = isMacPlatform();
 const modLabel = isMac ? "⌘" : "Ctrl+";
@@ -58,7 +75,7 @@ onMounted(async () => {
         class="nav-item"
         :class="{ active: isActive(item.path) }"
       >
-        <span class="nav-icon">{{ item.icon }}</span>
+        <span class="nav-icon"><component :is="navIcons[item.path]" /></span>
         <span class="nav-label">{{ item.label }}</span>
         <kbd v-if="modifierHeld" class="shortcut-hint" aria-hidden="true">
           {{ modLabel }}{{ shortcutKeyForIndex(index) }}
@@ -201,6 +218,10 @@ onMounted(async () => {
   font-size: 12px;
   font-weight: 700;
   font-family: var(--font-mono);
+}
+.nav-icon :deep(svg) {
+  width: 14px;
+  height: 14px;
 }
 .nav-item.active .nav-icon {
   background: var(--color-primary-dim);
