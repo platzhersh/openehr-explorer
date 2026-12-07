@@ -126,6 +126,21 @@
   visibility: visible;
   transform: translateX(-50%) translateY(0);
 }
+/* Right-aligned variant for controls at the right edge of a scroll area
+   (e.g. the last icon buttons in a view header). The centred chip would
+   overhang the edge; because `visibility: hidden` still counts toward
+   scrollable overflow, that showed up as a stray horizontal scrollbar even
+   while no tooltip was visible (notably on Windows, where classic scrollbars
+   reduce the available width). Here the chip grows leftward instead. */
+[data-tooltip][data-tooltip-align="end"]::after {
+  left: auto;
+  right: 0;
+  transform: translateY(-2px);
+}
+[data-tooltip][data-tooltip-align="end"]:hover::after,
+[data-tooltip][data-tooltip-align="end"]:focus-visible::after {
+  transform: translateY(0);
+}
 
 .input {
   padding: 6px 10px;
