@@ -83,7 +83,7 @@ watch(
     <div class="view-header">
       <h2>Overview</h2>
       <div class="header-actions">
-        <TourReplayButton tour-id="dashboard" view-label="Overview" />
+        <TourReplayButton tour-id="dashboard" view-label="Overview" data-tooltip-align="end" />
         <span v-if="lastUpdated" class="last-updated">
           Updated {{ lastUpdated.toLocaleTimeString() }}
         </span>
