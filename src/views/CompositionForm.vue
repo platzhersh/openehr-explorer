@@ -308,6 +308,12 @@ async function hydrateMbForm(attempt = 0) {
   if (!mbFormRef.value || !templateStore.selectedWebTemplate) {
     if (attempt >= 20) {
       console.warn("mb-auto-form did not mount in time; could not initialize the form");
+      // Don't leave an Example-tab hand-off for this template to fill a later form.
+      const abandoned =
+        resolvedTemplateId.value || props.templateId || (route.params.templateId as string);
+      if (templateStore.pendingExample?.templateId === abandoned) {
+        templateStore.pendingExample = null;
+      }
       return;
     }
     setTimeout(() => void hydrateMbForm(attempt + 1), 100);

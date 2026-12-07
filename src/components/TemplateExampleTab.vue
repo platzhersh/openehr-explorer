@@ -2,8 +2,8 @@
 // Example tab of the Template Browser: fetches the CDR's example composition for a
 // template with a chosen format, type and detail level, and shows it read-only.
 // Options are remembered per server profile (src/lib/templateExample.ts).
-import { computed, reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, onUnmounted, reactive, ref, watch } from "vue";
+import { isNavigationFailure, useRouter } from "vue-router";
 import { invoke } from "@tauri-apps/api/core";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
@@ -63,6 +63,28 @@ function reset() {
 }
 
 watch(() => [props.serverId, props.templateId, props.serverType], reset);
+// Leaving the tab mid-fetch must not navigate to the form or stash an example later.
+onUnmounted(() => {
+  requestId++;
+});
+
+// A server that follows ITS-REST picks the representation from `Accept`, so a FLAT
+// request can come back as canonical JSON (RM objects carry `_type`). Say so instead
+// of labelling it FLAT or handing it to the form's FLAT import.
+function checkRepresentation(format: ExampleOptions["format"], text: string): void {
+  if (format !== "FLAT") return;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("The server did not return JSON for the FLAT example");
+  }
+  if (parsed && typeof parsed === "object" && "_type" in parsed) {
+    throw new Error(
+      "The server returned canonical JSON instead of FLAT; it may not offer FLAT examples",
+    );
+  }
+}
 watch(options, () => saveExampleOptions(props.serverId, { ...options }));
 
 function fetchExample(opts: ExampleOptions): Promise<string> {
@@ -84,6 +106,7 @@ async function show() {
   try {
     const text = await fetchExample(requested);
     if (run !== requestId) return;
+    checkRepresentation(requested.format, text);
     body.value = exampleSyntax(requested.format) === "json" ? prettyJson(text) : text;
     shownOptions.value = requested;
     void analytics.track("template_example_shown", { format: requested.format.toLowerCase() });
@@ -123,14 +146,21 @@ async function useInNewComposition() {
         ? body.value
         : await fetchExample({ ...shown, format: "FLAT" });
     if (run !== requestId) return;
+    checkRepresentation("FLAT", flatText);
     templateStore.pendingExample = {
       serverId: props.serverId,
       templateId: props.templateId,
       flat: JSON.parse(flatText) as Record<string, unknown>,
     };
     void analytics.track("compose_started_from_template");
-    await router.push({ name: "compose", params: { templateId: props.templateId } });
+    const failure = await router.push({
+      name: "compose",
+      params: { templateId: props.templateId },
+    });
+    // A navigation that didn't happen must not leave the example for a later form.
+    if (isNavigationFailure(failure)) templateStore.pendingExample = null;
   } catch (e) {
+    templateStore.pendingExample = null;
     if (run === requestId) error.value = `Could not prepare the example for the form: ${e}`;
   } finally {
     preparing.value = false;

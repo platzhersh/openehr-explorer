@@ -386,7 +386,8 @@ function openPanelSearch() {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (!selectedTemplateId.value) return;
+  // The Example tab has no panel search: leave Ctrl/Cmd+F to the browser's own Find.
+  if (!selectedTemplateId.value || activeTab.value === "example") return;
 
   if ((e.ctrlKey || e.metaKey) && e.key === "f") {
     e.preventDefault();
