@@ -176,13 +176,17 @@ the design.
   `xcrun notarytool history --apple-id <id> --team-id <TEAMID> --password <app-specific>`
   and fetch Apple's reason with `xcrun notarytool log <submission-id> ...`.
 
-## Microsoft Store installer hosting
+## Windows installer hosting (Microsoft Store, Edge/SmartScreen)
 
 The Microsoft Store (EXE/MSI submission) needs a versioned package URL that
 does not redirect, and GitHub release asset URLs always redirect to a CDN. The
 Pages workflow therefore copies the signed `*_x64_en-US.msi` of every version
 listed in `website/store-versions.txt` from its GitHub Release into the site,
 served at `https://openehr-explorer.dev/downloads/<version>/<file>.msi`.
+The NSIS `*_x64-setup.exe` is copied alongside, and the website's Windows
+download buttons prefer that first-party URL (falling back to GitHub if it is
+not deployed yet): Edge/SmartScreen flags the redirect to GitHub's one-off
+signed CDN URLs as "isn't commonly downloaded".
 
 - **Per release:** after the tag's release exists, add the version to
   `website/store-versions.txt`, merge to `main`, and let the Pages workflow

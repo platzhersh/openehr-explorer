@@ -10,7 +10,7 @@
 import { computed, onMounted, ref } from "vue";
 import CodeBlock from "./CodeBlock.vue";
 import { detectOS } from "../../lib/detectOs";
-import { RELEASES_URL, PRIMARY_ASSET, findAsset as findIn, loadLatestRelease, type LatestRelease, type OsId } from "../../lib/latestRelease";
+import { RELEASES_URL, PRIMARY_ASSET, findAsset as findIn, loadLatestRelease, preferHostedUrl, type LatestRelease, type OsId } from "../../lib/latestRelease";
 
 type Segment = { comment: string } | { cmd: string };
 
@@ -97,8 +97,12 @@ function findAsset(d: Download) {
   return findIn(release.value, d.match);
 }
 
+// Hosted first-party URLs for the Windows installers, resolved once the release is known.
+const hosted = ref<Record<string, string>>({});
+
 function href(d: Download): string {
-  return findAsset(d)?.browser_download_url ?? RELEASES_URL;
+  const a = findAsset(d);
+  return a ? (hosted.value[a.name] ?? a.browser_download_url) : RELEASES_URL;
 }
 
 function size(d: Download): string {
@@ -120,7 +124,13 @@ onMounted(() => {
     detected.value = d;
     active.value = d;
   }
-  void loadLatestRelease().then((r) => (release.value = r));
+  void loadLatestRelease().then((r) => {
+    release.value = r;
+    for (const a of r?.assets ?? []) {
+      if (!/\.(exe|msi)$/.test(a.name)) continue;
+      void preferHostedUrl(r, a).then((url) => (hosted.value = { ...hosted.value, [a.name]: url }));
+    }
+  });
 });
 </script>
 
