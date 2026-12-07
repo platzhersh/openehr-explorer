@@ -44,7 +44,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
 
-      # The Microsoft Store rejects package URLs that redirect, and GitHub
+      # Also serves the NSIS setup.exe: Edge/SmartScreen warns on the GitHub
+      # redirect. The Microsoft Store rejects package URLs that redirect, and GitHub
       # release downloads always redirect to a CDN. So the signed MSI of each
       # version listed in website/store-versions.txt is copied from its
       # release into the site and served directly from
@@ -58,9 +59,9 @@ jobs:
           grep -vE '^\s*(#|$)' store-versions.txt | while read -r version; do
             dir="dist/downloads/${version}"
             mkdir -p "$dir"
-            gh release download "v${version}" --pattern '*_x64_en-US.msi' --dir "$dir"
-            ls "$dir"/*.msi > /dev/null
-            sha256sum "$dir"/*.msi
+            gh release download "v${version}" --pattern '*_x64_en-US.msi' --pattern '*_x64-setup.exe' --dir "$dir"
+            ls "$dir"/*.msi "$dir"/*-setup.exe > /dev/null
+            sha256sum "$dir"/*.msi "$dir"/*-setup.exe
           done
 
       - name: Upload Pages artifact
