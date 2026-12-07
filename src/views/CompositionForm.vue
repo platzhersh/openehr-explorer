@@ -308,6 +308,12 @@ async function hydrateMbForm(attempt = 0) {
   if (!mbFormRef.value || !templateStore.selectedWebTemplate) {
     if (attempt >= 20) {
       console.warn("mb-auto-form did not mount in time; could not initialize the form");
+      // Don't leave an Example-tab hand-off for this template to fill a later form.
+      const abandoned =
+        resolvedTemplateId.value || props.templateId || (route.params.templateId as string);
+      if (templateStore.pendingExample?.templateId === abandoned) {
+        templateStore.pendingExample = null;
+      }
       return;
     }
     setTimeout(() => void hydrateMbForm(attempt + 1), 100);
@@ -329,10 +335,28 @@ async function hydrateMbForm(attempt = 0) {
       console.warn("mb-auto-form has no import() method; could not pre-populate composition data");
     }
   }
+  await loadExample(formEl);
+}
 
-  // Fetch example FLAT composition from EHRBase (source of truth per Medium article)
+// Pre-fills the form from the Template Browser's Example tab when it opened this
+// form; otherwise fetches the default example (only logged, for debugging).
+async function loadExample(formEl: any) {
   const templateId =
     resolvedTemplateId.value || props.templateId || (route.params.templateId as string);
+
+  const pending = templateStore.pendingExample;
+  templateStore.pendingExample = null;
+  if (
+    pending &&
+    !isEditMode.value &&
+    pending.templateId === templateId &&
+    pending.serverId === serverStore.activeServerId
+  ) {
+    await prefillFromExample(formEl, pending.flat);
+    return;
+  }
+
+  // Fetch example FLAT composition from EHRBase (source of truth per Medium article)
   if (templateId && serverStore.activeServerId) {
     try {
       const example = await invoke("get_template_example", {
@@ -343,6 +367,22 @@ async function hydrateMbForm(attempt = 0) {
     } catch (e) {
       console.warn("Could not fetch template example:", e);
     }
+  }
+}
+
+// FLAT keys the form manages itself (ctx/* shortcuts, set from its own fields).
+function exampleFormData(flat: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(flat).filter(([key]) => !key.startsWith("ctx/")));
+}
+
+async function prefillFromExample(formEl: any, flat: Record<string, unknown>) {
+  const data = exampleFormData(flat);
+  flatData.value = data;
+  if (typeof formEl.updateComplete?.then === "function") await formEl.updateComplete;
+  if (typeof formEl.import === "function") {
+    formEl.import(data);
+  } else {
+    console.warn("mb-auto-form has no import() method; could not pre-fill the example");
   }
 }
 

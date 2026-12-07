@@ -36,6 +36,13 @@ export const useTemplateStore = defineStore("template", () => {
   const error = ref<string | null>(null);
   const selectedWebTemplate = ref<Record<string, unknown> | null>(null);
   const selectedOpt = ref<string | null>(null);
+  // Hand-off from the Template Browser's Example tab to the composition form: the FLAT
+  // example to pre-fill it with. The form consumes (and clears) it for its own template.
+  const pendingExample = ref<{
+    serverId: string;
+    templateId: string;
+    flat: Record<string, unknown>;
+  } | null>(null);
 
   // Selecting templates in quick succession fires overlapping requests per
   // template — without a guard, whichever response lands last "wins"
@@ -131,6 +138,7 @@ export const useTemplateStore = defineStore("template", () => {
     error,
     selectedWebTemplate,
     selectedOpt,
+    pendingExample,
     fetchTemplates,
     fetchWebTemplate,
     fetchOpt,
