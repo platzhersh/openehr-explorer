@@ -111,7 +111,7 @@ const navGroups = [
         />
         <p id="code-signing">
           <strong>Code signing:</strong> Windows installers and executables are Authenticode-signed with an Open Source Developer certificate. SmartScreen
-          may still warn on first launch while download reputation builds &mdash; click &ldquo;More info&rdquo; &rarr; &ldquo;Run anyway&rdquo;. See the <a href="privacy.html">privacy policy</a> for what the app sends over the
+          may still show &ldquo;Windows protected your PC&rdquo; on first launch while download reputation builds &mdash; see <a href="#windows-smartscreen">Troubleshooting</a>. See the <a href="privacy.html">privacy policy</a> for what the app sends over the
           network. winget support is planned.
         </p>
 
@@ -672,6 +672,14 @@ const navGroups = [
         <p>Releases from the first notarized version onward are signed and notarized by Apple and don't need this. Older releases weren't notarized, so Gatekeeper quarantines the app on first launch and reports it as damaged &mdash; it isn't actually corrupted. Update to the latest release, or clear the quarantine attribute and open it normally:</p>
         <CodeBlock client:load segments={[{ cmd: 'xattr -cr "/Applications/openEHR Explorer.app"' }]} />
         <p>This is a one-time step per install.</p>
+
+        <h3 id="windows-smartscreen"><a class="heading-anchor" href="#windows-smartscreen">Windows: "Windows protected your PC" (SmartScreen)</a></h3>
+        <p>
+          The installer is signed, but SmartScreen also judges how widely a file has been downloaded, and a new release or certificate has little history yet. The prompt
+          therefore doesn't mean the file is damaged or tampered with. Click <strong>More info</strong>; the dialog should show the publisher as <strong>Open Source Developer
+          Christian Glatthard</strong> (an unsigned or modified file shows &ldquo;Unknown publisher&rdquo; instead). If it matches, click <strong>Run anyway</strong>. This is a one-time step per
+          download. Installing with <a href="#windows">Scoop</a> avoids the prompt.
+        </p>
 
         <Callout kind="warning" title="Found a bug?">
           Please report it on <a href="https://github.com/platzhersh/openehr-explorer/issues">GitHub Issues</a>. Include the steps to reproduce,
