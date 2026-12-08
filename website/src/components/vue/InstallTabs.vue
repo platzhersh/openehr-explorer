@@ -217,13 +217,13 @@ onMounted(() => {
           <ms-store-badge
             v-if="os.store && badgeReady"
             class="store-badge"
-            :productid="os.store.productId"
+            :productid.attr="os.store.productId"
             productname="openEHR Explorer"
-            window-mode="direct"
-            theme="auto"
-            size="large"
-            language="en-us"
-            animation="on"
+            :window-mode.attr="'direct'"
+            :theme.attr="'auto'"
+            :size.attr="'small'"
+            :language.attr="'en-us'"
+            :animation.attr="'off'"
           />
         </div>
 
@@ -404,7 +404,8 @@ onMounted(() => {
 
 .store-badge {
   display: block;
-  margin-top: 12px;
+  width: fit-content;
+  margin: 12px auto 0;
 }
 
 .other-hint {
