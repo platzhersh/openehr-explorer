@@ -87,7 +87,7 @@ Download the latest build for macOS, Windows, or Linux from [GitHub Releases](ht
 brew install --cask platzhersh/openehr-explorer/openehr-explorer
 ```
 
-**Windows** — also installable via Scoop:
+**Windows** — also available from the [Microsoft Store](https://apps.microsoft.com/detail/xp8k7hl5sq52cw), or via Scoop:
 
 ```bash
 scoop bucket add openehr-explorer https://github.com/platzhersh/scoop-openehr-explorer

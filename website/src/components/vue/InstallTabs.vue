@@ -31,6 +31,7 @@ interface Os {
   terminalTitle: string;
   terminal: Segment[];
   note?: string;
+  store?: { label: string; url: string };
 }
 
 const systems: Os[] = [
@@ -62,6 +63,7 @@ const systems: Os[] = [
       { cmd: "scoop install openehr-explorer" },
     ],
     note: "winget support is planned.",
+    store: { label: "Microsoft Store", url: "https://apps.microsoft.com/detail/xp8k7hl5sq52cw" },
   },
   {
     id: "linux",
@@ -186,11 +188,15 @@ onMounted(() => {
             <template v-if="version"> &middot; </template>
             <span>{{ os.primary.hint }}</span>
           </p>
-          <p v-if="os.others.length" class="others">
+          <p v-if="os.others.length || os.store" class="others">
             Also available:
             <template v-for="(o, i) in os.others" :key="o.label">
               <template v-if="i > 0">, </template>
               <a :href="href(o)">{{ o.label }}</a>{{ " " }}<span class="other-hint">({{ o.hint }})</span>
+            </template>
+            <template v-if="os.store">
+              <template v-if="os.others.length">, </template>
+              <a :href="os.store.url">{{ os.store.label }}</a>
             </template>
           </p>
         </div>

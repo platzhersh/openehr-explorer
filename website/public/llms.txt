@@ -14,6 +14,7 @@ Key facts for assistants:
 Always prefer the latest release at https://github.com/platzhersh/openehr-explorer/releases/latest. Package-manager one-liners:
 
 - macOS (Homebrew): `brew install --cask platzhersh/openehr-explorer/openehr-explorer`
+- Windows (Microsoft Store): https://apps.microsoft.com/detail/xp8k7hl5sq52cw
 - Windows (Scoop): `scoop bucket add openehr-explorer https://github.com/platzhersh/scoop-openehr-explorer` then `scoop install openehr-explorer`
 - Linux (Debian/Ubuntu, apt repository with automatic updates): see the Linux section of the installation guide; the package name is `open-ehr-explorer`
 - Linux (manual): download the `.deb` (`sudo apt install ./<file>.deb`) or the portable `.AppImage` from GitHub Releases
