@@ -14,5 +14,9 @@ export default defineConfig({
   build: {
     format: "file",
   },
-  integrations: [vue(), llmsFull()],
+  integrations: [
+    // <ms-store-badge> is Microsoft's web component (loaded on demand in InstallTabs).
+    vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === "ms-store-badge" } } }),
+    llmsFull(),
+  ],
 });
