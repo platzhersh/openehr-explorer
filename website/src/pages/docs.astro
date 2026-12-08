@@ -100,7 +100,7 @@ const navGroups = [
         <h3 id="windows"><a class="heading-anchor" href="#windows">Windows</a></h3>
         <p>
           Download the <code>.exe</code> installer from <a href="https://github.com/platzhersh/openehr-explorer/releases">GitHub Releases</a> and
-          run it. The app will be added to your Start menu. Or install via Scoop:
+          run it. The app will be added to your Start menu. You can also get it from the <a href="https://apps.microsoft.com/detail/xp8k7hl5sq52cw">Microsoft Store</a>, or install via Scoop:
         </p>
         <CodeBlock
           client:load
@@ -112,7 +112,7 @@ const navGroups = [
         <p id="code-signing">
           <strong>Code signing:</strong> Windows installers and executables are Authenticode-signed with an Open Source Developer certificate. SmartScreen
           may still show &ldquo;Windows protected your PC&rdquo; on first launch while download reputation builds &mdash; see <a href="#windows-smartscreen">Troubleshooting</a>. See the <a href="privacy.html">privacy policy</a> for what the app sends over the
-          network. winget support is planned.
+          network. The Microsoft Store build avoids the SmartScreen prompt. winget support is planned.
         </p>
 
         <h3 id="linux"><a class="heading-anchor" href="#linux">Linux</a></h3>
@@ -678,7 +678,7 @@ const navGroups = [
           The installer is signed, but SmartScreen also judges how widely a file has been downloaded, and a new release or certificate has little history yet. The prompt
           therefore doesn't mean the file is damaged or tampered with. Click <strong>More info</strong>; the dialog should show the publisher as <strong>Open Source Developer
           Christian Glatthard</strong> (an unsigned or modified file shows &ldquo;Unknown publisher&rdquo; instead). If it matches, click <strong>Run anyway</strong>. This is a one-time step per
-          download. Installing with <a href="#windows">Scoop</a> avoids the prompt.
+          download. Installing from the <a href="#windows">Microsoft Store or with Scoop</a> avoids the prompt.
         </p>
 
         <Callout kind="warning" title="Found a bug?">

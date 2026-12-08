@@ -87,7 +87,16 @@ Download the latest build for macOS, Windows, or Linux from [GitHub Releases](ht
 brew install --cask platzhersh/openehr-explorer/openehr-explorer
 ```
 
-**Windows** — also installable via Scoop:
+**Windows** — get it from the Microsoft Store:
+
+<a href="https://apps.microsoft.com/detail/xp8k7hl5sq52cw">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/en-us%20light.svg">
+    <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200">
+  </picture>
+</a>
+
+Or install via Scoop:
 
 ```bash
 scoop bucket add openehr-explorer https://github.com/platzhersh/scoop-openehr-explorer
