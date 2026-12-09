@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { buildShareUrl, decodeSharedQuery, encodeSharedQuery, payloadFromHash } from "./shareLink";
+import { tokenizeAql } from "./aqlHighlight";
+
+describe("shareLink", () => {
+  const query = {
+    aql: "SELECT e/ehr_id/value\nFROM EHR e\nWHERE e/x = 'Zürich ✓'",
+    title: "Ehr ids",
+    template: "vital_signs.v1",
+  };
+
+  it("round-trips a query, including non-ASCII text", async () => {
+    expect(await decodeSharedQuery(await encodeSharedQuery(query))).toEqual(query);
+  });
+
+  it("builds a fragment URL that contains neither the plain query nor a server", async () => {
+    const url = await buildShareUrl(query);
+    expect(url.startsWith("https://openehr-explorer.dev/q#")).toBe(true);
+    expect(url).not.toContain("SELECT");
+    expect(await decodeSharedQuery(payloadFromHash(new URL(url).hash))).toEqual(query);
+  });
+
+  it("compresses repetitive queries", async () => {
+    const aql = `SELECT ${"c/name/value, ".repeat(100)}c/uid/value FROM EHR e CONTAINS COMPOSITION c`;
+    expect((await encodeSharedQuery({ aql })).length).toBeLessThan(aql.length / 2);
+  });
+
+  it("decodes the uncompressed fallback format", async () => {
+    const json = btoa(JSON.stringify({ q: "SELECT 1" })).replace(/=+$/, "");
+    expect(await decodeSharedQuery(`p.${json}`)).toEqual({ aql: "SELECT 1" });
+  });
+
+  it("rejects malformed payloads", async () => {
+    for (const bad of ["", "x", "z.!!!", "p.e30", "q.e30", `p.${btoa('{"q":""}')}`]) {
+      expect(await decodeSharedQuery(bad)).toBeNull();
+    }
+  });
+});
+
+describe("tokenizeAql", () => {
+  it("classifies keywords, strings, paths, numbers and comments", () => {
+    const kinds = Object.fromEntries(
+      tokenizeAql("SELECT e/ehr_id/value FROM EHR e WHERE x = 'a''b' LIMIT 5 -- hi").map((t) => [
+        t.text,
+        t.kind,
+      ]),
+    );
+    expect(kinds).toMatchObject({
+      SELECT: "keyword",
+      "e/ehr_id/value": "path",
+      "'a''b'": "string",
+      "5": "number",
+      "-- hi": "comment",
+    });
+  });
+
+  it("reproduces the input exactly", () => {
+    const text = "SELECT a\n  FROM b /* c */ WHERE $p = 1";
+    expect(
+      tokenizeAql(text)
+        .map((t) => t.text)
+        .join(""),
+    ).toBe(text);
+  });
+});
