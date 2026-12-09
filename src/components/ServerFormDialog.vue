@@ -151,6 +151,7 @@ function initNewForm() {
   showAdvanced.value = false;
   testResult.value = null;
   testError.value = null;
+  saveFailureDir.value = null;
   urlValidationError.value = null;
   urlValidationWarning.value = null;
 }
@@ -174,6 +175,7 @@ function initEditForm(profile: ServerProfile) {
   showAdvanced.value = false;
   testResult.value = null;
   testError.value = null;
+  saveFailureDir.value = null;
   urlValidationError.value = null;
   urlValidationWarning.value = null;
   validateBaseUrl(profile.base_url);

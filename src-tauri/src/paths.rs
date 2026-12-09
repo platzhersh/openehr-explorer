@@ -105,10 +105,19 @@ fn migrate(legacy: &Path, new: &Path) -> PathBuf {
 /// Windows Store (MSIX) and locked-down setups can leave `%APPDATA%` unset or
 /// unwritable; the old code swallowed the `create_dir_all` error and every
 /// later write then failed with a bare "path not found (os error 3)".
+///
+/// A candidate that already holds saved profiles wins, so data written to a
+/// fallback stays discoverable even if the preferred dir becomes creatable
+/// later (profiles, credentials and the key all live in the same dir).
 fn first_usable(candidates: &[PathBuf]) -> Option<PathBuf> {
     candidates
         .iter()
-        .find(|p| fs::create_dir_all(p).is_ok() && p.is_dir())
+        .find(|p| p.join("profiles.json").is_file())
+        .or_else(|| {
+            candidates
+                .iter()
+                .find(|p| fs::create_dir_all(p).is_ok() && p.is_dir())
+        })
         .cloned()
 }
 
@@ -193,6 +202,35 @@ mod tests {
             resolve_base(s(""), s(""), s(""), true),
             PathBuf::from(".config")
         );
+    }
+
+    #[test]
+    fn first_usable_prefers_existing_data_then_first_creatable() {
+        let root = std::env::temp_dir().join(format!("oe-usable-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let preferred = root.join("preferred");
+        let fallback = root.join("fallback");
+        // Nothing saved yet: the preferred dir wins.
+        assert_eq!(
+            first_usable(&[preferred.clone(), fallback.clone()]),
+            Some(preferred.clone())
+        );
+        // Data saved in the fallback stays discoverable even though the
+        // preferred dir is now creatable.
+        fs::create_dir_all(&fallback).unwrap();
+        fs::write(fallback.join("profiles.json"), "a").unwrap();
+        assert_eq!(
+            first_usable(&[preferred.clone(), fallback.clone()]),
+            Some(fallback)
+        );
+        // A path under a regular file can't be created: skipped.
+        let blocker = root.join("blocker");
+        fs::write(&blocker, "x").unwrap();
+        assert_eq!(
+            first_usable(&[blocker.join("sub"), preferred.clone()]),
+            Some(preferred)
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
