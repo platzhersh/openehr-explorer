@@ -21,7 +21,8 @@ export function reportFailure(event: FailureEvent, props: AnalyticsProps): void 
     // Consent first, so opted-out failures never consume the budget.
     if (!useSettingsStore().settings.analytics_enabled) return;
     const names = Object.keys(props).sort((a, b) => a.localeCompare(b));
-    const key = `${event}|${names.map((n) => `${n}=${props[n]}`).join("&")}`;
+    const pairs = names.map((n) => n + "=" + String(props[n]));
+    const key = event + "|" + pairs.join("&");
     if (!shouldSend(key)) return;
     void useAnalytics()
       .track(event, props)
