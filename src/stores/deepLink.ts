@@ -45,6 +45,25 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
   const pending = ref<PendingDeepLink | null>(null);
   const error = ref<string | null>(null);
 
+  // A link that launches the app on its very first run arrives before the
+  // consent question is answered; hold its count until then (OEH-178).
+  const deferredOpens: { action: string; src: string }[] = [];
+
+  /** Consent-gated; counts the open, never the query, server or collection. */
+  function trackOpen(props: { action: string; src: string }) {
+    if (!useSettingsStore().settings.analytics_consent_asked) {
+      deferredOpens.push(props);
+      return;
+    }
+    void useAnalytics().track("deep_link_opened", props);
+  }
+
+  function flushDeferredAnalytics() {
+    for (const props of deferredOpens.splice(0)) {
+      void useAnalytics().track("deep_link_opened", props);
+    }
+  }
+
   /** Parse an incoming link and, if valid, queue it for confirmation. Never applies anything. */
   async function receive(raw: string): Promise<void> {
     error.value = null;
