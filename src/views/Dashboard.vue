@@ -227,6 +227,13 @@ watch(
   color: var(--color-text-secondary);
   line-height: 1.6;
 }
+.onboarding-card a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+.onboarding-card a:hover {
+  text-decoration: underline;
+}
 
 .stat-grid {
   display: grid;
