@@ -100,7 +100,20 @@ fn migrate(legacy: &Path, new: &Path) -> PathBuf {
     }
 }
 
-/// The app's config directory (not created, except by a migration).
+/// Return the first candidate directory that exists or can be created.
+///
+/// Windows Store (MSIX) and locked-down setups can leave `%APPDATA%` unset or
+/// unwritable; the old code swallowed the `create_dir_all` error and every
+/// later write then failed with a bare "path not found (os error 3)".
+fn first_usable(candidates: &[PathBuf]) -> Option<PathBuf> {
+    candidates
+        .iter()
+        .find(|p| fs::create_dir_all(p).is_ok() && p.is_dir())
+        .cloned()
+}
+
+/// The app's config directory. Falls back to other per-user locations when the
+/// preferred one cannot be created, so saving never depends on a bad env var.
 pub fn config_dir() -> PathBuf {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
@@ -113,7 +126,29 @@ pub fn config_dir() -> PathBuf {
         )
         .join(APP_DIR);
         let legacy = legacy_base(var("XDG_CONFIG_HOME"), var("HOME")).join(APP_DIR);
-        migrate(&legacy, &new)
+        let preferred = migrate(&legacy, &new);
+
+        let mut candidates = vec![preferred.clone()];
+        if cfg!(windows) {
+            for (key, sub) in [
+                ("LOCALAPPDATA", ""),
+                ("USERPROFILE", "AppData/Roaming"),
+                ("TEMP", ""),
+            ] {
+                if let Some(base) = non_empty(var(key)) {
+                    candidates.push(PathBuf::from(base).join(sub).join(APP_DIR));
+                }
+            }
+        }
+        match first_usable(&candidates) {
+            Some(dir) => {
+                if dir != preferred {
+                    eprintln!("config dir {preferred:?} unusable, falling back to {dir:?}");
+                }
+                dir
+            }
+            None => preferred,
+        }
     })
     .clone()
 }

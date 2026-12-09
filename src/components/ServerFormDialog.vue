@@ -270,6 +270,9 @@ async function save() {
     handleClose();
   } catch (e) {
     testError.value = `Save failed: ${String(e)}`;
+    // Only the numeric OS error code is reported, never the message (it holds paths).
+    const osError = Number(/os error (\d+)/i.exec(String(e))?.[1] ?? 0);
+    void analytics.track("storage_error", { operation: "save_server_profile", os_error: osError });
   } finally {
     saving.value = false;
   }

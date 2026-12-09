@@ -466,7 +466,9 @@ impl CredentialManager {
     ) -> Result<(), String> {
         let path = Self::encrypted_store_path(config_dir);
         let data = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
-        fs::write(&path, &data).map_err(|e| e.to_string())?;
+        fs::create_dir_all(config_dir)
+            .map_err(|e| format!("cannot create config dir {}: {e}", config_dir.display()))?;
+        fs::write(&path, &data).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
