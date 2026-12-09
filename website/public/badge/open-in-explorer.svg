@@ -1,7 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="204" height="28" viewBox="0 0 204 28" role="img" aria-label="Open in openEHR Explorer">
+<svg xmlns="http://www.w3.org/2000/svg" width="392" height="80" viewBox="0 0 392 80" role="img" aria-label="Open in openEHR Explorer">
   <title>Open in openEHR Explorer</title>
-  <rect width="204" height="28" rx="5" fill="#0f3460"/>
-  <rect x="0.5" y="0.5" width="203" height="27" rx="4.5" fill="none" stroke="#5aa9ff" stroke-opacity="0.6"/>
-  <path d="M12 8h6v2h-4v8h8v-4h2v6H12V8Zm8 0h6v6h-2v-2.6l-5.3 5.3-1.4-1.4 5.3-5.3H20V8Z" fill="#ffffff"/>
-  <text x="36" y="18.5" fill="#ffffff" font-family="Verdana,DejaVu Sans,sans-serif" font-size="12" font-weight="600">Open in openEHR Explorer</text>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0f3460"/>
+      <stop offset="0.55" stop-color="#16607a"/>
+      <stop offset="1" stop-color="#1f8f8a"/>
+    </linearGradient>
+  </defs>
+  <rect width="392" height="80" rx="10" fill="url(#bg)"/>
+  <circle cx="50" cy="40" r="23" fill="#ffffff"/>
+  <g transform="translate(26 16) scale(0.75)" fill="none" stroke="#0f3460" stroke-linecap="round">
+    <polygon points="32,4 58,18 58,46 32,60 6,46 6,18" stroke-width="3.5"/>
+    <circle cx="28" cy="28" r="10" stroke-width="3"/>
+    <line x1="35" y1="35" x2="44" y2="44" stroke-width="3.5"/>
+  </g>
+  <text x="90" y="49" fill="#ffffff" font-family="Inter, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="26" font-weight="700" textLength="280" lengthAdjust="spacingAndGlyphs">Open in openEHR Explorer</text>
 </svg>
