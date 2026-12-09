@@ -27,6 +27,31 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.13.0",
+    date: "2026-12-09",
+    highlights: [
+      {
+        title: "Example compositions for templates",
+        description:
+          "The Template Browser has a new Example tab that generates a sample composition for the selected template, in the format, data type and detail level you choose.",
+      },
+      {
+        title: "Sidebar icons",
+        description: "The sidebar navigation now uses line icons instead of letters.",
+      },
+      {
+        title: "Linux ARM64 and Arch support",
+        description:
+          "ARM64 Linux builds are now available, and Arch Linux and Omarchy are supported.",
+      },
+      {
+        title: "More resilient storage",
+        description:
+          "If the Windows config folder can't be created, the app tries another per-user folder, and a failed server-profile save now shows an error instead of failing silently.",
+      },
+    ],
+  },
+  {
     version: "0.12.1",
     date: "2026-12-04",
     highlights: [

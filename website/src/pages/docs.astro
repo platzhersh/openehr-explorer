@@ -145,12 +145,12 @@ const navGroups = [
         <p><strong>Debian/Ubuntu (.deb, manual download):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.12.1_amd64.deb" }]}
+          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.13.0_amd64.deb" }]}
         />
         <p><strong>AppImage (any distro):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ cmd: "chmod +x openEHR.Explorer_0.12.1_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.12.1_amd64.AppImage" }]}
+          segments={[{ cmd: "chmod +x openEHR.Explorer_0.13.0_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.13.0_amd64.AppImage" }]}
         />
         <p>
           Both <code>.deb</code> (<code>amd64</code>, <code>arm64</code>) and <code>.AppImage</code> (<code>amd64</code>, <code>aarch64</code>) are published
@@ -183,8 +183,8 @@ const navGroups = [
           segments={[
             { cmd: "sudo pacman -S --needed webkit2gtk-4.1 gtk3 libarchive" },
             { cmd: "mkdir deb && cd deb" },
-            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.12.1/openEHR.Explorer_0.12.1_amd64.deb" },
-            { cmd: "bsdtar -xf openEHR.Explorer_0.12.1_amd64.deb" },
+            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.13.0/openEHR.Explorer_0.13.0_amd64.deb" },
+            { cmd: "bsdtar -xf openEHR.Explorer_0.13.0_amd64.deb" },
             { cmd: "sudo tar -xf data.tar.* -C /" },
           ]}
         />
@@ -202,7 +202,7 @@ const navGroups = [
           <strong>Blank window or EGL errors (Wayland / VMs such as UTM on Apple Silicon):</strong> WebKitGTK's DMA-BUF renderer can fail under Hyprland or in
           virtual machines. Disable it with:
         </p>
-        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.12.1_aarch64.AppImage" }]} />
+        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.13.0_aarch64.AppImage" }]} />
       </section>
 
       <section id="first-connection">
@@ -689,6 +689,16 @@ const navGroups = [
 
       <section id="changelog">
         <h2><a class="heading-anchor" href="#changelog">Changelog</a></h2>
+
+        <h3 id="v0-13-0"><a class="heading-anchor" href="#v0-13-0">v0.13.0 &mdash; Template Examples, Linux ARM64 &amp; Sidebar Icons</a></h3>
+        <ul>
+          <li><strong>Templates:</strong> A new Example tab in the Template Browser generates a sample composition for the selected template, with a choice of format, data type and level of detail</li>
+          <li><strong>Sidebar:</strong> The navigation letters have been replaced with line icons</li>
+          <li><strong>Linux:</strong> ARM64 builds are now published, and Arch Linux and Omarchy are supported</li>
+          <li><strong>Reliability:</strong> If the Windows config folder can&rsquo;t be created, the app tries another per-user folder, and a failed server-profile save now shows an error instead of failing silently; the Windows config path is also fixed</li>
+          <li><strong>Overview:</strong> The Tour tooltip no longer causes a horizontal scrollbar</li>
+          <li><strong>Docs:</strong> Troubleshooting explains the Windows SmartScreen prompt, the Microsoft Store listing is linked, and the FerroEHR Viewer is added to the tool comparison</li>
+        </ul>
 
         <h3 id="v0-12-1"><a class="heading-anchor" href="#v0-12-1">v0.12.1 &mdash; Overview Fix &amp; Website Refresh</a></h3>
         <ul>
