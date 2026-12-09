@@ -77,8 +77,10 @@ function parseJson(body: string | null): unknown {
   }
 }
 
+const ESCAPED_QUOTE = String.raw`'\''`;
+
 function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
+  return `'${value.replaceAll("'", ESCAPED_QUOTE)}'`;
 }
 
 function curl(r: Normalised): string {
@@ -87,7 +89,10 @@ function curl(r: Normalised): string {
   if (r.auth === "basic") parts.push(`-u "$CDR_USER:$CDR_PASSWORD"`);
   if (r.auth === "bearer") parts.push(`-H "Authorization: Bearer $CDR_TOKEN"`);
   if (r.cookie) parts.push(`-H "Cookie: $CDR_COOKIE"`);
-  for (const [key, value] of r.headers) parts.push(`-H ${shellQuote(`${key}: ${value}`)}`);
+  for (const [key, value] of r.headers) {
+    const header = `${key}: ${value}`;
+    parts.push(`-H ${shellQuote(header)}`);
+  }
   // --data-binary keeps newlines; -d would strip them (breaks OPT XML).
   if (r.body !== null) parts.push(`--data-binary ${shellQuote(r.body)}`);
   return parts.join(" \\\n  ");
@@ -126,157 +131,194 @@ function pythonHeaders(r: Normalised, indent = ""): string {
   return pythonDict(entries, indent);
 }
 
-function requests(r: Normalised): string {
-  const usesEnv = r.auth !== "none" || r.cookie;
-  const lines = [usesEnv ? "import os\n\nimport requests\n" : "import requests\n"];
-  const args = [quote(r.method), quote(r.url)];
-
-  if (r.headers.length > 0 || r.auth === "bearer" || r.cookie) {
-    lines.push(`headers = ${pythonHeaders(r)}`);
-    args.push("headers=headers");
-  }
-  if (r.auth === "basic") args.push(`auth=(os.environ["CDR_USER"], os.environ["CDR_PASSWORD"])`);
-
-  const json = parseJson(r.body);
+function requestsPayload(body: string | null): { lines: string[]; args: string[] } {
+  const json = parseJson(body);
   if (json !== undefined) {
-    lines.push(`payload = ${pythonLiteral(json)}`);
-    args.push("json=payload");
-  } else if (r.body !== null) {
-    lines.push(`payload = ${quote(r.body)}`);
-    args.push(`data=payload.encode("utf-8")`);
+    return { lines: [`payload = ${pythonLiteral(json)}`], args: ["json=payload"] };
   }
-
-  args.push("timeout=30");
-  lines.push(`\nresponse = requests.request(\n${args.map((a) => `    ${a},`).join("\n")}\n)`);
-  lines.push("response.raise_for_status()");
-  lines.push("print(response.text)");
-  return lines.join("\n");
+  if (body === null) return { lines: [], args: [] };
+  return { lines: [`payload = ${quote(body)}`], args: [`data=payload.encode("utf-8")`] };
 }
 
-/**
- * The typed oehrpy call matching a request, or null when there is none.
- * oehrpy always calls `<base_url>/rest/openehr/v1/...`, so this only applies
- * to that layout.
- */
-function oehrpyCall(r: Normalised, path: string, params: URLSearchParams): string[] | null {
-  const json = parseJson(r.body) as Record<string, unknown> | undefined;
+function requests(r: Normalised): string {
+  const usesEnv = r.auth !== "none" || r.cookie;
+  const hasHeaders = r.headers.length > 0 || r.auth === "bearer" || r.cookie;
+  const payload = requestsPayload(r.body);
+  const headers = hasHeaders ? [`headers = ${pythonHeaders(r)}`] : [];
+  const args = [
+    quote(r.method),
+    quote(r.url),
+    ...(hasHeaders ? ["headers=headers"] : []),
+    ...(r.auth === "basic" ? [`auth=(os.environ["CDR_USER"], os.environ["CDR_PASSWORD"])`] : []),
+    ...payload.args,
+    "timeout=30",
+  ];
+  const call = args.map((a) => `    ${a},`).join("\n");
 
-  if (r.method === "POST" && path === "/query/aql" && [...params].length === 0) {
-    const { q, query_parameters, ...rest } = json ?? {};
-    if (typeof q !== "string" || Object.keys(rest).length > 0) return null;
-    const aql = q.includes('"""') || q.endsWith('"') || q.includes("\\") ? quote(q) : `"""${q}"""`;
-    const args = ["aql"];
-    const params = query_parameters
-      ? [`query_parameters = ${pythonLiteral(query_parameters, BODY_INDENT)}`]
-      : [];
-    if (query_parameters) args.push("query_parameters=query_parameters");
-    return [
-      `aql = ${aql}`,
-      ...params,
-      `result = await client.query(${args.join(", ")})`,
-      "print(result.as_dicts())",
-    ];
+  return [
+    usesEnv ? "import os\n\nimport requests\n" : "import requests\n",
+    ...headers,
+    ...payload.lines,
+    `\nresponse = requests.request(\n${call}\n)`,
+    "response.raise_for_status()",
+    "print(response.text)",
+  ].join("\n");
+}
+
+interface Call {
+  method: string;
+  path: string;
+  params: URLSearchParams;
+  json: Record<string, unknown> | undefined;
+}
+
+/** A typed oehrpy method for one kind of request; null when it does not apply. */
+type Matcher = (call: Call) => string[] | null;
+
+const queryAql: Matcher = ({ method, path, params, json }) => {
+  if (method !== "POST" || path !== "/query/aql" || params.size > 0) return null;
+  const { q, query_parameters, ...rest } = json ?? {};
+  if (typeof q !== "string" || Object.keys(rest).length > 0) return null;
+  const needsEscaping = q.includes('"""') || q.endsWith('"') || q.includes("\\");
+  const aql = needsEscaping ? quote(q) : `"""${q}"""`;
+  const parameters = query_parameters
+    ? [`query_parameters = ${pythonLiteral(query_parameters, BODY_INDENT)}`]
+    : [];
+  const args = query_parameters ? "aql, query_parameters=query_parameters" : "aql";
+  return [
+    `aql = ${aql}`,
+    ...parameters,
+    `result = await client.query(${args})`,
+    "print(result.as_dicts())",
+  ];
+};
+
+const getEhr: Matcher = ({ method, path, params }) => {
+  const match = /^\/ehr\/([^/]+)$/.exec(path);
+  if (method !== "GET" || !match || params.size > 0) return null;
+  return [`ehr = await client.get_ehr(${quote(decodeURIComponent(match[1]))})`, "print(ehr)"];
+};
+
+const getFlatComposition: Matcher = ({ method, path, params }) => {
+  const match = /^\/ehr\/([^/]+)\/composition\/([^/]+)$/.exec(path);
+  if (method !== "GET" || !match || params.get("format") !== "FLAT" || params.size !== 1) {
+    return null;
   }
+  return [
+    "composition = await client.get_composition(",
+    `    ${quote(decodeURIComponent(match[1]))},`,
+    `    ${quote(decodeURIComponent(match[2]))},`,
+    "    format=CompositionFormat.FLAT,",
+    ")",
+    "print(composition.composition)",
+  ];
+};
 
-  const ehr = path.match(/^\/ehr\/([^/]+)$/);
-  if (r.method === "GET" && ehr && [...params].length === 0) {
-    return [`ehr = await client.get_ehr(${quote(decodeURIComponent(ehr[1]))})`, "print(ehr)"];
-  }
-
-  const composition = path.match(/^\/ehr\/([^/]+)\/composition\/([^/]+)$/);
-  const format = params.get("format");
-  if (r.method === "GET" && composition && format === "FLAT" && [...params].length === 1) {
-    return [
-      "composition = await client.get_composition(",
-      `    ${quote(decodeURIComponent(composition[1]))},`,
-      `    ${quote(decodeURIComponent(composition[2]))},`,
-      "    format=CompositionFormat.FLAT,",
-      ")",
-      "print(composition.composition)",
-    ];
-  }
-
-  const create = path.match(/^\/ehr\/([^/]+)\/composition$/);
+const createFlatComposition: Matcher = ({ method, path, params, json }) => {
+  const match = /^\/ehr\/([^/]+)\/composition$/.exec(path);
   const templateId = params.get("templateId");
-  if (r.method === "POST" && create && format === "FLAT" && templateId && json) {
-    return [
-      `flat = ${pythonLiteral(json, BODY_INDENT)}`,
-      "created = await client.create_composition(",
-      `    ${quote(decodeURIComponent(create[1]))},`,
-      "    flat,",
-      `    template_id=${quote(templateId)},`,
-      "    format=CompositionFormat.FLAT,",
-      ")",
-      "print(created.uid)",
-    ];
+  if (method !== "POST" || !match || params.get("format") !== "FLAT" || !templateId || !json) {
+    return null;
+  }
+  return [
+    `flat = ${pythonLiteral(json, BODY_INDENT)}`,
+    "created = await client.create_composition(",
+    `    ${quote(decodeURIComponent(match[1]))},`,
+    "    flat,",
+    `    template_id=${quote(templateId)},`,
+    "    format=CompositionFormat.FLAT,",
+    ")",
+    "print(created.uid)",
+  ];
+};
+
+const MATCHERS: Matcher[] = [queryAql, getEhr, getFlatComposition, createFlatComposition];
+
+/**
+ * oehrpy always calls `<base_url>/rest/openehr/v1/...`, so typed calls only
+ * apply to that layout.
+ */
+function typedCall(r: Normalised, url: URL): string[] | null {
+  const rootAt = url.pathname.indexOf(OPENEHR_ROOT);
+  if (rootAt === -1) return null;
+  const call: Call = {
+    method: r.method,
+    path: url.pathname.slice(rootAt + OPENEHR_ROOT.length),
+    params: url.searchParams,
+    json: parseJson(r.body) as Record<string, unknown> | undefined,
+  };
+  for (const matcher of MATCHERS) {
+    const lines = matcher(call);
+    if (lines) return lines;
   }
   return null;
+}
+
+/** No typed method: use the client's authenticated httpx session. */
+function rawCall(r: Normalised, baseUrl: string): string[] {
+  const headers: [string, string][] = r.headers.map(([k, v]) => [k, quote(v)]);
+  if (r.cookie) headers.push(["Cookie", `os.environ["CDR_COOKIE"]`]);
+  const args = [quote(r.method), quote(r.url.slice(baseUrl.length))];
+  if (headers.length > 0) args.push(`headers=${pythonDict(headers, "    ")}`);
+  if (r.body !== null) args.push(`content=${quote(r.body)}.encode("utf-8")`);
+  return [
+    "response = await client.client.request(",
+    ...args.map((a) => `    ${a},`),
+    ")",
+    "response.raise_for_status()",
+    "print(response.text)",
+  ];
 }
 
 function isLoopback(hostname: string): boolean {
   return ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
 }
 
-function oehrpy(r: Normalised): string {
-  const url = new URL(r.url);
-  const rootAt = url.pathname.indexOf(OPENEHR_ROOT);
-  const baseUrl = rootAt === -1 ? url.origin : `${url.origin}${url.pathname.slice(0, rootAt)}`;
-  const typed =
-    rootAt === -1
-      ? null
-      : oehrpyCall(r, url.pathname.slice(rootAt + OPENEHR_ROOT.length), url.searchParams);
-
+function oehrpyConfig(r: Normalised, url: URL, baseUrl: string): string[] {
   const config = [quote(baseUrl)];
   if (r.auth === "basic") {
     config.push(`username=os.environ["CDR_USER"]`, `password=os.environ["CDR_PASSWORD"]`);
   }
-  if (r.auth === "bearer") config.push(`auth_method=BearerAuth(os.environ["CDR_TOKEN"])`);
-  // oehrpy refuses to send a token over plain http to a remote host.
-  if (r.auth === "bearer" && url.protocol === "http:" && !isLoopback(url.hostname)) {
-    config.push("allow_insecure_http=True");
+  if (r.auth === "bearer") {
+    config.push(`auth_method=BearerAuth(os.environ["CDR_TOKEN"])`);
+    // oehrpy refuses to send a token over plain http to a remote host.
+    if (url.protocol === "http:" && !isLoopback(url.hostname)) {
+      config.push("allow_insecure_http=True");
+    }
   }
+  return config;
+}
 
-  let body: string[];
-  if (typed) {
-    body = typed;
-  } else {
-    // No typed method: use the client's authenticated httpx session.
-    const headers: [string, string][] = r.headers.map(([k, v]) => [k, quote(v)]);
-    if (r.cookie) headers.push(["Cookie", `os.environ["CDR_COOKIE"]`]);
-    const args = [quote(r.method), quote(r.url.slice(baseUrl.length))];
-    if (headers.length > 0) args.push(`headers=${pythonDict(headers, "    ")}`);
-    if (r.body !== null) args.push(`content=${quote(r.body)}.encode("utf-8")`);
-    body = [
-      "response = await client.client.request(",
-      ...args.map((a) => `    ${a},`),
-      ")",
-      "response.raise_for_status()",
-      "print(response.text)",
-    ];
-  }
+function oehrpy(r: Normalised): string {
+  const url = new URL(r.url);
+  const rootAt = url.pathname.indexOf(OPENEHR_ROOT);
+  const context = rootAt === -1 ? "" : url.pathname.slice(0, rootAt);
+  const baseUrl = `${url.origin}${context}`;
+  const body = typedCall(r, url) ?? rawCall(r, baseUrl);
 
-  const names = ["EHRBaseClient"];
-  if (r.auth === "bearer") names.unshift("BearerAuth");
-  if (body.some((l) => l.includes("CompositionFormat"))) names.splice(-1, 0, "CompositionFormat");
-
+  // Kept in alphabetical order.
+  const names = [
+    ...(r.auth === "bearer" ? ["BearerAuth"] : []),
+    ...(body.some((l) => l.includes("CompositionFormat")) ? ["CompositionFormat"] : []),
+    "EHRBaseClient",
+  ];
   const usesEnv = r.auth !== "none" || r.cookie;
-  // Each entry is indented once, so the continuation lines of a multi-line
-  // AQL string literal keep their original whitespace.
-  const indented = body.map((entry) => `${BODY_INDENT}${entry}`);
 
   return [
     "# pip install oehrpy",
     "import asyncio",
     ...(usesEnv ? ["import os"] : []),
     "",
-    `from oehrpy.client import ${names.sort().join(", ")}`,
+    `from oehrpy.client import ${names.join(", ")}`,
     "",
     "",
     "async def main() -> None:",
     "    async with EHRBaseClient(",
-    ...config.map((c) => `        ${c},`),
+    ...oehrpyConfig(r, url, baseUrl).map((c) => `        ${c},`),
     "    ) as client:",
-    ...indented,
+    // Each entry is indented once, so the continuation lines of a multi-line
+    // AQL string literal keep their original whitespace.
+    ...body.map((entry) => `${BODY_INDENT}${entry}`),
     "",
     "",
     "asyncio.run(main())",
@@ -305,11 +347,14 @@ function javascript(r: Normalised): string {
     const body =
       json === undefined
         ? quote(r.body)
-        : `JSON.stringify(${JSON.stringify(json, null, 2).replace(/\n/g, "\n  ")})`;
+        : `JSON.stringify(${JSON.stringify(json, null, 2).replaceAll("\n", "\n  ")})`;
     lines.push(`  body: ${body},`);
   }
-  lines.push("});", "if (!response.ok) throw new Error(`HTTP ${response.status}`);");
-  lines.push("console.log(await response.text());");
+  lines.push(
+    "});",
+    "if (!response.ok) throw new Error(`HTTP ${response.status}`);",
+    "console.log(await response.text());",
+  );
   return lines.join("\n");
 }
 

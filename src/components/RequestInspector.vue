@@ -463,7 +463,8 @@ function doClear() {
 
               <div class="detail-section">
                 <div class="section-header">Copy as code</div>
-                <div class="snippet-tabs" role="group" aria-label="Snippet language">
+                <fieldset class="snippet-tabs">
+                  <legend class="visually-hidden">Snippet language</legend>
                   <button
                     v-for="language in SNIPPET_LANGUAGES"
                     :key="language.id"
@@ -474,7 +475,7 @@ function doClear() {
                   >
                     {{ language.label }}
                   </button>
-                </div>
+                </fieldset>
                 <div class="curl-container">
                   <BashViewer
                     v-if="snippetLanguage === 'curl'"
@@ -1202,7 +1203,17 @@ function doClear() {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-bottom: 6px;
+  margin: 0 0 6px;
+  padding: 0;
+  border: none;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .code-snippet {
   position: relative;
