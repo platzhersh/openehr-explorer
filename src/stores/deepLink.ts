@@ -4,6 +4,7 @@ import {
   parseCollection,
   parseDeepLink,
   resolveCollectionUrl,
+  trimTrailingSlashes,
   MAX_COLLECTION_BYTES,
   type Collection,
   type DeepLinkAction,
@@ -26,43 +27,23 @@ export interface DeepLinkOutcome {
   message?: string;
 }
 
+async function fetchCollection(url: string): Promise<Collection> {
+  const target = resolveCollectionUrl(url);
+  if (!target) throw new Error("This collection URL is not supported.");
+  const response = await fetch(target, { redirect: "follow", credentials: "omit" });
+  if (!response.ok) throw new Error(`Could not download the collection (HTTP ${response.status}).`);
+  const text = await response.text();
+  if (text.length > MAX_COLLECTION_BYTES) throw new Error("The collection is too large.");
+  const collection = parseCollection(text);
+  if (!collection) {
+    throw new Error("The file is not a valid openehr-explorer.json collection.");
+  }
+  return collection;
+}
+
 export const useDeepLinkStore = defineStore("deepLink", () => {
   const pending = ref<PendingDeepLink | null>(null);
   const error = ref<string | null>(null);
-
-  async function fetchCollection(url: string): Promise<Collection> {
-    const target = resolveCollectionUrl(url);
-    if (!target) throw new Error("This collection URL is not supported.");
-    const response = await fetch(target, { redirect: "follow", credentials: "omit" });
-    if (!response.ok)
-      throw new Error(`Could not download the collection (HTTP ${response.status}).`);
-    const text = await response.text();
-    if (text.length > MAX_COLLECTION_BYTES) throw new Error("The collection is too large.");
-    const collection = parseCollection(text);
-    if (!collection) {
-      throw new Error("The file is not a valid openehr-explorer.json collection.");
-    }
-    return collection;
-  }
-
-  // A link that launches the app on its very first run arrives before the
-  // consent question is answered; hold its count until then (OEH-178).
-  const deferredOpens: { action: string; src: string }[] = [];
-
-  /** Consent-gated; counts the open, never the query, server or collection. */
-  function trackOpen(props: { action: string; src: string }) {
-    if (!useSettingsStore().settings.analytics_consent_asked) {
-      deferredOpens.push(props);
-      return;
-    }
-    void useAnalytics().track("deep_link_opened", props);
-  }
-
-  function flushDeferredAnalytics() {
-    for (const props of deferredOpens.splice(0)) {
-      void useAnalytics().track("deep_link_opened", props);
-    }
-  }
 
   /** Parse an incoming link and, if valid, queue it for confirmation. Never applies anything. */
   async function receive(raw: string): Promise<void> {
@@ -105,7 +86,7 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
     const serverStore = useServerStore();
     if (action.kind === "add-server") {
       const existing = serverStore.profiles.find(
-        (p) => p.base_url.replace(/\/+$/, "") === action.baseUrl,
+        (p) => trimTrailingSlashes(p.base_url) === action.baseUrl,
       );
       if (existing) {
         serverStore.setActiveServer(existing.id);
