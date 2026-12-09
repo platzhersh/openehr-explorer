@@ -17,25 +17,40 @@ const KEYWORDS = new Set(
   ).split(" "),
 );
 
-// Alternation order matters: comments and strings first, then paths, then words.
-const TOKEN =
-  /(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^']|'')*'|"(?:[^"]|"")*")|(\$[A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*(?:\/[\w[\]'.,:\-=]+)+|[A-Za-z_]\w*\/)|([A-Za-z_]\w*)|([\s\S])/g;
+// Each rule is a small sticky regex tried in order at the current position.
+const RULES: [AqlTokenKind, RegExp][] = [
+  ["comment", /--[^\n]*|\/\*[\s\S]*?\*\//y],
+  ["string", /'(?:[^']|'')*'|"(?:[^"]|"")*"/y],
+  ["param", /\$[A-Za-z_]\w*/y],
+  ["number", /\d+(?:\.\d+)?/y],
+  ["path", /[A-Za-z_]\w*\/[\w[\]'.,:\-=/]*/y],
+  ["keyword", /[A-Za-z_]\w*/y],
+];
 
 export function tokenizeAql(text: string): AqlToken[] {
   const tokens: AqlToken[] = [];
   const push = (kind: AqlTokenKind, value: string) => {
     const last = tokens[tokens.length - 1];
-    if (last && last.kind === kind && kind === "text") last.text += value;
+    if (kind === "text" && last?.kind === "text") last.text += value;
     else tokens.push({ kind, text: value });
   };
-  for (const m of text.matchAll(TOKEN)) {
-    if (m[1] !== undefined) push("comment", m[1]);
-    else if (m[2] !== undefined) push("string", m[2]);
-    else if (m[3] !== undefined) push("param", m[3]);
-    else if (m[4] !== undefined) push("number", m[4]);
-    else if (m[5] !== undefined) push("path", m[5]);
-    else if (m[6] !== undefined) push(KEYWORDS.has(m[6].toLowerCase()) ? "keyword" : "text", m[6]);
-    else push("text", m[7]);
+  let pos = 0;
+  while (pos < text.length) {
+    let matched = false;
+    for (const [kind, re] of RULES) {
+      re.lastIndex = pos;
+      const m = re.exec(text);
+      if (!m) continue;
+      const isKeyword = kind === "keyword" && KEYWORDS.has(m[0].toLowerCase());
+      push(kind === "keyword" && !isKeyword ? "text" : kind, m[0]);
+      pos += m[0].length;
+      matched = true;
+      break;
+    }
+    if (!matched) {
+      push("text", text[pos]);
+      pos++;
+    }
   }
   return tokens;
 }
