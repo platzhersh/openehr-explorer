@@ -43,7 +43,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       },
       {
         title: "Linux ARM64 and Arch support",
-        description: "ARM64 Linux builds are now available, and Arch Linux and Omarchy are supported.",
+        description:
+          "ARM64 Linux builds are now available, and Arch Linux and Omarchy are supported.",
       },
       {
         title: "More resilient storage",
