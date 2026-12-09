@@ -521,7 +521,7 @@ const navGroups = [
           <li><strong>Summary:</strong> Method, URL, duration, timestamp</li>
           <li><strong>Request Headers:</strong> Key-value table with copy buttons</li>
           <li><strong>Request Body:</strong> Shown for POST/PUT requests in Tree/Raw/FLAT views</li>
-          <li><strong>Copy as curl:</strong> One-click to copy a complete curl command that reproduces the exact request</li>
+          <li><strong>Copy as code:</strong> Copy any request as curl, Python (<a href="https://oehrpy.dev/">oehrpy</a> or requests), or JavaScript (fetch). Credentials become environment variables (<code>CDR_USER</code> / <code>CDR_PASSWORD</code> or <code>CDR_TOKEN</code>), never real values. The attribution comment can be turned off in Settings.</li>
         </ul>
 
         <h4>Response Tab</h4>
@@ -542,7 +542,7 @@ const navGroups = [
         <ul>
           <li><strong>Debugging:</strong> See exactly what was sent when a composition was rejected with 422</li>
           <li><strong>Learning:</strong> Understand what a CREATE EHR request looks like (method, URL, body, response)</li>
-          <li><strong>Reproduction:</strong> Copy as curl to reproduce requests in CI or external tools</li>
+          <li><strong>Reproduction:</strong> Copy as code to reproduce requests in scripts, CI or external tools</li>
           <li><strong>Verification:</strong> Verify that stored compositions contain correct FLAT path values</li>
         </ul>
 

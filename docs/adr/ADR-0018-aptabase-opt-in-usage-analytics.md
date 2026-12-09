@@ -238,7 +238,7 @@ gated; see the **Session-counter carveout** section above.
 | `tour_started` | yes | `tour_id` | Tour completion-rate denominator |
 | `documentation_opened` | yes | — | Docs engagement (shortcut + sidebar) |
 | `inspector_toggled` | yes | `state` (`collapsed`/`half`/`expanded`) | Request-inspector usage |
-| `inspector_curl_copied` | yes | — | "Copy as curl" usage |
+| `inspector_snippet_copied` | yes | `language`: curl \| oehrpy \| requests \| fetch | "Copy as code" usage |
 | `inspector_cleared` | yes | — | Request-log clearing |
 | `server_switched` | yes | `server_type` | Multi-server usage |
 | `panel_search_used` | yes | `view` (`template`/`composition`), `tab` (the open tab, e.g. `tree`/`opt`/`json`/`flat` or `pretty`/`json`/`flat`/`versions`) | In-panel search (Ctrl/Cmd+F) adoption, per view tab |

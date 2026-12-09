@@ -33,12 +33,23 @@ pub struct InstrumentedResponse {
     pub body: String,
 }
 
+/// Drop a sensitive header's value. `Authorization` keeps its scheme (never the
+/// credential) so "Copy as code" can emit the right placeholder (OEH-177).
+fn redact_value(name: &str, value: &str) -> String {
+    if name.eq_ignore_ascii_case("authorization") {
+        if let Some((scheme @ ("Basic" | "Bearer"), _)) = value.split_once(' ') {
+            return format!("{scheme} [REDACTED]");
+        }
+    }
+    "[REDACTED]".to_string()
+}
+
 fn redact_headers(headers: &HashMap<String, String>) -> HashMap<String, String> {
     headers
         .iter()
         .map(|(k, v)| {
             if SENSITIVE_HEADERS.contains(&k.to_lowercase().as_str()) {
-                (k.clone(), "[REDACTED]".to_string())
+                (k.clone(), redact_value(k, v))
             } else {
                 (k.clone(), v.clone())
             }
@@ -187,4 +198,24 @@ pub async fn send_instrumented(
         headers: response_headers,
         body,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redact_value;
+
+    #[test]
+    fn keeps_only_the_auth_scheme() {
+        assert_eq!(
+            redact_value("authorization", "Basic dXNlcjpwdw=="),
+            "Basic [REDACTED]"
+        );
+        assert_eq!(
+            redact_value("Authorization", "Bearer abc.def"),
+            "Bearer [REDACTED]"
+        );
+        assert_eq!(redact_value("authorization", "secret-token"), "[REDACTED]");
+        assert_eq!(redact_value("authorization", "ApiKey secret"), "[REDACTED]");
+        assert_eq!(redact_value("cookie", "Bearer secret"), "[REDACTED]");
+    }
 }

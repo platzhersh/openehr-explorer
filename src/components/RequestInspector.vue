@@ -3,7 +3,6 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import {
   useInspectorStore,
   extractPath,
-  generateCurl,
   formatTimestamp,
   entryStatusClass,
   entryStatusLabel,
@@ -16,6 +15,8 @@ import JsonTreeNode from "./JsonTreeNode.vue";
 import JsonViewer from "./JsonViewer.vue";
 import XmlViewer from "./XmlViewer.vue";
 import BashViewer from "./BashViewer.vue";
+import { generateSnippet, SNIPPET_LANGUAGES, type SnippetLanguage } from "../lib/snippets";
+import { useSettingsStore } from "../stores/settings";
 import CompassIcon from "./CompassIcon.vue";
 import TrashIcon from "./TrashIcon.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -179,7 +180,20 @@ const requestMarkupKind = computed<"xml" | "html" | null>(() => {
   return null;
 });
 
-const curlCommand = computed(() => (selected.value ? generateCurl(selected.value) : ""));
+const settingsStore = useSettingsStore();
+const storedLanguage = localStorage.getItem("inspector-snippet-language");
+const snippetLanguage = ref<SnippetLanguage>(
+  SNIPPET_LANGUAGES.find((l) => l.id === storedLanguage)?.id ?? "curl",
+);
+watch(snippetLanguage, (v) => localStorage.setItem("inspector-snippet-language", v));
+
+const snippet = computed(() =>
+  selected.value
+    ? generateSnippet(snippetLanguage.value, selected.value, {
+        attribution: settingsStore.settings.snippet_attribution,
+      })
+    : "",
+);
 
 // Auto-switch to XML tab when XML response is detected
 watch(isResponseXml, (isXml) => {
@@ -448,13 +462,40 @@ function doClear() {
               </div>
 
               <div class="detail-section">
-                <div class="section-header">cURL Command</div>
+                <div class="section-header">Copy as code</div>
+                <div class="snippet-tabs" role="group" aria-label="Snippet language">
+                  <button
+                    v-for="language in SNIPPET_LANGUAGES"
+                    :key="language.id"
+                    type="button"
+                    :class="['tab-btn-sm', { active: snippetLanguage === language.id }]"
+                    :aria-pressed="snippetLanguage === language.id"
+                    @click="snippetLanguage = language.id"
+                  >
+                    {{ language.label }}
+                  </button>
+                </div>
                 <div class="curl-container">
                   <BashViewer
-                    :code="curlCommand"
-                    copy-title="Copy as curl"
-                    @copied="analytics.track('inspector_curl_copied')"
+                    v-if="snippetLanguage === 'curl'"
+                    :code="snippet"
+                    copy-title="Copy snippet"
+                    @copied="
+                      analytics.track('inspector_snippet_copied', { language: snippetLanguage })
+                    "
                   />
+                  <div v-else class="code-snippet">
+                    <CopyButton
+                      :text="snippet"
+                      title="Copy snippet"
+                      size="md"
+                      variant="bordered"
+                      @copied="
+                        analytics.track('inspector_snippet_copied', { language: snippetLanguage })
+                      "
+                    />
+                    <pre>{{ snippet }}</pre>
+                  </div>
                 </div>
               </div>
             </template>
@@ -1156,7 +1197,29 @@ function doClear() {
   overflow: hidden;
 }
 
-/* cURL command view */
+/* Copy as code view */
+.snippet-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.code-snippet {
+  position: relative;
+}
+.code-snippet pre {
+  margin: 0;
+  padding: 10px 40px 10px 12px;
+  overflow: auto;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.code-snippet :deep(.copy-icon-wrap) {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
 .curl-container {
   border: 1px solid var(--color-border);
   border-radius: 4px;
