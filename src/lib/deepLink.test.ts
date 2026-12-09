@@ -121,6 +121,14 @@ describe("resolveCollectionUrl", () => {
       "https://raw.githubusercontent.com/o/r/dev/openehr-explorer.json",
     );
   });
+  it("handles tree subdirectories and blob files", () => {
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/team/a")).toBe(
+      "https://raw.githubusercontent.com/o/r/main/team/a/openehr-explorer.json",
+    );
+    expect(resolveCollectionUrl("https://github.com/o/r/blob/main/x/c.json")).toBe(
+      "https://raw.githubusercontent.com/o/r/main/x/c.json",
+    );
+  });
   it("passes other https URLs through and refuses http", () => {
     expect(resolveCollectionUrl("https://example.org/c.json")).toBe("https://example.org/c.json");
     expect(resolveCollectionUrl("http://example.org/c.json")).toBeNull();
@@ -138,5 +146,12 @@ describe("parseCollection", () => {
     for (const bad of ["nope", "[]", '{"queries":[]}', '{"queries":[{"name":"a"}]}']) {
       expect(parseCollection(bad)).toBeNull();
     }
+  });
+});
+
+describe("credential parameter names", () => {
+  it("are rejected regardless of case", () => {
+    expect(parseDeepLink("openehr-explorer://open-query?aql=SELECT+1&Password=x").ok).toBe(false);
+    expect(parseDeepLink("openehr-explorer://open-query?aql=SELECT+1&TOKEN=x").ok).toBe(false);
   });
 });
