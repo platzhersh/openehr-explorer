@@ -47,7 +47,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       {
         title: "More resilient storage",
         description:
-          "If the Windows config folder can't be created, the app uses another per-user folder and tells you about storage errors instead of failing silently.",
+          "If the Windows config folder can't be created, the app tries another per-user folder, and a failed server-profile save now shows an error instead of failing silently.",
       },
     ],
   },
