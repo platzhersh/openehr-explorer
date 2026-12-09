@@ -1,7 +1,8 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
+    <title>Badge render</title>
     <style>
       html, body { margin: 0; background: transparent; }
       #app { display: inline-block; padding: 8px; }
@@ -11,7 +12,7 @@
     <div id="app"></div>
     <script type="module">
       import { createApp } from "vue";
-      import Badge from "/website/src/components/vue/OpenInExplorerBadge.vue";
+      import Badge from "../../website/src/components/vue/OpenInExplorerBadge.vue";
       createApp(Badge).mount("#app");
       document.body.dataset.ready = "1";
     </script>
