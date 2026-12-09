@@ -10,6 +10,12 @@
 
 export const SHARE_BASE_URL = "https://openehr-explorer.dev/q";
 export const MAX_SHARED_AQL = 20_000;
+// Largest JSON a valid payload can have: every UTF-16 unit of the query escaped
+// as `\uXXXX` (6 bytes), plus room for the title, template id and keys.
+export const MAX_SHARED_JSON_BYTES = MAX_SHARED_AQL * 6 + 3_000;
+// Compressed input is fed in small chunks: some webviews inflate a whole input
+// chunk before returning any of it, which would defeat the output limit.
+const INPUT_CHUNK = 1024;
 const MAX_FIELD = 200;
 
 export interface SharedQuery {
@@ -54,8 +60,13 @@ async function pipe(
   limit = Number.POSITIVE_INFINITY,
 ) {
   const writer = stream.writable.getWriter();
-  void writer.write(bytes as BufferSource).catch(() => undefined);
-  void writer.close().catch(() => undefined);
+  let stopped = false;
+  const feed = (async () => {
+    for (let at = 0; at < bytes.length && !stopped; at += INPUT_CHUNK) {
+      await writer.write(bytes.subarray(at, at + INPUT_CHUNK) as BufferSource);
+    }
+    if (!stopped) await writer.close();
+  })().catch(() => undefined);
   const reader = stream.readable.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -64,12 +75,14 @@ async function pipe(
     if (done) break;
     total += value.length;
     if (total > limit) {
+      stopped = true;
       void reader.cancel().catch(() => undefined);
       void writer.abort().catch(() => undefined);
       throw new SharedQueryTooLargeError();
     }
     chunks.push(value);
   }
+  await feed;
   const out = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) {
@@ -85,6 +98,7 @@ export async function encodeSharedQuery(query: SharedQuery): Promise<string> {
   if (query.title) wire.n = query.title.slice(0, MAX_FIELD);
   if (query.template) wire.t = query.template.slice(0, MAX_FIELD);
   const json = new TextEncoder().encode(JSON.stringify(wire));
+  if (json.length > MAX_SHARED_JSON_BYTES) throw new SharedQueryTooLargeError();
   if (typeof CompressionStream === "undefined") return `p.${toBase64Url(json)}`;
   return `z.${toBase64Url(await pipe(json, new CompressionStream("deflate-raw")))}`;
 }
@@ -98,9 +112,9 @@ export async function decodeSharedQuery(payload: string): Promise<SharedQuery | 
     let bytes: Uint8Array;
     if (kind === "p") bytes = body;
     else if (kind === "z" && typeof DecompressionStream !== "undefined") {
-      bytes = await pipe(body, new DecompressionStream("deflate-raw"), MAX_SHARED_AQL * 4);
+      bytes = await pipe(body, new DecompressionStream("deflate-raw"), MAX_SHARED_JSON_BYTES);
     } else return null;
-    if (bytes.length > MAX_SHARED_AQL * 4) return null;
+    if (bytes.length > MAX_SHARED_JSON_BYTES) return null;
     const wire = JSON.parse(new TextDecoder().decode(bytes)) as Partial<Wire>;
     if (typeof wire.q !== "string" || !wire.q.trim() || wire.q.length > MAX_SHARED_AQL) return null;
     const out: SharedQuery = { aql: wire.q };
