@@ -19,7 +19,7 @@ const KEYWORDS = new Set(
 
 // Alternation order matters: comments and strings first, then paths, then words.
 const TOKEN =
-  /(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^']|'')*'|"(?:[^"]|"")*")|(\$[A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*(?:\/[\w\[\]'.,:\-=]+)+|[A-Za-z_]\w*\/)|([A-Za-z_]\w*)|([\s\S])/g;
+  /(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:[^']|'')*'|"(?:[^"]|"")*")|(\$[A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*(?:\/[\w[\]'.,:\-=]+)+|[A-Za-z_]\w*\/)|([A-Za-z_]\w*)|([\s\S])/g;
 
 export function tokenizeAql(text: string): AqlToken[] {
   const tokens: AqlToken[] = [];
