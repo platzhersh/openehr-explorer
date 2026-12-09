@@ -182,23 +182,26 @@ export function buildDeepLink(action: string, params: Record<string, string | nu
  * folder, a `blob/<ref>/<file>` URL to that file; any other https URL is fetched
  * as is. Returns `null` for hosts we won't read.
  */
+function githubRawUrl(pathname: string): string | null {
+  const [owner, repo, kind, ref, ...rest] = pathname.split("/").filter(Boolean);
+  if (!owner || !repo) return null;
+  const name = repo.replace(/\.git$/, "");
+  // Branch names containing "/" are not supported.
+  if (![owner, name, ref ?? "", ...rest].every((s) => /^[\w.-]*$/.test(s))) return null;
+  const base = `https://raw.githubusercontent.com/${owner}/${name}`;
+  // blob/<ref>/<path>: that file.
+  if (kind === "blob" && ref && rest.length > 0) return `${base}/${ref}/${rest.join("/")}`;
+  // tree/<ref>/<folder>: openehr-explorer.json in it; otherwise the repo root.
+  const isTree = kind === "tree" && !!ref;
+  const folder = isTree ? rest.join("/") : "";
+  const prefix = folder ? `${folder}/` : "";
+  return `${base}/${isTree ? ref : "HEAD"}/${prefix}openehr-explorer.json`;
+}
+
 export function resolveCollectionUrl(raw: string): string | null {
   const url = safeHttpUrl(raw);
   if (url?.protocol !== "https:") return null;
-  if (url.hostname === "github.com") {
-    const [owner, repo, kind, ref, ...rest] = url.pathname.split("/").filter(Boolean);
-    if (!owner || !repo) return null;
-    const name = repo.replace(/\.git$/, "");
-    const raw = `https://raw.githubusercontent.com/${owner}/${name}`;
-    // blob/<ref>/<path>: that file. tree/<ref>/<folder>: openehr-explorer.json in it.
-    // Branch names containing "/" are not supported.
-    if (![owner, name, ref ?? "", ...rest].every((s) => /^[\w.-]*$/.test(s))) return null;
-    if (kind === "blob" && ref && rest.length > 0) return `${raw}/${ref}/${rest.join("/")}`;
-    const folder = kind === "tree" && ref ? rest.join("/") : "";
-    const branch = kind === "tree" && ref ? ref : "HEAD";
-    return `${raw}/${branch}/${folder ? `${folder}/` : ""}openehr-explorer.json`;
-  }
-  return url.toString();
+  return url.hostname === "github.com" ? githubRawUrl(url.pathname) : url.toString();
 }
 
 export interface CollectionQuery {
