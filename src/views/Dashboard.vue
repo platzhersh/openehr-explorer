@@ -108,6 +108,10 @@ watch(
         <button type="button" class="btn btn-primary" @click="router.push('/servers')">
           + Add Your First Server
         </button>
+        <p>
+          No CDR yet? <router-link to="/servers">Try a sandbox</router-link> and run your first
+          query in a couple of minutes.
+        </p>
       </template>
       <template v-else>
         <h3>No server selected</h3>

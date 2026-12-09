@@ -84,6 +84,8 @@ export type AnalyticsEvent =
   | "server_connection_failed"
   | "server_connection_tested"
   | "server_profile_created"
+  // A sandbox preset was set up (OEH-175). `preset`: fixed `SandboxPresetId`.
+  | "sandbox_preset_used"
   | "server_profile_updated"
   | "server_profile_deleted"
   // --- dashboard (OEH-17) ---

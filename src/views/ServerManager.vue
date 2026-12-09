@@ -2,7 +2,11 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { apiRoot, customApiPrefixLabel } from "../lib/apiPath";
 import { ref, onMounted } from "vue";
+import { useRouter } from "vue-router";
 import { useServerStore, type ServerProfile } from "../stores/server";
+import SandboxPresets from "../components/SandboxPresets.vue";
+import { presetProfile, type SandboxPreset, type SandboxPresetId } from "../lib/sandboxPresets";
+import { useSandboxStarter } from "../composables/useSandboxStarter";
 import { useAnalytics } from "../composables/useAnalytics";
 import ServerFormDialog from "../components/ServerFormDialog.vue";
 import TourReplayButton from "../components/TourReplayButton.vue";
@@ -29,7 +33,42 @@ onMounted(async () => {
   }
 });
 
+const router = useRouter();
+const { seedSandbox } = useSandboxStarter();
+const dialogPreset = ref<SandboxPresetId | null>(null);
+const presetBusy = ref<SandboxPresetId | null>(null);
+const presetError = ref<string | null>(null);
+
+// Presets without credentials connect in one click and open the AQL editor;
+// the others open the form prefilled.
+async function selectPreset(preset: SandboxPreset) {
+  presetError.value = null;
+  if (preset.auth !== "none") {
+    newProfile();
+    dialogPreset.value = preset.id;
+    return;
+  }
+  presetBusy.value = preset.id;
+  try {
+    const profile = presetProfile(preset, crypto.randomUUID());
+    await serverStore.saveProfile(profile);
+    serverStore.setActiveServer(profile.id);
+    void analytics.track("server_profile_created", {
+      server_type: profile.server_type,
+      auth_method: "none",
+      has_api_path_prefix: "no",
+    });
+    await seedSandbox(profile.id, preset.id);
+    await router.push("/aql");
+  } catch (e) {
+    presetError.value = `Could not set up ${preset.name}: ${String(e)}`;
+  } finally {
+    presetBusy.value = null;
+  }
+}
+
 function newProfile() {
+  dialogPreset.value = null;
   dialogProfile.value = null;
   dialogOpen.value = true;
 }
@@ -317,14 +356,21 @@ async function openApiRoot(profile: ServerProfile) {
           <h3>No servers configured</h3>
           <p>Add a server profile to connect to an openEHR CDR.</p>
           <p>
-            No CDR of your own yet? Try a free hosted sandbox &mdash; see{{ " " }}
+            No CDR of your own yet? Start with a sandbox below, or see{{ " " }}
             <a :href="SANDBOX_DOCS_URL" @click.prevent="openSandboxDocs">Setting Up a Sandbox</a>.
           </p>
+          <p v-if="presetError" class="error-msg" role="alert">{{ presetError }}</p>
+          <SandboxPresets :busy="presetBusy" @select="selectPreset" />
         </div>
       </div>
     </div>
 
-    <ServerFormDialog :open="dialogOpen" :profile="dialogProfile" @close="closeDialog" />
+    <ServerFormDialog
+      :open="dialogOpen"
+      :profile="dialogProfile"
+      :preset="dialogPreset"
+      @close="closeDialog"
+    />
   </div>
 </template>
 

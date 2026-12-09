@@ -238,6 +238,7 @@ gated; see the **Session-counter carveout** section above.
 | `tour_started` | yes | `tour_id` | Tour completion-rate denominator |
 | `documentation_opened` | yes | — | Docs engagement (shortcut + sidebar) |
 | `inspector_toggled` | yes | `state` (`collapsed`/`half`/`expanded`) | Request-inspector usage |
+| `sandbox_preset_used` | yes | `preset`: fixed preset id | Which sandboxes get used (OEH-175) |
 | `inspector_snippet_copied` | yes | `language`: curl \| oehrpy \| requests \| fetch | "Copy as code" usage |
 | `inspector_cleared` | yes | — | Request-log clearing |
 | `server_switched` | yes | `server_type` | Multi-server usage |
