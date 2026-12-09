@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildShareUrl, decodeSharedQuery, encodeSharedQuery, payloadFromHash } from "./shareLink";
+import {
+  buildShareUrl,
+  decodeSharedQuery,
+  encodeSharedQuery,
+  MAX_SHARED_AQL,
+  payloadFromHash,
+  SharedQueryTooLargeError,
+} from "./shareLink";
 import { tokenizeAql } from "./aqlHighlight";
 
 describe("shareLink", () => {
@@ -61,5 +68,28 @@ describe("tokenizeAql", () => {
         .map((t) => t.text)
         .join(""),
     ).toBe(text);
+  });
+
+  it("refuses to encode queries over the limit but accepts the boundary", async () => {
+    const atLimit = "SELECT 1".padEnd(MAX_SHARED_AQL, " ");
+    expect(await decodeSharedQuery(await encodeSharedQuery({ aql: atLimit }))).toEqual({
+      aql: atLimit,
+    });
+    await expect(encodeSharedQuery({ aql: `${atLimit} ` })).rejects.toBeInstanceOf(
+      SharedQueryTooLargeError,
+    );
+  });
+
+  it("rejects a payload that inflates past the limit", async () => {
+    const bomb = JSON.stringify({ q: "x".repeat(MAX_SHARED_AQL * 10) });
+    const stream = new CompressionStream("deflate-raw");
+    const writer = stream.writable.getWriter();
+    void writer.write(new TextEncoder().encode(bomb));
+    void writer.close();
+    const bytes = new Uint8Array(await new Response(stream.readable).arrayBuffer());
+    let bin = "";
+    for (const b of bytes) bin += String.fromCodePoint(b);
+    const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    expect(await decodeSharedQuery(`z.${b64}`)).toBeNull();
   });
 });

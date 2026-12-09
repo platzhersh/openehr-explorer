@@ -39,14 +39,48 @@ function fromBase64Url(text: string): Uint8Array {
   return Uint8Array.from(binary, (c) => c.codePointAt(0) ?? 0);
 }
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream) {
+/** Thrown when a query is too long to share (or a payload inflates past the limit). */
+export class SharedQueryTooLargeError extends Error {
+  constructor() {
+    super("Query is too long to share.");
+  }
+}
+
+// Reads incrementally and aborts as soon as the output passes `limit`, so a
+// small, highly repetitive payload cannot inflate into a huge buffer.
+async function pipe(
+  bytes: Uint8Array,
+  stream: CompressionStream | DecompressionStream,
+  limit = Number.POSITIVE_INFINITY,
+) {
   const writer = stream.writable.getWriter();
   void writer.write(bytes as BufferSource).catch(() => undefined);
   void writer.close().catch(() => undefined);
-  return new Uint8Array(await new Response(stream.readable).arrayBuffer());
+  const reader = stream.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) {
+      void reader.cancel().catch(() => undefined);
+      void writer.abort().catch(() => undefined);
+      throw new SharedQueryTooLargeError();
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
 }
 
 export async function encodeSharedQuery(query: SharedQuery): Promise<string> {
+  if (query.aql.length > MAX_SHARED_AQL) throw new SharedQueryTooLargeError();
   const wire: Wire = { q: query.aql };
   if (query.title) wire.n = query.title.slice(0, MAX_FIELD);
   if (query.template) wire.t = query.template.slice(0, MAX_FIELD);
@@ -64,7 +98,7 @@ export async function decodeSharedQuery(payload: string): Promise<SharedQuery | 
     let bytes: Uint8Array;
     if (kind === "p") bytes = body;
     else if (kind === "z" && typeof DecompressionStream !== "undefined") {
-      bytes = await pipe(body, new DecompressionStream("deflate-raw"));
+      bytes = await pipe(body, new DecompressionStream("deflate-raw"), MAX_SHARED_AQL * 4);
     } else return null;
     if (bytes.length > MAX_SHARED_AQL * 4) return null;
     const wire = JSON.parse(new TextDecoder().decode(bytes)) as Partial<Wire>;
