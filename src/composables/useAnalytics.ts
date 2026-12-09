@@ -76,6 +76,9 @@ export type AnalyticsEvent =
   | "update_failed"
   | "credential_error"
   | "startup_error"
+  // Local persistence failures (profile save etc.). Props: `operation` (fixed
+  // enum) and `os_error` (numeric OS code, 0 if none); never paths or messages.
+  | "storage_error"
   // --- server ---
   | "server_connected"
   | "server_connection_failed"

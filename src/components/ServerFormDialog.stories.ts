@@ -26,11 +26,13 @@ const API_ROOT_PROFILE: ServerProfile = {
   api_path_prefix: "",
 };
 
-function render(profile: ServerProfile | null) {
+function render(profile: ServerProfile | null, extraInvoke?: (cmd: string) => unknown) {
   return () => ({
     components: { ServerFormDialog },
     setup() {
       mockTauriStores((cmd) => {
+        const extra = extraInvoke?.(cmd);
+        if (extra !== undefined) return extra;
         if (cmd === "get_credential_backend") return "encrypted_file";
         if (cmd === "test_unsaved_connection") return "Connected successfully (HTTP 200)";
       });
@@ -172,5 +174,66 @@ export const EmptyPrefixShownAsSlash: Story = {
     await expect(canvas.getByTestId("api-root-preview")).toHaveTextContent(
       "https://cdr.example.com/openehr/v1/ehr",
     );
+  },
+};
+
+export const SaveFailedConfigDirError: Story = {
+  render: render(null, (cmd) => {
+    if (cmd === "get_config_dir") return String.raw`C:\Users\user\AppData\Roaming\openehr-explorer`;
+    if (cmd === "save_server_profile") {
+      // Mirrors the backend message on a Windows (German locale) Store install
+      // where the config directory could not be written.
+      throw new Error(
+        String.raw`cannot write C:\Users\user\AppData\Roaming\openehr-explorer\profiles.json: ` +
+          "Das System kann den angegebenen Pfad nicht finden. (os error 3)",
+      );
+    }
+  }),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Saving fails because the config directory is unwritable. The error names the exact path and the OS error code instead of a bare 'path not found'.",
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(await canvas.findByLabelText("Name"), "Local EHRBase");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    const error = await canvas.findByText(/Save failed:/);
+    await expect(error).toHaveTextContent("cannot write");
+    await expect(error).toHaveTextContent("profiles.json");
+    await expect(error).toHaveTextContent("(os error 3)");
+    // The dialog tells the user which folder to create by hand.
+    await expect(await canvas.findByTestId("save-failure-hint")).toHaveTextContent(
+      String.raw`AppData\Roaming\openehr-explorer`,
+    );
+  },
+};
+
+export const SaveFailedKeyMismatchHasNoFolderHint: Story = {
+  render: render(null, (cmd) => {
+    if (cmd === "get_config_dir") return String.raw`C:\Users\user\AppData\Roaming\openehr-explorer`;
+    if (cmd === "save_server_profile") {
+      throw new Error(
+        String.raw`encryption key file C:\Users\user\AppData\Roaming\openehr-explorer\.key differs from the loaded key; restart the app`,
+      );
+    }
+  }),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A key mismatch needs an app restart, so the 'create this folder' hint must not appear.",
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(await canvas.findByLabelText("Name"), "Local EHRBase");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(await canvas.findByText(/restart the app/)).toBeVisible();
+    await expect(canvas.queryByTestId("save-failure-hint")).toBeNull();
   },
 };

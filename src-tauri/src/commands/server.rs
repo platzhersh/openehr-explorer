@@ -418,7 +418,11 @@ fn save_stored_profiles(profiles: &[StoredProfile]) -> Result<(), String> {
         profiles: profiles.to_vec(),
     };
     let data = serde_json::to_string_pretty(&store).map_err(|e| e.to_string())?;
-    fs::write(&path, &data).map_err(|e| e.to_string())?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("cannot create config dir {}: {e}", parent.display()))?;
+    }
+    fs::write(&path, &data).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     harden_file_permissions(&path);
     Ok(())
 }
