@@ -192,6 +192,9 @@ gated; see the **Session-counter carveout** section above.
 | `server_connection_failed` | yes | `server_type`, `auth_method`, `reason` (`auth`/`not_found`/`tls`/`timeout`/`network`/`server_error`/`other`) | Onboarding/compatibility failures by CDR. Reason is derived from the error, never the message |
 | `server_connection_tested` | yes | `server_type`, `auth_method`, `outcome`, `reason` (on error) | Test Connection button in the profile form |
 | `api_error` | yes | `server_type`, `category` (`ehr`/`composition`/`directory`/`contribution`/`query`/`template`/`admin`/`other`), `method`, `status_class` (`4xx`/`5xx`/`network`) | Which CDRs fail on which endpoint family. Deduped per tuple and capped at 20 per session; derived from the request log, no URLs/IDs/messages |
+| `update_failed` | yes | `stage` (`check`/`install`/`relaunch`), `reason` (as `server_connection_failed`) | Updater failures that are otherwise only shown in the UI. Deduped, shared cap of 10 per session with the two events below |
+| `credential_error` | yes | `operation` (`store`/`read`), `backend` (`os_keychain`/`encrypted_file`/`unknown`) | Keychain / encrypted-file failures when saving a profile or reading stored secrets |
+| `startup_error` | yes | `stage` (`profiles`), `reason` | Profile load failure at launch (e.g. corrupt `profiles.json`); reported once settings, and so consent, have loaded |
 | `server_profile_created` | yes | `server_type`, `auth_method`, `has_api_path_prefix` (`yes`/`no`) | New profile writes by CDR platform; non-standard deployments |
 | `server_profile_updated` | yes | `server_type`, `auth_method`, `has_api_path_prefix` | Profile-edit activity |
 | `server_profile_deleted` | yes | — | Profile churn |

@@ -70,6 +70,12 @@ export type AnalyticsEvent =
   // endpoint enum), `method`, `status_class` (4xx | 5xx | network). Deduped on
   // that tuple and capped per session; never URLs, IDs or messages.
   | "api_error"
+  // Failures shown in the UI but not crashes (OEH-171). Props are fixed enums:
+  // `update_failed` { stage, reason }, `credential_error` { operation, backend },
+  // `startup_error` { stage, reason }. Deduped and capped per session.
+  | "update_failed"
+  | "credential_error"
+  | "startup_error"
   // --- server ---
   | "server_connected"
   | "server_connection_failed"

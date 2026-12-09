@@ -3,6 +3,9 @@ import {
   bucketDurationMs,
   bucketRowCount,
   classifyConnectionError,
+  classifyCredentialBackend,
+  createDedupeLimiter,
+  isCredentialError,
   endpointCategory,
   errorStatusClass,
   majorMinor,
@@ -109,5 +112,41 @@ describe("upgradedFromVersion", () => {
   });
   it("is null on a same-version relaunch, even if last_seen_version is stale", () => {
     expect(upgradedFromVersion("0.10.3", "0.9.0", "0.10.3")).toBeNull();
+  });
+});
+
+describe("classifyCredentialBackend", () => {
+  it("maps known backends and everything else to unknown", () => {
+    expect(classifyCredentialBackend("os_keychain")).toBe("os_keychain");
+    expect(classifyCredentialBackend("encrypted_file")).toBe("encrypted_file");
+    expect(classifyCredentialBackend("/home/alice/secret")).toBe("unknown");
+    expect(classifyCredentialBackend(null)).toBe("unknown");
+  });
+});
+
+describe("isCredentialError", () => {
+  it.each([
+    ["Keychain store error: denied", true],
+    ["Keychain vault is corrupt: eof", true],
+    ["Encryption key not loaded", true],
+    ["Decryption error: bad tag", true],
+    ["Server name is required", false],
+  ])("%s -> %s", (message, expected) => {
+    expect(isCredentialError(message)).toBe(expected);
+    expect(isCredentialError(new Error(message))).toBe(expected);
+  });
+
+  it("is false for non-text values", () => {
+    expect(isCredentialError(42)).toBe(false);
+  });
+});
+
+describe("createDedupeLimiter", () => {
+  it("accepts each key once and stops at the cap", () => {
+    const allow = createDedupeLimiter(2);
+    expect(allow("a")).toBe(true);
+    expect(allow("a")).toBe(false);
+    expect(allow("b")).toBe(true);
+    expect(allow("c")).toBe(false);
   });
 });

@@ -2,6 +2,8 @@ import { defineStore } from "pinia";
 import { ref, shallowRef } from "vue";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { reportFailure } from "../lib/failureReport";
+import { classifyConnectionError } from "../lib/analyticsProps";
 import { useAnalytics } from "../composables/useAnalytics";
 
 export type UpdateCheckStatus = "idle" | "checking" | "up-to-date" | "available" | "error";
@@ -47,6 +49,7 @@ export const useUpdateStore = defineStore("update", () => {
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
       status.value = "error";
+      reportFailure("update_failed", { stage: "check", reason: classifyConnectionError(err) });
     }
   }
 
@@ -62,6 +65,7 @@ export const useUpdateStore = defineStore("update", () => {
     downloadedBytes.value = 0;
     totalBytes.value = 0;
 
+    let stage: "install" | "relaunch" = "install";
     try {
       await update.value.downloadAndInstall((event) => {
         if (event.event === "Started") {
@@ -72,10 +76,12 @@ export const useUpdateStore = defineStore("update", () => {
       });
       // On macOS/Linux the current binary has been replaced; relaunch to pick
       // up the new version. On Windows the NSIS installer takes over.
+      stage = "relaunch";
       await relaunch();
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
       downloading.value = false;
+      reportFailure("update_failed", { stage, reason: classifyConnectionError(err) });
     }
   }
 
