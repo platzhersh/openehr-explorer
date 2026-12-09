@@ -4,7 +4,10 @@
 //
 //   openehr-explorer://open-query?aql=…&title=…&template=…&src=badge
 //   openehr-explorer://add-server?name=…&url=https://…&type=ehrbase&prefix=/rest/openehr/v1&src=…
+//   openehr-explorer://add-sandbox?preset=ferroehr_public&src=docs
 //   openehr-explorer://open-collection?url=https://github.com/org/repo&src=…
+
+import { SANDBOX_PRESETS, type SandboxPresetId } from "./sandboxPresets";
 
 export const DEEP_LINK_SCHEME = "openehr-explorer:";
 
@@ -26,6 +29,7 @@ export type DeepLinkAction =
       apiPathPrefix: string | null;
       src: string | null;
     }
+  | { kind: "add-sandbox"; presetId: SandboxPresetId; src: string | null }
   | { kind: "open-collection"; url: string; src: string | null };
 
 export type DeepLinkResult = { ok: true; action: DeepLinkAction } | { ok: false; error: string };
@@ -131,6 +135,14 @@ function parseAddServer(params: Params, src: Src): DeepLinkResult {
   };
 }
 
+// A preset is chosen by id only: the link carries no URL or credentials, so it
+// can only ever point at a sandbox the app already knows.
+function parseAddSandbox(params: Params, src: Src): DeepLinkResult {
+  const preset = SANDBOX_PRESETS.find((p) => p.id === params.get("preset"));
+  if (!preset) return fail("Unknown sandbox preset.");
+  return { ok: true, action: { kind: "add-sandbox", presetId: preset.id, src } };
+}
+
 function parseOpenCollection(params: Params, src: Src): DeepLinkResult {
   const url = safeHttpUrl(params.get("url"));
   if (url?.protocol !== "https:") return fail("The collection URL must be https.");
@@ -140,6 +152,7 @@ function parseOpenCollection(params: Params, src: Src): DeepLinkResult {
 const PARSERS: Record<string, (params: Params, src: Src) => DeepLinkResult> = {
   "open-query": parseOpenQuery,
   "add-server": parseAddServer,
+  "add-sandbox": parseAddSandbox,
   "open-collection": parseOpenCollection,
 };
 

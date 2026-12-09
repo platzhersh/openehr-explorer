@@ -2,10 +2,15 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { apiRoot, customApiPrefixLabel } from "../lib/apiPath";
 import { ref, onMounted } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useServerStore, type ServerProfile } from "../stores/server";
 import SandboxPresets from "../components/SandboxPresets.vue";
-import { presetProfile, type SandboxPreset, type SandboxPresetId } from "../lib/sandboxPresets";
+import {
+  presetProfile,
+  SANDBOX_PRESETS,
+  type SandboxPreset,
+  type SandboxPresetId,
+} from "../lib/sandboxPresets";
 import { useSandboxStarter } from "../composables/useSandboxStarter";
 import { useAnalytics } from "../composables/useAnalytics";
 import ServerFormDialog from "../components/ServerFormDialog.vue";
@@ -34,6 +39,7 @@ onMounted(async () => {
 });
 
 const router = useRouter();
+const route = useRoute();
 const { seedSandbox } = useSandboxStarter();
 const dialogPreset = ref<SandboxPresetId | null>(null);
 const presetBusy = ref<SandboxPresetId | null>(null);
@@ -66,6 +72,23 @@ async function selectPreset(preset: SandboxPreset) {
     presetBusy.value = null;
   }
 }
+
+// `/servers?sandbox=<preset id>` comes from an `add-sandbox` deep link (OEH-181):
+// run the same flow as clicking the preset, then drop the query.
+onMounted(async () => {
+  const id = route.query.sandbox;
+  if (typeof id !== "string") return;
+  await router.replace({ path: route.path });
+  const preset = SANDBOX_PRESETS.find((p) => p.id === id);
+  if (!preset) return;
+  await serverStore.loadProfiles();
+  const existing = serverStore.profiles.find((p) => p.base_url === preset.base_url);
+  if (existing) {
+    serverStore.setActiveServer(existing.id);
+    return;
+  }
+  await selectPreset(preset);
+});
 
 function newProfile() {
   dialogPreset.value = null;
