@@ -78,6 +78,71 @@ function parseSrc(value: string | null): string | null {
   return SRC_PATTERN.test(v) ? v : null;
 }
 
+type Params = URLSearchParams;
+type Src = string | null;
+
+/** Strip trailing slashes with a plain scan (a `/\/+$/` regex backtracks on long runs). */
+export function trimTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end--;
+  return value.slice(0, end);
+}
+
+function parseOpenQuery(params: Params, src: Src): DeepLinkResult {
+  const aql = cleanText(params.get("aql"), MAX_AQL_LENGTH + 1);
+  if (!aql.trim()) return fail("The link contains no query.");
+  if (aql.length > MAX_AQL_LENGTH) return fail("The query in the link is too long.");
+  const template = params.get("template")?.trim() ?? "";
+  return {
+    ok: true,
+    action: {
+      kind: "open-query",
+      aql,
+      title: cleanText(params.get("title"), MAX_NAME_LENGTH).trim(),
+      template: TEMPLATE_PATTERN.test(template) ? template : null,
+      src,
+    },
+  };
+}
+
+function validPrefix(prefix: string | null): boolean {
+  return prefix === null || (PREFIX_PATTERN.test(prefix) && !prefix.includes(".."));
+}
+
+function parseAddServer(params: Params, src: Src): DeepLinkResult {
+  const url = safeHttpUrl(params.get("url"));
+  if (!url) return fail("The server URL must be a plain http(s) URL without credentials.");
+  if (url.search || url.hash) return fail("The server URL must not contain a query or fragment.");
+  const serverType = (params.get("type") ?? "generic") as DeepLinkServerType;
+  if (!SERVER_TYPES.includes(serverType)) return fail("Unknown server type.");
+  const prefix = params.get("prefix");
+  if (!validPrefix(prefix)) return fail("Invalid API path prefix.");
+  const name = cleanText(params.get("name"), MAX_NAME_LENGTH).trim() || url.host;
+  return {
+    ok: true,
+    action: {
+      kind: "add-server",
+      name,
+      baseUrl: trimTrailingSlashes(`${url.origin}${url.pathname}`),
+      serverType,
+      apiPathPrefix: prefix,
+      src,
+    },
+  };
+}
+
+function parseOpenCollection(params: Params, src: Src): DeepLinkResult {
+  const url = safeHttpUrl(params.get("url"));
+  if (url?.protocol !== "https:") return fail("The collection URL must be https.");
+  return { ok: true, action: { kind: "open-collection", url: url.toString(), src } };
+}
+
+const PARSERS: Record<string, (params: Params, src: Src) => DeepLinkResult> = {
+  "open-query": parseOpenQuery,
+  "add-server": parseAddServer,
+  "open-collection": parseOpenCollection,
+};
+
 export function parseDeepLink(raw: string): DeepLinkResult {
   const input = raw.trim();
   if (input.length > MAX_AQL_LENGTH + 2_000) return fail("The link is too long.");
@@ -88,59 +153,18 @@ export function parseDeepLink(raw: string): DeepLinkResult {
   const hashAt = rest.indexOf("#");
   const withoutHash = hashAt === -1 ? rest : rest.slice(0, hashAt);
   const queryAt = withoutHash.indexOf("?");
-  const actionName = (queryAt === -1 ? withoutHash : withoutHash.slice(0, queryAt))
-    .replace(/\/+$/, "")
-    .toLowerCase();
+  const actionName = trimTrailingSlashes(
+    queryAt === -1 ? withoutHash : withoutHash.slice(0, queryAt),
+  ).toLowerCase();
   const params = new URLSearchParams(queryAt === -1 ? "" : withoutHash.slice(queryAt + 1));
 
-  for (const name of CREDENTIAL_PARAMS) {
-    if (params.has(name)) return fail("Links must not contain credentials.");
+  if (CREDENTIAL_PARAMS.some((name) => params.has(name))) {
+    return fail("Links must not contain credentials.");
   }
-  const src = parseSrc(params.get("src"));
-
-  switch (actionName) {
-    case "open-query": {
-      const aql = cleanText(params.get("aql"), MAX_AQL_LENGTH + 1);
-      if (!aql.trim()) return fail("The link contains no query.");
-      if (aql.length > MAX_AQL_LENGTH) return fail("The query in the link is too long.");
-      const template = params.get("template")?.trim() ?? "";
-      return {
-        ok: true,
-        action: {
-          kind: "open-query",
-          aql,
-          title: cleanText(params.get("title"), MAX_NAME_LENGTH).trim(),
-          template: TEMPLATE_PATTERN.test(template) ? template : null,
-          src,
-        },
-      };
-    }
-    case "add-server": {
-      const url = safeHttpUrl(params.get("url"));
-      if (!url) return fail("The server URL must be a plain http(s) URL without credentials.");
-      if (url.search || url.hash)
-        return fail("The server URL must not contain a query or fragment.");
-      const serverType = (params.get("type") ?? "generic") as DeepLinkServerType;
-      if (!SERVER_TYPES.includes(serverType)) return fail("Unknown server type.");
-      const prefixRaw = params.get("prefix");
-      if (prefixRaw !== null && (!PREFIX_PATTERN.test(prefixRaw) || prefixRaw.includes(".."))) {
-        return fail("Invalid API path prefix.");
-      }
-      const baseUrl = `${url.origin}${url.pathname}`.replace(/\/+$/, "");
-      const name = cleanText(params.get("name"), MAX_NAME_LENGTH).trim() || url.host;
-      return {
-        ok: true,
-        action: { kind: "add-server", name, baseUrl, serverType, apiPathPrefix: prefixRaw, src },
-      };
-    }
-    case "open-collection": {
-      const url = safeHttpUrl(params.get("url"));
-      if (!url || url.protocol !== "https:") return fail("The collection URL must be https.");
-      return { ok: true, action: { kind: "open-collection", url: url.toString(), src } };
-    }
-    default:
-      return fail("Unknown link action.");
-  }
+  const parser = Object.prototype.hasOwnProperty.call(PARSERS, actionName)
+    ? PARSERS[actionName]
+    : undefined;
+  return parser ? parser(params, parseSrc(params.get("src"))) : fail("Unknown link action.");
 }
 
 /** Build a link; the inverse of `parseDeepLink`. */
@@ -159,7 +183,7 @@ export function buildDeepLink(action: string, params: Record<string, string | nu
  */
 export function resolveCollectionUrl(raw: string): string | null {
   const url = safeHttpUrl(raw);
-  if (!url || url.protocol !== "https:") return null;
+  if (url?.protocol !== "https:") return null;
   if (url.hostname === "github.com") {
     const [owner, repo, kind, ref] = url.pathname.split("/").filter(Boolean);
     if (!owner || !repo) return null;
