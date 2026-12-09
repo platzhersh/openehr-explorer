@@ -2,7 +2,7 @@
 
 A query collection that lives in git, so everyone on the team runs the same AQL.
 
-[![Open in openEHR Explorer](https://openehr-explorer.dev/badge/open-in-explorer.svg)](https://openehr-explorer.dev/open.html?action=open-collection&url=https%3A%2F%2Fgithub.com%2Fplatzhersh%2Fopenehr-explorer%2Ftree%2Fmain%2Fexamples%2Fteam-collection&src=readme)
+[![Open in openEHR Explorer](https://openehr-explorer.dev/badge/open-in-explorer.png)](https://openehr-explorer.dev/open.html?action=open-collection&url=https%3A%2F%2Fgithub.com%2Fplatzhersh%2Fopenehr-explorer%2Ftree%2Fmain%2Fexamples%2Fteam-collection&src=readme)
 
 Click the badge. openEHR Explorer opens, shows what it would import, and adds the queries to your saved queries after you confirm. No server is included: pick your own server profile, then run a query.
 
