@@ -211,3 +211,29 @@ export const SaveFailedConfigDirError: Story = {
     );
   },
 };
+
+export const SaveFailedKeyMismatchHasNoFolderHint: Story = {
+  render: render(null, (cmd) => {
+    if (cmd === "get_config_dir") return String.raw`C:\Users\user\AppData\Roaming\openehr-explorer`;
+    if (cmd === "save_server_profile") {
+      throw new Error(
+        String.raw`encryption key file C:\Users\user\AppData\Roaming\openehr-explorer\.key differs from the loaded key; restart the app`,
+      );
+    }
+  }),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A key mismatch needs an app restart, so the 'create this folder' hint must not appear.",
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.type(await canvas.findByLabelText("Name"), "Local EHRBase");
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await expect(await canvas.findByText(/restart the app/)).toBeVisible();
+    await expect(canvas.queryByTestId("save-failure-hint")).toBeNull();
+  },
+};

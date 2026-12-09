@@ -287,8 +287,12 @@ async function save() {
     // Only the numeric OS error code is reported, never the message (it holds paths).
     const osError = Number(/os error (\d+)/i.exec(String(e))?.[1] ?? 0);
     void analytics.track("storage_error", { operation: "save_server_profile", os_error: osError });
-    const dir = await invoke<string>("get_config_dir").catch(() => null);
-    if (session === formSession) saveFailureDir.value = dir;
+    // Folder advice only fits directory/write failures, not e.g. an encryption-key
+    // mismatch (which needs an app restart; creating a folder can't help).
+    if (/cannot (create config dir|write) /.test(String(e))) {
+      const dir = await invoke<string>("get_config_dir").catch(() => null);
+      if (session === formSession) saveFailureDir.value = dir;
+    }
   } finally {
     saving.value = false;
   }
