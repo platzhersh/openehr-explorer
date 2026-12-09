@@ -34,8 +34,6 @@ export const WHATS_NEW: WhatsNewEntry[] = [
         title: "Example compositions for templates",
         description:
           "The Template Browser has a new Example tab that generates a sample composition for the selected template, in the format, data type and detail level you choose.",
-        tourId: "templates",
-        routePath: "/templates",
       },
       {
         title: "Sidebar icons",
@@ -49,7 +47,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       {
         title: "More resilient storage",
         description:
-          "If the config folder isn't writable, the app falls back to one that is and tells you about storage errors instead of failing silently.",
+          "If the Windows config folder can't be created, the app uses another per-user folder and tells you about storage errors instead of failing silently.",
       },
     ],
   },
