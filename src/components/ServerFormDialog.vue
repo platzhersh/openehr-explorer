@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
+import { invoke } from "@tauri-apps/api/core";
 import { useServerStore, type ServerProfile, type ServerProfileInput } from "../stores/server";
 import { useSettingsStore } from "../stores/settings";
 import { useAnalytics } from "../composables/useAnalytics";
@@ -7,6 +8,7 @@ import { classifyConnectionError } from "../lib/analyticsProps";
 import SearchableSelect, { type SearchableSelectOption } from "./SearchableSelect.vue";
 import LockIcon from "./LockIcon.vue";
 import CollapsibleSection from "./CollapsibleSection.vue";
+import CopyButton from "./CopyButton.vue";
 import TerminologyServerSelect from "./TerminologyServerSelect.vue";
 import { apiRoot, customApiPrefixLabel, DEFAULT_API_PATH_PREFIX } from "../lib/apiPath";
 import { useEscapeKey } from "../composables/useEscapeKey";
@@ -54,6 +56,9 @@ const apiPrefixSummary = computed(
 const editingExistingId = ref<string | null>(null);
 const testResult = ref<string | null>(null);
 const testError = ref<string | null>(null);
+// Folder the app tried to save into; set only after a failed save so the user
+// can create it by hand (e.g. Store/locked-down Windows installs).
+const saveFailureDir = ref<string | null>(null);
 const urlValidationError = ref<string | null>(null);
 const urlValidationWarning = ref<string | null>(null);
 const saving = ref(false);
@@ -256,6 +261,7 @@ async function save() {
   };
   testResult.value = null;
   testError.value = null;
+  saveFailureDir.value = null;
   saving.value = true;
   try {
     await serverStore.saveProfile(form.value);
@@ -273,6 +279,7 @@ async function save() {
     // Only the numeric OS error code is reported, never the message (it holds paths).
     const osError = Number(/os error (\d+)/i.exec(String(e))?.[1] ?? 0);
     void analytics.track("storage_error", { operation: "save_server_profile", os_error: osError });
+    saveFailureDir.value = await invoke<string>("get_config_dir").catch(() => null);
   } finally {
     saving.value = false;
   }
@@ -614,6 +621,17 @@ useEscapeKey(() => props.open, handleClose);
 
           <div v-if="testResult" class="test-result success">{{ testResult }}</div>
           <div v-if="testError" class="test-result error">{{ testError }}</div>
+          <div v-if="saveFailureDir" class="test-result hint" data-testid="save-failure-hint">
+            <p>
+              The profile couldn't be saved to the app's data folder. Create this folder yourself in
+              File Explorer (or check that antivirus or folder permissions aren't blocking it), then
+              press Save again:
+            </p>
+            <p class="hint-path">
+              <code>{{ saveFailureDir }}</code>
+              <CopyButton :text="saveFailureDir" title="Copy folder path" />
+            </p>
+          </div>
 
           <div class="dialog-actions">
             <button type="button" class="btn" @click="testConnection">Test Connection</button>
@@ -763,6 +781,22 @@ useEscapeKey(() => props.open, handleClose);
   background: rgba(255, 107, 107, 0.1);
   color: var(--color-error);
   border: 1px solid var(--color-error);
+}
+
+.test-result.hint {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+}
+.test-result.hint p {
+  margin: 0 0 6px;
+}
+.hint-path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 !important;
+  word-break: break-all;
 }
 
 .validation-message {

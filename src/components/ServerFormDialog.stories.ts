@@ -179,6 +179,7 @@ export const EmptyPrefixShownAsSlash: Story = {
 
 export const SaveFailedConfigDirError: Story = {
   render: render(null, (cmd) => {
+    if (cmd === "get_config_dir") return "C:\\Users\\user\\AppData\\Roaming\\openehr-explorer";
     if (cmd === "save_server_profile") {
       // Mirrors the backend message on a Windows (German locale) Store install
       // where the config directory could not be written.
@@ -204,5 +205,9 @@ export const SaveFailedConfigDirError: Story = {
     await expect(error).toHaveTextContent("cannot write");
     await expect(error).toHaveTextContent("profiles.json");
     await expect(error).toHaveTextContent("(os error 3)");
+    // The dialog tells the user which folder to create by hand.
+    await expect(await canvas.findByTestId("save-failure-hint")).toHaveTextContent(
+      "AppData\\Roaming\\openehr-explorer",
+    );
   },
 };
