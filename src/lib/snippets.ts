@@ -80,7 +80,7 @@ function parseJson(body: string | null): unknown {
 const ESCAPED_QUOTE = String.raw`'\''`;
 
 function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", ESCAPED_QUOTE)}'`;
+  return `'${value.split("'").join(ESCAPED_QUOTE)}'`;
 }
 
 function curl(r: Normalised): string {
@@ -347,7 +347,7 @@ function javascript(r: Normalised): string {
     const body =
       json === undefined
         ? quote(r.body)
-        : `JSON.stringify(${JSON.stringify(json, null, 2).replaceAll("\n", "\n  ")})`;
+        : `JSON.stringify(${JSON.stringify(json, null, 2).split("\n").join("\n  ")})`;
     lines.push(`  body: ${body},`);
   }
   lines.push(
