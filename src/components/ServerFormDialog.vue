@@ -798,11 +798,11 @@ useEscapeKey(() => props.open, handleClose);
 
 .form-help a {
   color: var(--color-primary);
-  text-decoration: none;
+  text-decoration: underline;
 }
 
 .form-help a:hover {
-  text-decoration: underline;
+  text-decoration-thickness: 2px;
 }
 
 .form-help code {
