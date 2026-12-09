@@ -5,7 +5,7 @@ import { useServerStore } from "../stores/server";
 import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stores/query";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
-import { serializeCollection } from "../lib/deepLink";
+import { parseCollection, serializeCollection } from "../lib/deepLink";
 import { buildShareUrl, SharedQueryTooLargeError } from "../lib/shareLink";
 import { bucketDurationMs, bucketRowCount } from "../lib/analyticsProps";
 import { useVirtualList } from "../composables/useVirtualList";
@@ -200,6 +200,7 @@ async function runQuery() {
   }
 }
 
+const exportError = ref<string | null>(null);
 const shareState = ref<"idle" | "copied" | "failed" | "toolong">("idle");
 let shareTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -297,14 +298,20 @@ async function exportResults(format: "csv" | "json") {
 // file a team commits to git, and what the "Open in openEHR Explorer" badge imports.
 async function exportCollection() {
   if (queryStore.savedQueries.length === 0) return;
-  const path = await saveTextFile(
-    serializeCollection("Query collection", queryStore.savedQueries),
-    {
-      defaultFileName: "openehr-explorer.json",
-      filterName: "Query collection",
-      extensions: ["json"],
-    },
-  );
+  const content = serializeCollection("Query collection", queryStore.savedQueries);
+  // Don't write a file the importer would reject: an empty query, too many
+  // queries or an oversized file would fail the whole import for a teammate.
+  if (!parseCollection(content)) {
+    exportError.value =
+      "Can't export: every saved query needs a name and a query (up to 20,000 characters), and a collection holds at most 200 queries.";
+    return;
+  }
+  exportError.value = null;
+  const path = await saveTextFile(content, {
+    defaultFileName: "openehr-explorer.json",
+    filterName: "Query collection",
+    extensions: ["json"],
+  });
   if (path) void analytics.track("aql_collection_exported");
 }
 
@@ -364,6 +371,7 @@ const editorStyle = computed(() => ({
             Export
           </button>
         </div>
+        <p v-if="exportError" class="export-error" role="alert">{{ exportError }}</p>
         <div ref="savedListEl" class="saved-list" @scroll="onSavedScroll">
           <div
             class="saved-list-inner"
@@ -1002,5 +1010,11 @@ const editorStyle = computed(() => ({
   font-size: 11px;
   max-height: 200px;
   overflow-y: auto;
+}
+.export-error {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--color-error);
 }
 </style>

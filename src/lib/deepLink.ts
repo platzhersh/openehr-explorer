@@ -187,7 +187,9 @@ function githubRawUrl(pathname: string): string | null {
   if (!owner || !repo) return null;
   const name = repo.replace(/\.git$/, "");
   // Branch names containing "/" are not supported.
-  if (![owner, name, ref ?? "", ...rest].every((s) => /^[\w.-]*$/.test(s))) return null;
+  // Segments may be percent-encoded ("team%20queries"), but never as a slash or backslash.
+  const SAFE_SEGMENT = /^(?:[\w.-]|%(?!2[fF]|5[cC])[0-9A-Fa-f]{2})*$/;
+  if (![owner, name, ref ?? "", ...rest].every((s) => SAFE_SEGMENT.test(s))) return null;
   const base = `https://raw.githubusercontent.com/${owner}/${name}`;
   // blob/<ref>/<path>: that file.
   if (kind === "blob" && ref && rest.length > 0) return `${base}/${ref}/${rest.join("/")}`;

@@ -111,7 +111,12 @@ describe("resolveCollectionUrl", () => {
     expect(resolveCollectionUrl("https://github.com/o/r/blob/main/q/my.json")).toBe(
       "https://raw.githubusercontent.com/o/r/main/q/my.json",
     );
-    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%20b")).toBeNull();
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%20b")).toBe(
+      "https://raw.githubusercontent.com/o/r/main/a%20b/openehr-explorer.json",
+    );
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%2Fb")).toBeNull();
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%5Cb")).toBeNull();
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%zz")).toBeNull();
   });
   it("passes other https URLs through and refuses http", () => {
     expect(resolveCollectionUrl("https://example.org/c.json")).toBe("https://example.org/c.json");

@@ -655,6 +655,11 @@ const navGroups = [
     openehr-explorer.json     # &#123; "name": "...", "queries": [&#123; "name": "...", "query": "..." &#125;] &#125;
   .gitignore</code></pre>
         <p>
+          The badge downloads the file from GitHub without signing in, so the collection must be readable without
+          authentication, for example in a public repository. A private repository will not work, even if your
+          colleague has cloned it.
+        </p>
+        <p>
           To create the file, save your queries in the AQL Runner and click <strong>Export</strong> in the Saved Queries
           panel. Edit the JSON by hand afterwards if you like; it is plain text, so it reviews well in a pull request.
         </p>

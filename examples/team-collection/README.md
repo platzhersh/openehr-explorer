@@ -8,12 +8,14 @@ Click the badge. openEHR Explorer opens, shows what it would import, and adds th
 
 ## Files
 
-| File | Purpose |
-|---|---|
+| File                    | Purpose                                                         |
+| ----------------------- | --------------------------------------------------------------- |
 | `openehr-explorer.json` | The collection: `{ "name", "queries": [{ "name", "query" }] }`. |
-| `.gitignore` | Keeps exports and local `.env` files out of the repo. |
+| `.gitignore`            | Keeps exports and local `.env` files out of the repo.           |
 
 ## Use it for your own team
+
+The badge fetches the file from GitHub without signing in, so the collection must be readable without authentication (for example a public repository). Private repositories are not supported.
 
 1. Copy this folder into your repo (or put `openehr-explorer.json` at its root).
 2. Edit the queries, or save queries in the AQL Runner and use **Export** to write the file.
