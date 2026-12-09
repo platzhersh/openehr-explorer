@@ -796,6 +796,15 @@ useEscapeKey(() => props.open, handleClose);
   line-height: 1.4;
 }
 
+.form-help a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+
+.form-help a:hover {
+  text-decoration: underline;
+}
+
 .form-help code {
   font-family: var(--font-mono, monospace);
   color: var(--color-text-secondary);
