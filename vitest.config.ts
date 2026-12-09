@@ -28,15 +28,16 @@ export default defineConfig({
           }),
           storybookTest({ configDir: ".storybook" }),
         ],
+        // Vite only discovers a dependency when a story first imports it. On a cold cache (CI) that
+        // triggers "optimized dependencies changed. reloading" mid-run, which aborts the run with
+        // "Vitest failed to find the current suite". List such dependencies here so they are
+        // pre-bundled up front.
+        optimizeDeps: { include: ["@tauri-apps/plugin-deep-link"] },
         test: {
           name: "storybook",
           browser: {
             enabled: true,
             headless: true,
-            // CI runners are slow to start the story iframe while Vite optimises dependencies on
-            // first load; the 60s default sporadically failed unrelated stories ("iframe did not
-            // become ready").
-            connectTimeout: 180_000,
             provider: playwright({
               launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
               // CopyButton stories exercise the Clipboard API, which headless Chromium blocks by default.
