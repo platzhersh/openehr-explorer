@@ -23,7 +23,9 @@ export default defineConfig({
       {
         // Every story as a real-browser test, including its `play` function (ADR-0035).
         plugins: [
-          vue({ template: { compilerOptions: { isCustomElement: (tag) => tag.startsWith("mb-") } } }),
+          vue({
+            template: { compilerOptions: { isCustomElement: (tag) => tag.startsWith("mb-") } },
+          }),
           storybookTest({ configDir: ".storybook" }),
         ],
         test: {
@@ -31,6 +33,10 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
+            // CI runners are slow to start the story iframe while Vite optimises dependencies on
+            // first load; the 60s default sporadically failed unrelated stories ("iframe did not
+            // become ready").
+            connectTimeout: 180_000,
             provider: playwright({
               launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
               // CopyButton stories exercise the Clipboard API, which headless Chromium blocks by default.
