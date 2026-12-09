@@ -10,12 +10,12 @@ use commands::{
 };
 #[cfg(not(target_os = "macos"))]
 use tauri::menu::HELP_SUBMENU_ID;
+use tauri::Manager;
 use tauri::{
     image::Image,
     menu::{AboutMetadata, AboutMetadataBuilder, Menu, MenuItem, MenuItemKind, PredefinedMenuItem},
     Emitter,
 };
-use tauri::Manager;
 use tauri_plugin_aptabase::EventTracker;
 #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
 use tauri_plugin_deep_link::DeepLinkExt;
