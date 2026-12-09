@@ -33,6 +33,7 @@ const form = ref<GlobalSettings>({
   last_launched_version: null,
   send_user_agent: true,
   snippet_attribution: true,
+  heard_about_us_asked: false,
 });
 const saving = ref(false);
 const saveResult = ref<string | null>(null);

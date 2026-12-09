@@ -8,6 +8,9 @@ import {
   type Collection,
   type DeepLinkAction,
 } from "../lib/deepLink";
+import { normalizeSource } from "../lib/attribution";
+import { useAnalytics } from "../composables/useAnalytics";
+import { useSettingsStore } from "./settings";
 import { useQueryStore, type SavedQuery } from "./query";
 import { useServerStore } from "./server";
 
@@ -42,6 +45,25 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
     return collection;
   }
 
+  // A link that launches the app on its very first run arrives before the
+  // consent question is answered; hold its count until then (OEH-178).
+  const deferredOpens: { action: string; src: string }[] = [];
+
+  /** Consent-gated; counts the open, never the query, server or collection. */
+  function trackOpen(props: { action: string; src: string }) {
+    if (!useSettingsStore().settings.analytics_consent_asked) {
+      deferredOpens.push(props);
+      return;
+    }
+    void useAnalytics().track("deep_link_opened", props);
+  }
+
+  function flushDeferredAnalytics() {
+    for (const props of deferredOpens.splice(0)) {
+      void useAnalytics().track("deep_link_opened", props);
+    }
+  }
+
   /** Parse an incoming link and, if valid, queue it for confirmation. Never applies anything. */
   async function receive(raw: string): Promise<void> {
     error.value = null;
@@ -51,6 +73,7 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
       pending.value = null;
       return;
     }
+    trackOpen({ action: parsed.action.kind, src: normalizeSource(parsed.action.src) });
     try {
       pending.value =
         parsed.action.kind === "open-collection"
@@ -126,5 +149,5 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
     return { route: "/aql", message: `Imported ${added} of ${collection.queries.length} queries.` };
   }
 
-  return { pending, error, receive, dismiss, apply };
+  return { pending, error, receive, dismiss, apply, flushDeferredAnalytics };
 });

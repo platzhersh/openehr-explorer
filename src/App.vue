@@ -22,6 +22,8 @@ import RequestInspector from "./components/RequestInspector.vue";
 import UpdateNotification from "./components/UpdateNotification.vue";
 import AnalyticsConsentDialog from "./components/AnalyticsConsentDialog.vue";
 import DeepLinkDialog from "./components/DeepLinkDialog.vue";
+import HeardAboutDialog from "./components/HeardAboutDialog.vue";
+import { heardAboutProps } from "./lib/attribution";
 import { useDeepLinkStore } from "./stores/deepLink";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import FeatureTourOverlay from "./components/FeatureTourOverlay.vue";
@@ -33,6 +35,7 @@ import { reportFailure } from "./lib/failureReport";
 // `analytics_consent_asked` flag: shown once, then the flag flips to true
 // and the dialog never appears again.
 const showAnalyticsConsent = ref(false);
+const showHeardAbout = ref(false);
 
 // App version, fetched once on launch — feeds both the What's New gate and
 // the modal's "dismiss up to this version" call.
@@ -141,6 +144,21 @@ async function handleConsentDecision(accepted: boolean) {
     analytics_consent_asked: true,
   });
   await emitLaunchEvents();
+  deepLinkStore.flushDeferredAnalytics();
+  // The attribution question comes after consent is decided, only when the
+  // user opted in, and ahead of What's New / tours so modals never stack.
+  if (accepted && !settingsStore.settings.heard_about_us_asked) {
+    showHeardAbout.value = true;
+    return;
+  }
+  checkWhatsNewAndTours();
+}
+
+async function finishHeardAbout(answer: { channel: string; other: string } | null) {
+  showHeardAbout.value = false;
+  const props = answer ? heardAboutProps(answer.channel, answer.other) : null;
+  if (props) void analytics.track("heard_about_us", props);
+  await settingsStore.saveSettings({ ...settingsStore.settings, heard_about_us_asked: true });
   checkWhatsNewAndTours();
 }
 
@@ -208,6 +226,7 @@ watch(terminologyReady, (ready) => {
     route.name === "terminology" &&
     settingsStore.loaded &&
     !showAnalyticsConsent.value &&
+    !showHeardAbout.value &&
     !whatsNewStore.visible
   ) {
     tourStore.maybeAutoStart("terminology");
@@ -285,7 +304,13 @@ onUnmounted(() => {
 watch(
   () => route.name,
   async (name) => {
-    if (!settingsStore.loaded || showAnalyticsConsent.value || whatsNewStore.visible) return;
+    if (
+      !settingsStore.loaded ||
+      showAnalyticsConsent.value ||
+      showHeardAbout.value ||
+      whatsNewStore.visible
+    )
+      return;
     await nextTick();
     maybeAutoStartRoute(name as string | undefined);
   },
@@ -321,6 +346,11 @@ watch(
       v-if="showAnalyticsConsent"
       @accept="handleConsentDecision(true)"
       @decline="handleConsentDecision(false)"
+    />
+    <HeardAboutDialog
+      v-if="showHeardAbout"
+      @submit="finishHeardAbout($event)"
+      @skip="finishHeardAbout(null)"
     />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
     <FeatureTourOverlay />
