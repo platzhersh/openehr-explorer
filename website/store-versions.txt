@@ -3,3 +3,4 @@
 # (which rejects redirecting URLs). One version per line, without the "v".
 # Old versions stay listed so existing Store submissions keep a valid URL.
 0.12.1
+0.13.0
