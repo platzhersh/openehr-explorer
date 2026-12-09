@@ -92,4 +92,10 @@ describe("tokenizeAql", () => {
     const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     expect(await decodeSharedQuery(`z.${b64}`)).toBeNull();
   });
+
+  it("round-trips a query whose JSON is far larger than the query", async () => {
+    const aql = `SELECT 1 --${"\u0001".repeat(MAX_SHARED_AQL - 11)}`;
+    expect(aql.length).toBe(MAX_SHARED_AQL);
+    expect(await decodeSharedQuery(await encodeSharedQuery({ aql }))).toEqual({ aql });
+  });
 });
