@@ -166,8 +166,9 @@ export function classifyCredentialBackend(value: unknown): CredentialBackend {
  * message itself is never sent.
  */
 export function isCredentialError(message: unknown): boolean {
-  const text =
-    typeof message === "string" ? message : message instanceof Error ? message.message : "";
+  let text = "";
+  if (typeof message === "string") text = message;
+  else if (message instanceof Error) text = message.message;
   return /keychain|vault|encryption|decryption|cipher/i.test(text);
 }
 

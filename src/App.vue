@@ -10,7 +10,11 @@ import { useUpdateStore } from "./stores/update";
 import { useTourStore } from "./stores/tour";
 import { useWhatsNewStore } from "./stores/whatsNew";
 import { useAnalytics } from "./composables/useAnalytics";
-import { updateCheckResult, upgradedFromVersion } from "./lib/analyticsProps";
+import {
+  classifyConnectionError,
+  updateCheckResult,
+  upgradedFromVersion,
+} from "./lib/analyticsProps";
 import { pathForShortcutKey } from "./lib/navShortcuts";
 import AppSidebar from "./components/AppSidebar.vue";
 import ServerSwitcher from "./components/ServerSwitcher.vue";
@@ -21,7 +25,6 @@ import FeatureTourOverlay from "./components/FeatureTourOverlay.vue";
 import WhatsNewModal from "./components/WhatsNewModal.vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { reportFailure } from "./lib/failureReport";
-import { classifyConnectionError } from "./lib/analyticsProps";
 
 // First-run consent dialog visibility. Driven by the persisted
 // `analytics_consent_asked` flag: shown once, then the flag flips to true
