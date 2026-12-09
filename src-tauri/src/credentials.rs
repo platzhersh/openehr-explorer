@@ -432,11 +432,18 @@ impl CredentialManager {
         Ok(())
     }
 
-    /// Make sure the on-disk key matches `key`, restoring it if the file (or
-    /// the whole config dir) disappeared after the key was cached.
+    /// Make sure the on-disk key matches `key`. A genuinely missing (or
+    /// corrupt) key file is restored from the cached key. A readable,
+    /// well-formed key that *differs* is never overwritten: existing
+    /// `credentials.enc` entries may depend on it, so the save is refused.
     fn ensure_file_key_persisted(config_dir: &std::path::Path, key: &[u8]) -> Result<(), String> {
-        match fs::read(config_dir.join(".key")) {
+        let key_path = config_dir.join(".key");
+        match fs::read(&key_path) {
             Ok(data) if data == key => Ok(()),
+            Ok(data) if data.len() == 32 => Err(format!(
+                "encryption key file {} differs from the loaded key; restart the app",
+                key_path.display()
+            )),
             _ => Self::write_file_key(config_dir, key),
         }
     }

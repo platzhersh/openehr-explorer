@@ -59,6 +59,9 @@ const testError = ref<string | null>(null);
 // Folder the app tried to save into; set only after a failed save so the user
 // can create it by hand (e.g. Store/locked-down Windows installs).
 const saveFailureDir = ref<string | null>(null);
+// Bumped whenever the form is (re)initialised so a late folder lookup from an
+// earlier session can't resurrect the hint on a fresh form.
+let formSession = 0;
 const urlValidationError = ref<string | null>(null);
 const urlValidationWarning = ref<string | null>(null);
 const saving = ref(false);
@@ -138,6 +141,7 @@ watch(
 );
 
 function initNewForm() {
+  formSession++;
   form.value = {
     id: crypto.randomUUID(),
     name: "",
@@ -157,6 +161,7 @@ function initNewForm() {
 }
 
 function initEditForm(profile: ServerProfile) {
+  formSession++;
   // Convert public profile to input form. Secret fields are empty
   // (user must re-enter them to change; otherwise backend keeps existing secrets).
   form.value = {
@@ -264,6 +269,7 @@ async function save() {
   testResult.value = null;
   testError.value = null;
   saveFailureDir.value = null;
+  const session = formSession;
   saving.value = true;
   try {
     await serverStore.saveProfile(form.value);
@@ -281,7 +287,8 @@ async function save() {
     // Only the numeric OS error code is reported, never the message (it holds paths).
     const osError = Number(/os error (\d+)/i.exec(String(e))?.[1] ?? 0);
     void analytics.track("storage_error", { operation: "save_server_profile", os_error: osError });
-    saveFailureDir.value = await invoke<string>("get_config_dir").catch(() => null);
+    const dir = await invoke<string>("get_config_dir").catch(() => null);
+    if (session === formSession) saveFailureDir.value = dir;
   } finally {
     saving.value = false;
   }
