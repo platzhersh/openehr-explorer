@@ -130,11 +130,9 @@ pub fn config_dir() -> PathBuf {
 
         let mut candidates = vec![preferred.clone()];
         if cfg!(windows) {
-            for (key, sub) in [
-                ("LOCALAPPDATA", ""),
-                ("USERPROFILE", "AppData/Roaming"),
-                ("TEMP", ""),
-            ] {
+            // Persistent per-user locations only: TEMP is purged by Windows,
+            // which would silently lose saved profiles.
+            for (key, sub) in [("LOCALAPPDATA", ""), ("USERPROFILE", "AppData/Roaming")] {
                 if let Some(base) = non_empty(var(key)) {
                     candidates.push(PathBuf::from(base).join(sub).join(APP_DIR));
                 }
