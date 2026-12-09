@@ -70,6 +70,9 @@ export type AnalyticsEvent =
   // endpoint enum), `method`, `status_class` (4xx | 5xx | network). Deduped on
   // that tuple and capped per session; never URLs, IDs or messages.
   | "api_error"
+  // Local persistence failures (profile save etc.). Props: `operation` (fixed
+  // enum) and `os_error` (numeric OS code, 0 if none); never paths or messages.
+  | "storage_error"
   // --- server ---
   | "server_connected"
   | "server_connection_failed"
