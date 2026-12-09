@@ -1,0 +1,170 @@
+<script setup lang="ts">
+/**
+ * Confirmation for `openehr-explorer://` links (OEH-174). Nothing from a link
+ * is applied until the user confirms; what the link would do is shown first.
+ * Also shows link errors and the result of an import as a dismissable notice.
+ */
+import { computed, ref } from "vue";
+import { useRouter } from "vue-router";
+import ConfirmDialog from "./ConfirmDialog.vue";
+import { useDeepLinkStore } from "../stores/deepLink";
+
+const store = useDeepLinkStore();
+const router = useRouter();
+const notice = ref<string | null>(null);
+const failure = ref<string | null>(null);
+
+const MAX_PREVIEW = 600;
+
+const title = computed(() => {
+  switch (store.pending?.action.kind) {
+    case "open-query":
+      return "Open query from link?";
+    case "add-server":
+      return "Add server from link?";
+    default:
+      return "Import query collection from link?";
+  }
+});
+
+const confirmLabel = computed(() =>
+  store.pending?.action.kind === "open-query" ? "Open query" : "Import",
+);
+
+const preview = computed(() => {
+  const aql = store.pending?.action.kind === "open-query" ? store.pending.action.aql : "";
+  return aql.length > MAX_PREVIEW ? `${aql.slice(0, MAX_PREVIEW)}…` : aql;
+});
+
+async function confirm() {
+  failure.value = null;
+  try {
+    const outcome = await store.apply();
+    if (!outcome) return;
+    notice.value = outcome.message ?? null;
+    await router.push(outcome.route);
+  } catch (e) {
+    failure.value = e instanceof Error ? e.message : String(e);
+  }
+}
+
+function closeNotice() {
+  notice.value = null;
+  failure.value = null;
+  store.dismiss();
+}
+</script>
+
+<template>
+  <ConfirmDialog
+    v-if="store.pending"
+    :title="title"
+    :confirm-label="confirmLabel"
+    variant="primary"
+    id-prefix="deep-link"
+    @confirm="confirm"
+    @cancel="store.dismiss()"
+  >
+    <p class="intro">
+      A link asked openEHR Explorer to do this. Only continue if you trust where it came from.
+    </p>
+
+    <template v-if="store.pending.action.kind === 'open-query'">
+      <p v-if="store.pending.action.title" class="strong">{{ store.pending.action.title }}</p>
+      <pre class="code">{{ preview }}</pre>
+      <p class="hint">It replaces the text in the AQL editor. Nothing is run.</p>
+    </template>
+
+    <template v-else-if="store.pending.action.kind === 'add-server'">
+      <dl class="facts">
+        <dt>Name</dt>
+        <dd>{{ store.pending.action.name }}</dd>
+        <dt>URL</dt>
+        <dd class="mono">{{ store.pending.action.baseUrl }}</dd>
+        <dt>Type</dt>
+        <dd>{{ store.pending.action.serverType }}</dd>
+      </dl>
+      <p class="hint">No credentials are included. Add them afterwards if the server needs any.</p>
+    </template>
+
+    <template v-else-if="store.pending.collection">
+      <p class="strong">{{ store.pending.collection.name }}</p>
+      <ul class="names">
+        <li v-for="q in store.pending.collection.queries.slice(0, 8)" :key="q.name + q.query">
+          {{ q.name }}
+        </li>
+      </ul>
+      <p v-if="store.pending.collection.queries.length > 8" class="hint">
+        and {{ store.pending.collection.queries.length - 8 }} more
+      </p>
+      <p class="hint">
+        {{ store.pending.collection.queries.length }} queries are added to your saved queries.
+      </p>
+    </template>
+
+    <p v-if="failure" class="error-msg" role="alert">{{ failure }}</p>
+  </ConfirmDialog>
+
+  <div v-if="store.error || notice" class="deep-link-notice" :class="{ error: store.error }">
+    <span :role="store.error ? 'alert' : 'status'">{{ store.error ?? notice }}</span>
+    <button type="button" class="btn btn-secondary" @click="closeNotice">Dismiss</button>
+  </div>
+</template>
+
+<style scoped>
+.intro,
+.hint {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  margin: 8px 0;
+}
+.strong {
+  font-weight: 600;
+  margin: 8px 0 4px;
+}
+.code {
+  background: var(--color-bg-secondary);
+  border-radius: 6px;
+  padding: 8px 10px;
+  max-height: 200px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 8px 0;
+}
+.facts dt {
+  color: var(--color-text-secondary);
+}
+.mono {
+  font-family: var(--font-mono);
+  word-break: break-all;
+}
+.names {
+  margin: 4px 0 4px 18px;
+  font-size: 13px;
+}
+.deep-link-notice {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1200;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  max-width: 420px;
+}
+.deep-link-notice.error {
+  border-color: var(--color-error);
+}
+</style>

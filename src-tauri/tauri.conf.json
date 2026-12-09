@@ -50,6 +50,11 @@
     }
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["openehr-explorer"]
+      }
+    },
     "updater": {
       "endpoints": [
         "https://github.com/platzhersh/openehr-explorer/releases/latest/download/latest.json"

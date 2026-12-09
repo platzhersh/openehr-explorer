@@ -1,0 +1,130 @@
+import { defineStore } from "pinia";
+import { ref } from "vue";
+import {
+  parseCollection,
+  parseDeepLink,
+  resolveCollectionUrl,
+  MAX_COLLECTION_BYTES,
+  type Collection,
+  type DeepLinkAction,
+} from "../lib/deepLink";
+import { useQueryStore, type SavedQuery } from "./query";
+import { useServerStore } from "./server";
+
+/** What the confirmation dialog shows; a collection is downloaded before asking. */
+export interface PendingDeepLink {
+  action: DeepLinkAction;
+  collection?: Collection;
+}
+
+export interface DeepLinkOutcome {
+  route: "/aql" | "/servers";
+  /** Shown after navigating, e.g. what was imported. */
+  message?: string;
+}
+
+export const useDeepLinkStore = defineStore("deepLink", () => {
+  const pending = ref<PendingDeepLink | null>(null);
+  const error = ref<string | null>(null);
+
+  async function fetchCollection(url: string): Promise<Collection> {
+    const target = resolveCollectionUrl(url);
+    if (!target) throw new Error("This collection URL is not supported.");
+    const response = await fetch(target, { redirect: "follow", credentials: "omit" });
+    if (!response.ok)
+      throw new Error(`Could not download the collection (HTTP ${response.status}).`);
+    const text = await response.text();
+    if (text.length > MAX_COLLECTION_BYTES) throw new Error("The collection is too large.");
+    const collection = parseCollection(text);
+    if (!collection) {
+      throw new Error("The file is not a valid openehr-explorer.json collection.");
+    }
+    return collection;
+  }
+
+  /** Parse an incoming link and, if valid, queue it for confirmation. Never applies anything. */
+  async function receive(raw: string): Promise<void> {
+    error.value = null;
+    const parsed = parseDeepLink(raw);
+    if (!parsed.ok) {
+      error.value = parsed.error;
+      pending.value = null;
+      return;
+    }
+    try {
+      pending.value =
+        parsed.action.kind === "open-collection"
+          ? { action: parsed.action, collection: await fetchCollection(parsed.action.url) }
+          : { action: parsed.action };
+    } catch (e) {
+      pending.value = null;
+      error.value = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  function dismiss() {
+    pending.value = null;
+    error.value = null;
+  }
+
+  /** Apply the confirmed link and say where to go next. */
+  async function apply(): Promise<DeepLinkOutcome | null> {
+    const current = pending.value;
+    if (!current) return null;
+    pending.value = null;
+    const { action } = current;
+
+    if (action.kind === "open-query") {
+      useQueryStore().queryText = action.aql;
+      return { route: "/aql" };
+    }
+
+    const serverStore = useServerStore();
+    if (action.kind === "add-server") {
+      const existing = serverStore.profiles.find(
+        (p) => p.base_url.replace(/\/+$/, "") === action.baseUrl,
+      );
+      if (existing) {
+        serverStore.setActiveServer(existing.id);
+        return { route: "/servers", message: `"${existing.name}" is already set up; selected it.` };
+      }
+      const id = crypto.randomUUID();
+      await serverStore.saveProfile({
+        id,
+        name: action.name,
+        base_url: action.baseUrl,
+        server_type: action.serverType,
+        // Links never carry credentials; the user adds them after the import.
+        auth_method: { type: "none" },
+        api_path_prefix: action.apiPathPrefix,
+      });
+      serverStore.setActiveServer(id);
+      return {
+        route: "/servers",
+        message: `Added "${action.name}". Add credentials by editing the profile if it needs any.`,
+      };
+    }
+
+    const collection = current.collection;
+    if (!collection) return null;
+    const queryStore = useQueryStore();
+    await queryStore.loadSavedQueries();
+    const known = new Set(queryStore.savedQueries.map((q) => `${q.name}\n${q.query}`));
+    let added = 0;
+    for (const item of collection.queries) {
+      if (known.has(`${item.name}\n${item.query}`)) continue;
+      const saved: SavedQuery = {
+        id: crypto.randomUUID(),
+        name: item.name,
+        query: item.query,
+        server_id: null,
+        created_at: new Date().toISOString(),
+      };
+      await queryStore.saveQuery(saved);
+      added++;
+    }
+    return { route: "/aql", message: `Imported ${added} of ${collection.queries.length} queries.` };
+  }
+
+  return { pending, error, receive, dismiss, apply };
+});

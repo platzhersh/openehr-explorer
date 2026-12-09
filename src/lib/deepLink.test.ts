@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildDeepLink,
+  parseCollection,
+  parseDeepLink,
+  resolveCollectionUrl,
+  MAX_AQL_LENGTH,
+} from "./deepLink";
+
+const ok = (url: string) => {
+  const r = parseDeepLink(url);
+  if (!r.ok) throw new Error(r.error);
+  return r.action;
+};
+
+describe("parseDeepLink", () => {
+  it("parses open-query", () => {
+    const link = buildDeepLink("open-query", {
+      aql: "SELECT e FROM EHR e\nLIMIT 5",
+      title: "Five EHRs",
+      template: "vital_signs.v1",
+      src: "Badge",
+    });
+    expect(ok(link)).toEqual({
+      kind: "open-query",
+      aql: "SELECT e FROM EHR e\nLIMIT 5",
+      title: "Five EHRs",
+      template: "vital_signs.v1",
+      src: "badge",
+    });
+  });
+
+  it("rejects an empty or oversized query", () => {
+    expect(parseDeepLink("openehr-explorer://open-query?aql=%20").ok).toBe(false);
+    const big = `openehr-explorer://open-query?aql=${"x".repeat(MAX_AQL_LENGTH + 1)}`;
+    expect(parseDeepLink(big).ok).toBe(false);
+  });
+
+  it("parses add-server and normalises the URL", () => {
+    expect(
+      ok(
+        "openehr-explorer://add-server?url=https://cdr.example.org/ehrbase/&type=ehrbase&prefix=/rest/openehr/v1",
+      ),
+    ).toEqual({
+      kind: "add-server",
+      name: "cdr.example.org",
+      baseUrl: "https://cdr.example.org/ehrbase",
+      serverType: "ehrbase",
+      apiPathPrefix: "/rest/openehr/v1",
+      src: null,
+    });
+  });
+
+  it("refuses credentials in any form", () => {
+    for (const bad of [
+      "openehr-explorer://add-server?url=https://a.b&password=x",
+      "openehr-explorer://add-server?url=https://a.b&token=x",
+      "openehr-explorer://add-server?url=https://user:pw@a.b",
+    ]) {
+      expect(parseDeepLink(bad).ok).toBe(false);
+    }
+  });
+
+  it("refuses non-http servers, unknown types and odd prefixes", () => {
+    expect(parseDeepLink("openehr-explorer://add-server?url=file:///etc/passwd").ok).toBe(false);
+    expect(parseDeepLink("openehr-explorer://add-server?url=javascript:alert(1)").ok).toBe(false);
+    expect(parseDeepLink("openehr-explorer://add-server?url=https://a.b&type=evil").ok).toBe(false);
+    expect(parseDeepLink("openehr-explorer://add-server?url=https://a.b&prefix=/../x").ok).toBe(
+      false,
+    );
+    expect(parseDeepLink("openehr-explorer://add-server?url=https://a.b&prefix=/x%3Fy").ok).toBe(
+      false,
+    );
+  });
+
+  it("requires https for collections", () => {
+    expect(parseDeepLink("openehr-explorer://open-collection?url=http://a.b/c.json").ok).toBe(
+      false,
+    );
+    expect(ok("openehr-explorer://open-collection?url=https://github.com/o/r").kind).toBe(
+      "open-collection",
+    );
+  });
+
+  it("drops unknown src values instead of failing", () => {
+    expect(
+      ok("openehr-explorer://open-collection?url=https://github.com/o/r&src=%3Cscript%3E"),
+    ).toMatchObject({ src: null });
+  });
+
+  it("rejects other schemes and unknown actions", () => {
+    expect(parseDeepLink("https://example.org").ok).toBe(false);
+    expect(parseDeepLink("openehr-explorer://nuke?x=1").ok).toBe(false);
+  });
+});
+
+describe("resolveCollectionUrl", () => {
+  it("maps GitHub repos to the raw collection file", () => {
+    expect(resolveCollectionUrl("https://github.com/o/r")).toBe(
+      "https://raw.githubusercontent.com/o/r/HEAD/openehr-explorer.json",
+    );
+    expect(resolveCollectionUrl("https://github.com/o/r.git/tree/dev")).toBe(
+      "https://raw.githubusercontent.com/o/r/dev/openehr-explorer.json",
+    );
+  });
+  it("passes other https URLs through and refuses http", () => {
+    expect(resolveCollectionUrl("https://example.org/c.json")).toBe("https://example.org/c.json");
+    expect(resolveCollectionUrl("http://example.org/c.json")).toBeNull();
+  });
+});
+
+describe("parseCollection", () => {
+  it("accepts a valid collection", () => {
+    expect(parseCollection('{"name":"Team","queries":[{"name":"a","query":"SELECT 1"}]}')).toEqual({
+      name: "Team",
+      queries: [{ name: "a", query: "SELECT 1" }],
+    });
+  });
+  it("rejects malformed input", () => {
+    for (const bad of ["nope", "[]", '{"queries":[]}', '{"queries":[{"name":"a"}]}']) {
+      expect(parseCollection(bad)).toBeNull();
+    }
+  });
+});

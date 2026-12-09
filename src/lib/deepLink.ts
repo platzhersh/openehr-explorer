@@ -1,0 +1,211 @@
+// `openehr-explorer://` deep links (OEH-174). Everything in a link is untrusted
+// input: it is parsed against a whitelist here, shown in a confirmation dialog,
+// and only then applied. Links never carry credentials.
+//
+//   openehr-explorer://open-query?aql=…&title=…&template=…&src=badge
+//   openehr-explorer://add-server?name=…&url=https://…&type=ehrbase&prefix=/rest/openehr/v1&src=…
+//   openehr-explorer://open-collection?url=https://github.com/org/repo&src=…
+
+export const DEEP_LINK_SCHEME = "openehr-explorer:";
+
+export const MAX_AQL_LENGTH = 20_000;
+export const MAX_NAME_LENGTH = 100;
+export const MAX_COLLECTION_BYTES = 1_000_000;
+export const MAX_COLLECTION_QUERIES = 200;
+
+const SERVER_TYPES = ["ehrbase", "better_platform", "ferro_ehr", "generic"] as const;
+export type DeepLinkServerType = (typeof SERVER_TYPES)[number];
+
+export type DeepLinkAction =
+  | { kind: "open-query"; aql: string; title: string; template: string | null; src: string | null }
+  | {
+      kind: "add-server";
+      name: string;
+      baseUrl: string;
+      serverType: DeepLinkServerType;
+      apiPathPrefix: string | null;
+      src: string | null;
+    }
+  | { kind: "open-collection"; url: string; src: string | null };
+
+export type DeepLinkResult = { ok: true; action: DeepLinkAction } | { ok: false; error: string };
+
+// Parameters that would smuggle secrets in; a link carrying one is refused
+// rather than silently stripped, so a generator of such links notices.
+const CREDENTIAL_PARAMS = [
+  "username",
+  "user",
+  "password",
+  "pass",
+  "token",
+  "auth",
+  "secret",
+  "key",
+];
+
+const SRC_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+// A path prefix is plain URL path characters; no query, fragment or `..`.
+const PREFIX_PATTERN = /^\/?[A-Za-z0-9._~\-/]*$/;
+const TEMPLATE_PATTERN = /^[A-Za-z0-9._~ \-:()]{1,200}$/;
+
+function fail(error: string): DeepLinkResult {
+  return { ok: false, error };
+}
+
+function cleanText(value: string | null, max: number): string {
+  // Control characters (other than the newlines/tabs AQL may contain) are dropped.
+  // eslint-disable-next-line no-control-regex
+  return (value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").slice(0, max);
+}
+
+/** An http(s) URL without embedded credentials, or `null`. */
+export function safeHttpUrl(raw: string | null): URL | null {
+  if (!raw) return null;
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  if (url.username || url.password) return null;
+  return url;
+}
+
+/** Parse the `src` attribution tag; unknown shapes become `null`, never an error. */
+function parseSrc(value: string | null): string | null {
+  const v = value?.trim().toLowerCase() ?? "";
+  return SRC_PATTERN.test(v) ? v : null;
+}
+
+export function parseDeepLink(raw: string): DeepLinkResult {
+  const input = raw.trim();
+  if (input.length > MAX_AQL_LENGTH + 2_000) return fail("The link is too long.");
+  if (!input.toLowerCase().startsWith(`${DEEP_LINK_SCHEME}//`)) {
+    return fail("Not an openehr-explorer:// link.");
+  }
+  const rest = input.slice(DEEP_LINK_SCHEME.length + 2);
+  const hashAt = rest.indexOf("#");
+  const withoutHash = hashAt === -1 ? rest : rest.slice(0, hashAt);
+  const queryAt = withoutHash.indexOf("?");
+  const actionName = (queryAt === -1 ? withoutHash : withoutHash.slice(0, queryAt))
+    .replace(/\/+$/, "")
+    .toLowerCase();
+  const params = new URLSearchParams(queryAt === -1 ? "" : withoutHash.slice(queryAt + 1));
+
+  for (const name of CREDENTIAL_PARAMS) {
+    if (params.has(name)) return fail("Links must not contain credentials.");
+  }
+  const src = parseSrc(params.get("src"));
+
+  switch (actionName) {
+    case "open-query": {
+      const aql = cleanText(params.get("aql"), MAX_AQL_LENGTH + 1);
+      if (!aql.trim()) return fail("The link contains no query.");
+      if (aql.length > MAX_AQL_LENGTH) return fail("The query in the link is too long.");
+      const template = params.get("template")?.trim() ?? "";
+      return {
+        ok: true,
+        action: {
+          kind: "open-query",
+          aql,
+          title: cleanText(params.get("title"), MAX_NAME_LENGTH).trim(),
+          template: TEMPLATE_PATTERN.test(template) ? template : null,
+          src,
+        },
+      };
+    }
+    case "add-server": {
+      const url = safeHttpUrl(params.get("url"));
+      if (!url) return fail("The server URL must be a plain http(s) URL without credentials.");
+      if (url.search || url.hash)
+        return fail("The server URL must not contain a query or fragment.");
+      const serverType = (params.get("type") ?? "generic") as DeepLinkServerType;
+      if (!SERVER_TYPES.includes(serverType)) return fail("Unknown server type.");
+      const prefixRaw = params.get("prefix");
+      if (prefixRaw !== null && (!PREFIX_PATTERN.test(prefixRaw) || prefixRaw.includes(".."))) {
+        return fail("Invalid API path prefix.");
+      }
+      const baseUrl = `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+      const name = cleanText(params.get("name"), MAX_NAME_LENGTH).trim() || url.host;
+      return {
+        ok: true,
+        action: { kind: "add-server", name, baseUrl, serverType, apiPathPrefix: prefixRaw, src },
+      };
+    }
+    case "open-collection": {
+      const url = safeHttpUrl(params.get("url"));
+      if (!url || url.protocol !== "https:") return fail("The collection URL must be https.");
+      return { ok: true, action: { kind: "open-collection", url: url.toString(), src } };
+    }
+    default:
+      return fail("Unknown link action.");
+  }
+}
+
+/** Build a link; the inverse of `parseDeepLink`. */
+export function buildDeepLink(action: string, params: Record<string, string | null | undefined>) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value) query.set(key, value);
+  }
+  return `${DEEP_LINK_SCHEME}//${action}?${query.toString()}`;
+}
+
+/**
+ * Where to fetch a collection from. A GitHub repo URL (or a tree/blob URL) maps
+ * to `openehr-explorer.json` at the repo root; any other https URL is fetched
+ * as is. Returns `null` for hosts we won't read.
+ */
+export function resolveCollectionUrl(raw: string): string | null {
+  const url = safeHttpUrl(raw);
+  if (!url || url.protocol !== "https:") return null;
+  if (url.hostname === "github.com") {
+    const [owner, repo, kind, ref] = url.pathname.split("/").filter(Boolean);
+    if (!owner || !repo) return null;
+    const name = repo.replace(/\.git$/, "");
+    const branch = kind === "tree" && ref ? ref : "HEAD";
+    return `https://raw.githubusercontent.com/${owner}/${name}/${branch}/openehr-explorer.json`;
+  }
+  return url.toString();
+}
+
+export interface CollectionQuery {
+  name: string;
+  query: string;
+}
+export interface Collection {
+  name: string;
+  queries: CollectionQuery[];
+}
+
+/** Validate a downloaded `openehr-explorer.json`: `{ name?, queries: [{ name, query }] }`. */
+export function parseCollection(text: string): Collection | null {
+  if (text.length > MAX_COLLECTION_BYTES) return null;
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof data !== "object" || data === null) return null;
+  const { name, queries } = data as { name?: unknown; queries?: unknown };
+  if (!Array.isArray(queries) || queries.length === 0 || queries.length > MAX_COLLECTION_QUERIES) {
+    return null;
+  }
+  const out: CollectionQuery[] = [];
+  for (const item of queries) {
+    if (typeof item !== "object" || item === null) return null;
+    const { name: qn, query } = item as { name?: unknown; query?: unknown };
+    if (typeof qn !== "string" || typeof query !== "string") return null;
+    if (!qn.trim() || !query.trim() || query.length > MAX_AQL_LENGTH) return null;
+    out.push({ name: cleanText(qn, MAX_NAME_LENGTH).trim(), query });
+  }
+  return {
+    name:
+      typeof name === "string" && name.trim()
+        ? cleanText(name, MAX_NAME_LENGTH).trim()
+        : "Shared collection",
+    queries: out,
+  };
+}

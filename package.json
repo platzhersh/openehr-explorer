@@ -36,6 +36,7 @@
     "@codemirror/view": "6.43.15",
     "@lezer/highlight": "1.2.5",
     "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/plugin-deep-link": "2.6.3",
     "@tauri-apps/plugin-dialog": "2.9.0",
     "@tauri-apps/plugin-fs": "2.8.0",
     "@tauri-apps/plugin-opener": "2.7.3",
