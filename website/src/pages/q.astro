@@ -67,15 +67,21 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
     if (query.template) params.set("template", query.template);
     const open = $("open-app") as HTMLAnchorElement;
     open.href = `openehr-explorer://open-query?${params.toString()}`;
-    open.hidden = false;
+    // The app rejects deep links over 22,000 characters (src/lib/deepLink.ts);
+    // for longer queries only "Copy query" is offered.
+    open.hidden = open.href.length > 22_000;
 
     const copy = $("copy") as HTMLButtonElement;
     copy.hidden = false;
     copy.addEventListener("click", () => {
-      void navigator.clipboard.writeText(query.aql).then(() => {
-        copy.textContent = "Copied";
+      const flash = (label: string) => {
+        copy.textContent = label;
         setTimeout(() => (copy.textContent = "Copy query"), 2000);
-      });
+      };
+      navigator.clipboard.writeText(query.aql).then(
+        () => flash("Copied"),
+        () => flash("Copy failed"),
+      );
     });
   }
 
@@ -152,6 +158,9 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
     font: inherit;
     font-weight: 600;
     cursor: pointer;
+  }
+  .btn-link[hidden] {
+    display: none;
   }
   .btn-link.primary {
     background: var(--primary);
