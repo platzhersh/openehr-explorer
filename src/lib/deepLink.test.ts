@@ -143,3 +143,10 @@ describe("parseCollection", () => {
     }
   });
 });
+
+describe("credential parameter names", () => {
+  it("are rejected regardless of case", () => {
+    expect(parseDeepLink("openehr-explorer://open-query?aql=SELECT+1&Password=x").ok).toBe(false);
+    expect(parseDeepLink("openehr-explorer://open-query?aql=SELECT+1&TOKEN=x").ok).toBe(false);
+  });
+});

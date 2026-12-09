@@ -44,6 +44,8 @@ async function fetchCollection(url: string): Promise<Collection> {
 export const useDeepLinkStore = defineStore("deepLink", () => {
   const pending = ref<PendingDeepLink | null>(null);
   const error = ref<string | null>(null);
+  // Bumped per incoming link so a slow collection download can't overwrite a newer link.
+  let receiveSeq = 0;
 
   // A link that launches the app on its very first run arrives before the
   // consent question is answered; hold its count until then (OEH-178).
@@ -66,6 +68,7 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
 
   /** Parse an incoming link and, if valid, queue it for confirmation. Never applies anything. */
   async function receive(raw: string): Promise<void> {
+    const seq = ++receiveSeq;
     error.value = null;
     const parsed = parseDeepLink(raw);
     if (!parsed.ok) {
@@ -75,17 +78,20 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
     }
     trackOpen({ action: parsed.action.kind, src: normalizeSource(parsed.action.src) });
     try {
-      pending.value =
+      const next: PendingDeepLink =
         parsed.action.kind === "open-collection"
           ? { action: parsed.action, collection: await fetchCollection(parsed.action.url) }
           : { action: parsed.action };
+      if (seq === receiveSeq) pending.value = next;
     } catch (e) {
+      if (seq !== receiveSeq) return;
       pending.value = null;
       error.value = e instanceof Error ? e.message : String(e);
     }
   }
 
   function dismiss() {
+    receiveSeq++;
     pending.value = null;
     error.value = null;
   }
@@ -94,7 +100,13 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
   async function apply(): Promise<DeepLinkOutcome | null> {
     const current = pending.value;
     if (!current) return null;
-    pending.value = null;
+    // Stays pending if applying throws, so the dialog can show the failure and retry.
+    const outcome = await applyAction(current);
+    if (pending.value === current) pending.value = null;
+    return outcome;
+  }
+
+  async function applyAction(current: PendingDeepLink): Promise<DeepLinkOutcome | null> {
     const { action } = current;
 
     if (action.kind === "open-query") {

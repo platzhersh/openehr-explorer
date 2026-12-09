@@ -158,7 +158,7 @@ export function parseDeepLink(raw: string): DeepLinkResult {
   ).toLowerCase();
   const params = new URLSearchParams(queryAt === -1 ? "" : withoutHash.slice(queryAt + 1));
 
-  if (CREDENTIAL_PARAMS.some((name) => params.has(name))) {
+  if ([...params.keys()].some((name) => CREDENTIAL_PARAMS.includes(name.toLowerCase()))) {
     return fail("Links must not contain credentials.");
   }
   const parser = Object.prototype.hasOwnProperty.call(PARSERS, actionName)
