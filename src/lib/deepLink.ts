@@ -153,19 +153,26 @@ export function buildDeepLink(action: string, params: Record<string, string | nu
 }
 
 /**
- * Where to fetch a collection from. A GitHub repo URL (or a tree/blob URL) maps
- * to `openehr-explorer.json` at the repo root; any other https URL is fetched
+ * Where to fetch a collection from. A GitHub repo URL maps to
+ * `openehr-explorer.json` at the repo root, a `tree/<ref>/<folder>` URL to that
+ * folder, a `blob/<ref>/<file>` URL to that file; any other https URL is fetched
  * as is. Returns `null` for hosts we won't read.
  */
 export function resolveCollectionUrl(raw: string): string | null {
   const url = safeHttpUrl(raw);
   if (!url || url.protocol !== "https:") return null;
   if (url.hostname === "github.com") {
-    const [owner, repo, kind, ref] = url.pathname.split("/").filter(Boolean);
+    const [owner, repo, kind, ref, ...rest] = url.pathname.split("/").filter(Boolean);
     if (!owner || !repo) return null;
     const name = repo.replace(/\.git$/, "");
+    const raw = `https://raw.githubusercontent.com/${owner}/${name}`;
+    // blob/<ref>/<path>: that file. tree/<ref>/<folder>: openehr-explorer.json in it.
+    // Branch names containing "/" are not supported.
+    if (![owner, name, ref ?? "", ...rest].every((s) => /^[\w.-]*$/.test(s))) return null;
+    if (kind === "blob" && ref && rest.length > 0) return `${raw}/${ref}/${rest.join("/")}`;
+    const folder = kind === "tree" && ref ? rest.join("/") : "";
     const branch = kind === "tree" && ref ? ref : "HEAD";
-    return `https://raw.githubusercontent.com/${owner}/${name}/${branch}/openehr-explorer.json`;
+    return `${raw}/${branch}/${folder ? `${folder}/` : ""}openehr-explorer.json`;
   }
   return url.toString();
 }
@@ -177,6 +184,15 @@ export interface CollectionQuery {
 export interface Collection {
   name: string;
   queries: CollectionQuery[];
+}
+
+/** The `openehr-explorer.json` text for a set of queries; the inverse of `parseCollection`. */
+export function serializeCollection(name: string, queries: CollectionQuery[]): string {
+  const body: Collection = {
+    name,
+    queries: queries.map((q) => ({ name: q.name, query: q.query })),
+  };
+  return `${JSON.stringify(body, null, 2)}\n`;
 }
 
 /** Validate a downloaded `openehr-explorer.json`: `{ name?, queries: [{ name, query }] }`. */

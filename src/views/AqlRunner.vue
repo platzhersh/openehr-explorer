@@ -5,6 +5,7 @@ import { useServerStore } from "../stores/server";
 import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stores/query";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
+import { serializeCollection } from "../lib/deepLink";
 import { buildShareUrl } from "../lib/shareLink";
 import { bucketDurationMs, bucketRowCount } from "../lib/analyticsProps";
 import { useVirtualList } from "../composables/useVirtualList";
@@ -292,6 +293,21 @@ async function exportResults(format: "csv" | "json") {
   if (path) void analytics.track("aql_results_exported");
 }
 
+// Writes the saved queries as an `openehr-explorer.json` collection (OEH-179): the
+// file a team commits to git, and what the "Open in openEHR Explorer" badge imports.
+async function exportCollection() {
+  if (queryStore.savedQueries.length === 0) return;
+  const path = await saveTextFile(
+    serializeCollection("Query collection", queryStore.savedQueries),
+    {
+      defaultFileName: "openehr-explorer.json",
+      filterName: "Query collection",
+      extensions: ["json"],
+    },
+  );
+  if (path) void analytics.track("aql_collection_exported");
+}
+
 // Tab-separated so it pastes straight into Excel / Google Sheets as a grid.
 const copyResultsText = () => serializeResults("tsv");
 
@@ -338,6 +354,15 @@ const editorStyle = computed(() => ({
       <div class="saved-panel" data-tour="aql-saved-queries">
         <div class="panel-header">
           <h3>Saved Queries <span class="panel-header-qualifier">(local)</span></h3>
+          <button
+            v-if="queryStore.savedQueries.length > 0"
+            type="button"
+            class="btn btn-sm"
+            title="Save these queries as openehr-explorer.json, to commit to git and share"
+            @click="exportCollection"
+          >
+            Export
+          </button>
         </div>
         <div ref="savedListEl" class="saved-list" @scroll="onSavedScroll">
           <div
@@ -640,6 +665,10 @@ const editorStyle = computed(() => ({
 }
 
 .panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 16px;
   border-bottom: 1px solid var(--color-border);
 }

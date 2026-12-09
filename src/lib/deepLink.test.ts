@@ -4,6 +4,7 @@ import {
   parseCollection,
   parseDeepLink,
   resolveCollectionUrl,
+  serializeCollection,
   MAX_AQL_LENGTH,
 } from "./deepLink";
 
@@ -103,9 +104,29 @@ describe("resolveCollectionUrl", () => {
       "https://raw.githubusercontent.com/o/r/dev/openehr-explorer.json",
     );
   });
+  it("supports folders and files in a repo", () => {
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/examples/team")).toBe(
+      "https://raw.githubusercontent.com/o/r/main/examples/team/openehr-explorer.json",
+    );
+    expect(resolveCollectionUrl("https://github.com/o/r/blob/main/q/my.json")).toBe(
+      "https://raw.githubusercontent.com/o/r/main/q/my.json",
+    );
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%20b")).toBeNull();
+  });
   it("passes other https URLs through and refuses http", () => {
     expect(resolveCollectionUrl("https://example.org/c.json")).toBe("https://example.org/c.json");
     expect(resolveCollectionUrl("http://example.org/c.json")).toBeNull();
+  });
+});
+
+describe("serializeCollection", () => {
+  it("round-trips through parseCollection and holds no server or ids", () => {
+    const text = serializeCollection("Team", [{ name: "a", query: "SELECT 1" }]);
+    expect(parseCollection(text)).toEqual({
+      name: "Team",
+      queries: [{ name: "a", query: "SELECT 1" }],
+    });
+    expect(text).not.toContain("server");
   });
 });
 
