@@ -158,7 +158,7 @@ export function parseDeepLink(raw: string): DeepLinkResult {
   ).toLowerCase();
   const params = new URLSearchParams(queryAt === -1 ? "" : withoutHash.slice(queryAt + 1));
 
-  if (CREDENTIAL_PARAMS.some((name) => params.has(name))) {
+  if ([...params.keys()].some((name) => CREDENTIAL_PARAMS.includes(name.toLowerCase()))) {
     return fail("Links must not contain credentials.");
   }
   const parser = Object.prototype.hasOwnProperty.call(PARSERS, actionName)
@@ -185,11 +185,15 @@ export function resolveCollectionUrl(raw: string): string | null {
   const url = safeHttpUrl(raw);
   if (url?.protocol !== "https:") return null;
   if (url.hostname === "github.com") {
-    const [owner, repo, kind, ref] = url.pathname.split("/").filter(Boolean);
+    const [owner, repo, kind, ref, ...rest] = url.pathname.split("/").filter(Boolean);
     if (!owner || !repo) return null;
-    const name = repo.replace(/\.git$/, "");
-    const branch = kind === "tree" && ref ? ref : "HEAD";
-    return `https://raw.githubusercontent.com/${owner}/${name}/${branch}/openehr-explorer.json`;
+    const base = `https://raw.githubusercontent.com/${owner}/${repo.replace(/\.git$/, "")}`;
+    // blob/<ref>/<path>: that exact file. tree/<ref>/<dir>: the collection in that directory.
+    // A ref containing "/" is ambiguous in a tree URL and fails with a clear 404.
+    if (kind === "blob" && ref && rest.length > 0) return `${base}/${ref}/${rest.join("/")}`;
+    if (kind === "tree" && ref)
+      return `${base}/${[ref, ...rest, "openehr-explorer.json"].join("/")}`;
+    return `${base}/HEAD/openehr-explorer.json`;
   }
   return url.toString();
 }

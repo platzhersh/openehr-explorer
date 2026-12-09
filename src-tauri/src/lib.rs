@@ -230,7 +230,10 @@ pub fn run() {
             // `plugins.deep-link` in tauri.conf.json); Linux AppImages and
             // `tauri dev` builds have no installer, so register at runtime.
             #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
-            app.deep_link().register_all()?;
+            if let Err(e) = app.deep_link().register_all() {
+                // Not fatal: the app works without the scheme registered.
+                eprintln!("could not register the openehr-explorer:// scheme: {e}");
+            }
 
             app.on_menu_event(|app_handle, event| {
                 if event.id() == CHECK_FOR_UPDATES_MENU_ID {
