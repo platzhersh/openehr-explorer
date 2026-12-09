@@ -10,7 +10,11 @@ import { useUpdateStore } from "./stores/update";
 import { useTourStore } from "./stores/tour";
 import { useWhatsNewStore } from "./stores/whatsNew";
 import { useAnalytics } from "./composables/useAnalytics";
-import { updateCheckResult, upgradedFromVersion } from "./lib/analyticsProps";
+import {
+  classifyConnectionError,
+  updateCheckResult,
+  upgradedFromVersion,
+} from "./lib/analyticsProps";
 import { pathForShortcutKey } from "./lib/navShortcuts";
 import AppSidebar from "./components/AppSidebar.vue";
 import ServerSwitcher from "./components/ServerSwitcher.vue";
@@ -20,6 +24,7 @@ import AnalyticsConsentDialog from "./components/AnalyticsConsentDialog.vue";
 import FeatureTourOverlay from "./components/FeatureTourOverlay.vue";
 import WhatsNewModal from "./components/WhatsNewModal.vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { reportFailure } from "./lib/failureReport";
 
 // First-run consent dialog visibility. Driven by the persisted
 // `analytics_consent_asked` flag: shown once, then the flag flips to true
@@ -205,12 +210,22 @@ watch(terminologyReady, (ready) => {
 });
 
 onMounted(async () => {
-  serverStore.loadProfiles();
+  // Keep the failure (don't await): it is reported once settings — and so
+  // analytics consent — have loaded.
+  const profilesLoad = serverStore.loadProfiles().then(
+    () => null,
+    (e: unknown) => e,
+  );
   inspectorStore.startListening();
   serverStore.startTrackingRequests();
   // Settings must be loaded before the first analytics call so the consent
   // flag is accurate — otherwise the composable would gate on a stale default.
   await settingsStore.loadSettings();
+  void profilesLoad.then((err) => {
+    if (err === null) return;
+    console.error("Failed to load server profiles:", err);
+    reportFailure("startup_error", { stage: "profiles", reason: classifyConnectionError(err) });
+  });
   document.addEventListener("keydown", handleKeydown);
 
   try {
