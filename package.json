@@ -53,7 +53,7 @@
     "@storybook/addon-vitest": "10.6.6",
     "@storybook/vue3-vite": "10.6.6",
     "@tauri-apps/cli": "2.13.0",
-    "@vitejs/plugin-vue": "6.0.11",
+    "@vitejs/plugin-vue": "6.1.1",
     "@vitest/browser": "5.1.2",
     "@vitest/browser-playwright": "5.1.2",
     "@vue/content-mapper": "4.0.0-alpha.5",
