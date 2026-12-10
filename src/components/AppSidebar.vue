@@ -10,6 +10,7 @@ import ServerIcon from "./ServerIcon.vue";
 import { ref, onMounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { IS_DEMO } from "../lib/demo";
 import { useAnalytics } from "../composables/useAnalytics";
 import { useWhatsNewStore } from "../stores/whatsNew";
 import { useModifierHeld } from "../composables/useModifierHeld";
@@ -84,7 +85,7 @@ onMounted(async () => {
     </div>
     <div class="nav-bottom">
       <button
-        v-if="appVersion"
+        v-if="appVersion && !IS_DEMO"
         type="button"
         @click="openWhatsNew"
         class="version-display"
@@ -132,6 +133,7 @@ onMounted(async () => {
         </svg>
       </a>
       <router-link
+        v-if="!IS_DEMO"
         to="/settings"
         class="nav-item"
         :class="{ active: isActive('/settings') }"

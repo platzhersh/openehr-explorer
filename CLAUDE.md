@@ -37,6 +37,13 @@ docker-compose up -d     # Start local EHRBase server (see LOCAL_TESTING.md)
 docker-compose down      # Stop EHRBase server
 ```
 
+### Web demo (`/try`)
+```bash
+npm run dev:web          # Browser-only demo with sample data (VITE_TARGET=web)
+npm run build:web        # Build it into dist-web/ (served at /try/)
+```
+New `invoke()` commands need a mock in `src/lib/demo-ipc.ts` (or an entry in `DESKTOP_ONLY_COMMANDS`); `demo-ipc.test.ts` enforces it. Sample data lives in `src/lib/demo-fixtures.ts` (shared with Storybook). See ADR-0036.
+
 ### Dependency Management
 
 **IMPORTANT:** This project uses **pinned versions** (not semver ranges) for all dependencies:
