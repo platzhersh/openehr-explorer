@@ -353,7 +353,7 @@ function buildEhr(seed: EhrSeed): DemoEhr {
     };
     const versions = [mk(1, c.vals, c.time, "Initial entry")];
     if (c.revised) {
-      const revisedTime = c.time.replace(/T.*$/, "T16:30:00Z");
+      const revisedTime = `${c.time.split("T")[0]}T16:30:00Z`;
       versions.push(mk(2, c.revised, revisedTime, "Corrected measurement"));
     }
     return {
