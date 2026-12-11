@@ -139,7 +139,8 @@ export type AnalyticsEvent =
   | "settings_saved"
   | "documentation_opened"
   | "inspector_toggled"
-  | "inspector_curl_copied"
+  // `language`: curl | oehrpy | requests | fetch (OEH-177).
+  | "inspector_snippet_copied"
   | "inspector_cleared"
   | "server_switched"
   | "panel_search_used"

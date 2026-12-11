@@ -18,6 +18,8 @@ export interface GlobalSettings {
   last_launched_version: string | null;
   /** Send `User-Agent: openehr-explorer/<version>` on requests to CDRs. */
   send_user_agent: boolean;
+  /** Start "Copy as code" snippets with a comment naming openEHR Explorer. */
+  snippet_attribution: boolean;
 }
 
 export const useSettingsStore = defineStore("settings", () => {
@@ -32,6 +34,7 @@ export const useSettingsStore = defineStore("settings", () => {
     last_seen_version: null,
     last_launched_version: null,
     send_user_agent: true,
+    snippet_attribution: true,
   });
   const loaded = ref(false);
 

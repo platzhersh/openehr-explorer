@@ -32,6 +32,7 @@ const form = ref<GlobalSettings>({
   last_seen_version: null,
   last_launched_version: null,
   send_user_agent: true,
+  snippet_attribution: true,
 });
 const saving = ref(false);
 const saveResult = ref<string | null>(null);
@@ -154,6 +155,16 @@ function viewWhatsNew() {
             When enabled, requests to openEHR servers carry a
             <code>User-Agent: openehr-explorer/&lt;version&gt;</code> header so server operators can
             tell which client is connecting. Turn off to send no User-Agent.
+          </p>
+        </div>
+
+        <div class="form-group">
+          <ToggleSwitch
+            v-model="form.snippet_attribution"
+            label="Credit openEHR Explorer in copied code"
+          />
+          <p class="form-help">
+            Adds one comment line to snippets copied from the Request Inspector.
           </p>
         </div>
       </div>

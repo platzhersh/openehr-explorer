@@ -122,22 +122,6 @@ export function extractPath(url: string): string {
   }
 }
 
-export function generateCurl(entry: RequestLogEntry): string {
-  const parts = [`curl -X ${entry.method}`];
-  parts.push(`'${entry.url}'`);
-
-  for (const [key, value] of Object.entries(entry.request_headers)) {
-    parts.push(`-H '${key}: ${value}'`);
-  }
-
-  if (entry.request_body) {
-    const escaped = entry.request_body.replace(/'/g, "'\\''");
-    parts.push(`-d '${escaped}'`);
-  }
-
-  return parts.join(" \\\n  ");
-}
-
 export function formatTimestamp(ms: number): string {
   return new Date(ms).toISOString();
 }

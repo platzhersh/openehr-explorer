@@ -56,6 +56,14 @@ pub struct GlobalSettings {
     /// turn it off in Settings.
     #[serde(default = "default_send_user_agent")]
     pub send_user_agent: bool,
+    /// Start "Copy as code" snippets with a comment naming openEHR Explorer
+    /// (OEH-177). Defaults to `true`.
+    #[serde(default = "default_snippet_attribution")]
+    pub snippet_attribution: bool,
+}
+
+fn default_snippet_attribution() -> bool {
+    true
 }
 
 fn default_send_user_agent() -> bool {
@@ -95,6 +103,7 @@ impl Default for GlobalSettings {
             last_seen_version: None,
             last_launched_version: None,
             send_user_agent: true,
+            snippet_attribution: true,
         }
     }
 }

@@ -29,7 +29,7 @@ Maintained by Christian Glatthard ([@platzhersh](https://github.com/platzhersh))
 - **FLAT Path Panel** — One-click copy of FLAT paths for SDK development
 - **Template Browser** — Inspect Web Template trees, view OPT XML, drag-and-drop upload
 - **AQL Query Runner** — Execute AQL queries with 3-layer autocomplete, tabular results, saved queries, CSV export
-- **Request Inspector** — View all HTTP traffic with request/response details, copy as curl
+- **Request Inspector** — View all HTTP traffic with request/response details, copy as curl, Python (oehrpy / requests) or JavaScript
 - **Keyboard Shortcuts** — Navigate with Cmd+1-6 (hold Cmd to see the keys), toggle inspector with Cmd+Shift+I, execute queries with Cmd+Enter
 
 ## Supported CDRs
