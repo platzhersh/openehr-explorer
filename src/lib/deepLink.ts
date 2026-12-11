@@ -1,6 +1,7 @@
 // `openehr-explorer://` deep links (OEH-174). Everything in a link is untrusted
 // input: it is parsed against a whitelist here, shown in a confirmation dialog,
-// and only then applied. Links never carry credentials.
+// and only then applied. Never put a credential in a link: credential parameters
+// are refused at the top level only, not inside a `url` value's own query string.
 //
 //   openehr-explorer://open-query?aql=…&title=…&template=…&src=badge
 //   openehr-explorer://add-server?name=…&url=https://…&type=ehrbase&prefix=/rest/openehr/v1&src=…
