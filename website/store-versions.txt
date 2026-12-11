@@ -4,3 +4,4 @@
 # Old versions stay listed so existing Store submissions keep a valid URL.
 0.12.1
 0.13.0
+0.14.0

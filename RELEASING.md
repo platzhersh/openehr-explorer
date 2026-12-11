@@ -62,7 +62,8 @@ user-facing and worth mentioning.
 
 ### 2. Merge to `main`
 
-Open a PR with the version bump + changelog commits, get it reviewed, and
+Open a PR with the version bump, changelog, What's New, demo asset,
+comparison table and store-versions commits, get it reviewed, and
 merge it. The tag in the next step should point at this merge commit.
 
 ### 3. Tag and push
@@ -188,10 +189,12 @@ download buttons prefer that first-party URL (falling back to GitHub if it is
 not deployed yet): Edge/SmartScreen flags the redirect to GitHub's one-off
 signed CDN URLs as "isn't commonly downloaded".
 
-- **Per release:** after the tag's release exists, add the version to
-  `website/store-versions.txt`, merge to `main`, and let the Pages workflow
-  deploy. Use the resulting URL in Partner Center (App type MSI, installer
-  parameters `/qn /norestart`).
+- **Per release:** `/bump-version` (its last step) adds the version to
+  `website/store-versions.txt` in the release-prep PR. The release doesn't
+  exist yet, so the Pages workflow skips the version with a warning; once the
+  tag's release is published, re-run it (`gh workflow run pages.yml`) so the
+  downloads go live. Use the resulting URL in Partner Center (App type MSI,
+  installer parameters `/qn /norestart`).
 - **Keep old versions listed** so previous Store submissions stay valid.
 - The file is the byte-identical Certum-signed release asset; nothing is
   committed to the repository.

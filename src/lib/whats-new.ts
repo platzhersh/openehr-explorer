@@ -27,6 +27,41 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.14.0",
+    date: "2026-12-11",
+    highlights: [
+      {
+        title: "Try a sandbox in one click",
+        description:
+          "Set up the EHRBase or FerroEHR sandbox, or a local Docker EHRBase, from the Servers view. Each comes with a few starter queries.",
+        tourId: "servers",
+        routePath: "/servers",
+      },
+      {
+        title: "Share queries and collections",
+        description:
+          "Copy a query as a link, export your saved queries as a collection, and open links to queries, servers and sandboxes straight in the app. It always asks before importing.",
+        tourId: "aql",
+        routePath: "/aql",
+      },
+      {
+        title: "Copy requests as code",
+        description: "The Request Inspector can copy any request as curl, Python or JavaScript.",
+        tourId: "inspector",
+      },
+      {
+        title: "Server type detected for you",
+        description:
+          "When you create a server profile, the app can work out whether it is EHRBase, Better, FerroEHR or generic.",
+      },
+      {
+        title: "Smoother first run",
+        description:
+          "Themed checkboxes and radio buttons, and the consent dialog no longer overlaps the app tour.",
+      },
+    ],
+  },
+  {
     version: "0.13.0",
     date: "2026-12-09",
     highlights: [

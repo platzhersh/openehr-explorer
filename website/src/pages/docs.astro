@@ -147,12 +147,12 @@ const navGroups = [
         <p><strong>Debian/Ubuntu (.deb, manual download):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.13.0_amd64.deb" }]}
+          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.14.0_amd64.deb" }]}
         />
         <p><strong>AppImage (any distro):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ cmd: "chmod +x openEHR.Explorer_0.13.0_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.13.0_amd64.AppImage" }]}
+          segments={[{ cmd: "chmod +x openEHR.Explorer_0.14.0_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.14.0_amd64.AppImage" }]}
         />
         <p>
           Both <code>.deb</code> (<code>amd64</code>, <code>arm64</code>) and <code>.AppImage</code> (<code>amd64</code>, <code>aarch64</code>) are published
@@ -185,8 +185,8 @@ const navGroups = [
           segments={[
             { cmd: "sudo pacman -S --needed webkit2gtk-4.1 gtk3 libarchive" },
             { cmd: "mkdir deb && cd deb" },
-            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.13.0/openEHR.Explorer_0.13.0_amd64.deb" },
-            { cmd: "bsdtar -xf openEHR.Explorer_0.13.0_amd64.deb" },
+            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.14.0/openEHR.Explorer_0.14.0_amd64.deb" },
+            { cmd: "bsdtar -xf openEHR.Explorer_0.14.0_amd64.deb" },
             { cmd: "sudo tar -xf data.tar.* -C /" },
           ]}
         />
@@ -204,7 +204,7 @@ const navGroups = [
           <strong>Blank window or EGL errors (Wayland / VMs such as UTM on Apple Silicon):</strong> WebKitGTK's DMA-BUF renderer can fail under Hyprland or in
           virtual machines. Disable it with:
         </p>
-        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.13.0_aarch64.AppImage" }]} />
+        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.14.0_aarch64.AppImage" }]} />
       </section>
 
       <section id="first-connection">
@@ -811,6 +811,18 @@ const navGroups = [
 
       <section id="changelog">
         <h2><a class="heading-anchor" href="#changelog">Changelog</a></h2>
+
+        <h3 id="v0-14-0"><a class="heading-anchor" href="#v0-14-0">v0.14.0 &mdash; Share Links, Sandbox Presets &amp; Team Collections</a></h3>
+        <ul>
+          <li><strong>Links:</strong> <code>openehr-explorer://</code> links open a query, add a server, set up a sandbox or import a query collection in the app. The app always asks before it imports anything, and links never carry credentials. The website has an &ldquo;Open in openEHR Explorer&rdquo; badge for READMEs and docs</li>
+          <li><strong>Sandboxes:</strong> One-click presets for the EHRBase and FerroEHR public sandboxes, and for a local Docker EHRBase, add the server and a few starter queries. A sandbox link in the docs opens the same flow</li>
+          <li><strong>AQL:</strong> Share a query as a link, with a read-only web viewer for people who don&rsquo;t have the app, and export your saved queries as an <code>openehr-explorer.json</code> collection that teammates can import from a link. A new team workflow guide and example collection show how</li>
+          <li><strong>Inspector:</strong> Copy any request as curl, Python (requests or oehrpy) or JavaScript</li>
+          <li><strong>Servers:</strong> The server type is detected automatically when you create a profile</li>
+          <li><strong>First run:</strong> Checkboxes and radio buttons now match the theme, and a one-time, skippable question asks how you found the app (only after you accept usage statistics). The consent dialog no longer overlaps the app tour on Windows, and a link opened at launch waits until the consent question is answered</li>
+          <li><strong>Usage statistics:</strong> Opt-in events now show whether a link was confirmed, cancelled or failed, whether the and whether the &ldquo;how did you hear&rdquo; question was skipped.ldquo;how did you hearand whether the &ldquo;how did you hear&rdquo; question was skipped.rdquo; question was skipped, and how a sandbox was picked (link, menu or empty-state card). They carry only fixed values, never queries, URLs or server names</li>
+          <li><strong>Window:</strong> The window uses the app background color while you resize it</li>
+        </ul>
 
         <h3 id="v0-13-0"><a class="heading-anchor" href="#v0-13-0">v0.13.0 &mdash; Template Examples, Linux ARM64 &amp; Sidebar Icons</a></h3>
         <ul>
