@@ -138,10 +138,8 @@ export const SideBySide: Story = {
     const canvas = within(canvasElement);
     const rowEls = await canvas.findAllByTestId("comparison-row");
     await expect(rowEls).toHaveLength(rows.length);
-    for (const row of rowEls) {
-      // current + 3 Phosphor weights, each at two sizes
-      await expect(row.querySelectorAll("svg").length).toBe(8);
-    }
+    // current + 3 Phosphor weights, each at two sizes
+    await expect(rowEls.every((row) => row.querySelectorAll("svg").length === 8)).toBe(true);
   },
 };
 
