@@ -306,6 +306,14 @@ async function exportCollection() {
       "Can't export: every saved query needs a name and a query (up to 20,000 characters), and a collection holds at most 200 queries.";
     return;
   }
+  // Import strips invisible characters (zero-width, bidi marks) from query text,
+  // so a query holding one would change silently for every teammate. Refuse and name it.
+  const imported = parseCollection(content);
+  const altered = queryStore.savedQueries.find((q, i) => imported?.queries[i]?.query !== q.query);
+  if (altered) {
+    exportError.value = `Can't export "${altered.name}": its query contains invisible or control characters that the import would remove. Delete them (or retype the query) and export again.`;
+    return;
+  }
   exportError.value = null;
   const path = await saveTextFile(content, {
     defaultFileName: "openehr-explorer.json",
