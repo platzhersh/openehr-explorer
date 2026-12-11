@@ -61,6 +61,9 @@ async function save() {
     const toSave = {
       ...form.value,
       terminology_server_url: form.value.terminology_server_url?.trim() || null,
+      // Not editable here: keep the live value, or an earlier-mounted form would
+      // write a stale "not asked yet" back after the referral question was answered.
+      heard_about_us_asked: settingsStore.settings.heard_about_us_asked,
     };
     await settingsStore.saveSettings(toSave);
     saveResult.value = "Settings saved successfully.";

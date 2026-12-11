@@ -166,8 +166,12 @@ async function finishHeardAbout(answer: { channel: string; other: string } | nul
   showHeardAbout.value = false;
   const props = answer ? heardAboutProps(answer.channel, answer.other) : null;
   if (props) void analytics.track("heard_about_us", props);
-  await settingsStore.saveSettings({ ...settingsStore.settings, heard_about_us_asked: true });
-  checkWhatsNewAndTours();
+  try {
+    await settingsStore.saveSettings({ ...settingsStore.settings, heard_about_us_asked: true });
+  } finally {
+    // A failed save must not also skip What's New and the tours for this session.
+    checkWhatsNewAndTours();
+  }
 }
 
 // What's New (version-gated) and the feature tours both hold off until the
