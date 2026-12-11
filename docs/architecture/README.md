@@ -396,6 +396,7 @@ All CDR traffic is observable via the event pipeline in §5.4. Any new CDR call
 - Build openEHR URLs from `profile.api_root()`; never hardcode `/rest/openehr/v1`.
 - Vendor-specific non-openEHR endpoints (e.g. EHRBase `/rest/admin`, `/rest/status`) hang off `base_url`.
 - Where the spec lacks an endpoint (EHR listing), use AQL ([ADR-0010](../adr/ADR-0010-aql-based-listing-for-ehr-and-composition.md)); know its limits ([ADR-0027](../adr/ADR-0027-ehr-level-attribute-aql-limitations.md)).
+- `server_type` can be auto-detected by probing vendor status endpoints ([ADR-0036](../adr/ADR-0036-server-type-auto-detection.md)); the result only pre-fills the field.
 - Vendor deviations (media types, header spellings, own endpoints, payload shape) live in small `server_type`-keyed functions or boundary normalisation, never in per-vendor views; spec endpoint first, vendor endpoint as fallback ([ADR-0030](../adr/ADR-0030-vendor-specific-api-handling.md)).
 - Version detection informs feature availability (PRD-0014).
 
