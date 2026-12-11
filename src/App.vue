@@ -324,7 +324,9 @@ watch(
     />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
     <FeatureTourOverlay />
-    <DeepLinkDialog />
+    <!-- A launching link waits (queued in the store) until first-run consent is
+         answered, so the two modals never stack and block each other's clicks. -->
+    <DeepLinkDialog v-if="settingsStore.loaded && !showAnalyticsConsent" />
   </div>
 </template>
 
