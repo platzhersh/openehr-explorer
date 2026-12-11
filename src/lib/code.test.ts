@@ -113,6 +113,24 @@ describe("tokenizeCode (aql)", () => {
     expect(tokens.every((t) => t.startsWith("text:"))).toBe(true);
   });
 
+  it("highlights block comments, aggregate functions and doubled-quote strings", () => {
+    expect(types("SELECT COUNT(*) /* all\nrows */ FROM EHR e WHERE x = 'a''b'")).toEqual([
+      "keyword:SELECT",
+      "keyword:COUNT",
+      "text:(*)",
+      "comment:/* all",
+      "comment:rows */",
+      "keyword:FROM",
+      "keyword:EHR",
+      "text:e",
+      "keyword:WHERE",
+      "text:x",
+      "text:=",
+      "string:'a'",
+      "string:'b'",
+    ]);
+  });
+
   it("round-trips the source text exactly", () => {
     const src = "SELECT e/ehr_id/value\n  FROM EHR e\n\nLIMIT 5";
     const out = tokenizeCode(src, "aql")

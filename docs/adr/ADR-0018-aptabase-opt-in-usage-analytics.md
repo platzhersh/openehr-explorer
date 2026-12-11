@@ -199,6 +199,8 @@ gated; see the **Session-counter carveout** section above.
 | `server_profile_created` | yes | `server_type`, `auth_method`, `has_api_path_prefix` (`yes`/`no`) | New profile writes by CDR platform; non-standard deployments |
 | `server_profile_updated` | yes | `server_type`, `auth_method`, `has_api_path_prefix` | Profile-edit activity |
 | `server_profile_deleted` | yes | — | Profile churn |
+| `deep_link_opened` | yes | `action` (`open-query`/`add-server`/`open-collection`), `src` (one of `badge`/`share`/`readme`/`docs`/`vendor-docs`/`course`/`hackathon`/`forum`, else `other`, or `none`) | Which growth loops bring people in (OEH-178). Counted when a link is received, before the user confirms; never the link's content. A link that launches the app before consent is answered is counted once consent is given |
+| `heard_about_us` | yes | `channel` (fixed list), `other` (≤ 80 chars the user typed, only for the "Somewhere else" choice) | One-time optional first-run question, asked after consent and skippable (OEH-178). The single place free text is allowed, because the user writes and sends it knowingly |
 | `ehr_browsed` | yes | — | Feature adoption |
 | `ehr_created` | yes | `outcome` (`success`/`error`) | Write workflow adoption and failure rate |
 | `ehr_deleted` | yes | `outcome` | Destructive-action signal |

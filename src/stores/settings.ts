@@ -20,6 +20,8 @@ export interface GlobalSettings {
   send_user_agent: boolean;
   /** Start "Copy as code" snippets with a comment naming openEHR Explorer. */
   snippet_attribution: boolean;
+  /** The one-time "How did you hear about us?" question was shown (OEH-178). */
+  heard_about_us_asked: boolean;
 }
 
 export const useSettingsStore = defineStore("settings", () => {
@@ -35,6 +37,7 @@ export const useSettingsStore = defineStore("settings", () => {
     last_launched_version: null,
     send_user_agent: true,
     snippet_attribution: true,
+    heard_about_us_asked: false,
   });
   const loaded = ref(false);
 

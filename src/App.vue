@@ -22,6 +22,8 @@ import RequestInspector from "./components/RequestInspector.vue";
 import UpdateNotification from "./components/UpdateNotification.vue";
 import AnalyticsConsentDialog from "./components/AnalyticsConsentDialog.vue";
 import DeepLinkDialog from "./components/DeepLinkDialog.vue";
+import HeardAboutDialog from "./components/HeardAboutDialog.vue";
+import { heardAboutProps } from "./lib/attribution";
 import { useDeepLinkStore } from "./stores/deepLink";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import FeatureTourOverlay from "./components/FeatureTourOverlay.vue";
@@ -33,6 +35,7 @@ import { reportFailure } from "./lib/failureReport";
 // `analytics_consent_asked` flag: shown once, then the flag flips to true
 // and the dialog never appears again.
 const showAnalyticsConsent = ref(false);
+const showHeardAbout = ref(false);
 
 // App version, fetched once on launch — feeds both the What's New gate and
 // the modal's "dismiss up to this version" call.
@@ -134,14 +137,47 @@ async function handleConsentDecision(accepted: boolean) {
   // Persist BOTH flags in the same save so we atomically record "we asked"
   // and "here's the answer". If the user accepts, `analytics_enabled` is
   // true before the next `analytics.track()` call sees it.
+  //
+  // Swap straight to the referral question (when it will be asked) in the same
+  // tick that consent closes: the saves and launch events below are awaited,
+  // and a queued link dialog or tour must not slip in during that gap.
+  const askHeardAbout = accepted && !settingsStore.settings.heard_about_us_asked;
   showAnalyticsConsent.value = false;
+  showHeardAbout.value = askHeardAbout;
   await settingsStore.saveSettings({
     ...settingsStore.settings,
     analytics_enabled: accepted,
     analytics_consent_asked: true,
   });
   await emitLaunchEvents();
+  deepLinkStore.flushDeferredAnalytics();
+  // The attribution question comes after consent is decided, only when the
+  // user opted in, and ahead of What's New / tours so modals never stack.
+  if (!askHeardAbout) checkWhatsNewAndTours();
+}
+
+// Shown once to people who have analytics on and have neither answered nor
+// skipped. Also checked at startup, so someone who accepted and then closed the
+// app before answering is asked again rather than never.
+function askHeardAboutOrContinue() {
+  const { analytics_enabled, heard_about_us_asked } = settingsStore.settings;
+  if (analytics_enabled && !heard_about_us_asked) {
+    showHeardAbout.value = true;
+    return;
+  }
   checkWhatsNewAndTours();
+}
+
+async function finishHeardAbout(answer: { channel: string; other: string } | null) {
+  showHeardAbout.value = false;
+  const props = answer ? heardAboutProps(answer.channel, answer.other) : null;
+  if (props) void analytics.track("heard_about_us", props);
+  try {
+    await settingsStore.saveSettings({ ...settingsStore.settings, heard_about_us_asked: true });
+  } finally {
+    // A failed save must not also skip What's New and the tours for this session.
+    checkWhatsNewAndTours();
+  }
 }
 
 // What's New (version-gated) and the feature tours both hold off until the
@@ -208,6 +244,7 @@ watch(terminologyReady, (ready) => {
     route.name === "terminology" &&
     settingsStore.loaded &&
     !showAnalyticsConsent.value &&
+    !showHeardAbout.value &&
     !whatsNewStore.visible
   ) {
     tourStore.maybeAutoStart("terminology");
@@ -226,6 +263,13 @@ onMounted(async () => {
   // Settings must be loaded before the first analytics call so the consent
   // flag is accurate — otherwise the composable would gate on a stale default.
   await settingsStore.loadSettings();
+  // First run (or upgrade from a version without the flag): raise the one-time
+  // consent dialog in the same tick settings become `loaded`. The route watcher
+  // starts tours as soon as `loaded` is true, and the awaits below (IPC calls,
+  // slow on Windows) would otherwise leave a window where a tour starts under
+  // the consent dialog.
+  const needsConsent = !settingsStore.settings.analytics_consent_asked;
+  showAnalyticsConsent.value = needsConsent;
   void profilesLoad.then((err) => {
     if (err === null) return;
     console.error("Failed to load server profiles:", err);
@@ -260,15 +304,12 @@ onMounted(async () => {
     console.error("Deep links unavailable:", e);
   }
 
-  if (!settingsStore.settings.analytics_consent_asked) {
-    // First run (or upgrade from a version without the flag): show the
-    // one-time consent dialog. Hold off on emitting app_launched until the
-    // user has made a choice so we don't silently track the session that
-    // the user might be about to opt out of.
-    showAnalyticsConsent.value = true;
-  } else {
+  // With the consent dialog up, hold off on emitting app_launched until the
+  // user has made a choice so we don't silently track the session that the
+  // user might be about to opt out of.
+  if (!needsConsent) {
     await emitLaunchEvents();
-    checkWhatsNewAndTours();
+    askHeardAboutOrContinue();
   }
 });
 
@@ -285,7 +326,13 @@ onUnmounted(() => {
 watch(
   () => route.name,
   async (name) => {
-    if (!settingsStore.loaded || showAnalyticsConsent.value || whatsNewStore.visible) return;
+    if (
+      !settingsStore.loaded ||
+      showAnalyticsConsent.value ||
+      showHeardAbout.value ||
+      whatsNewStore.visible
+    )
+      return;
     await nextTick();
     maybeAutoStartRoute(name as string | undefined);
   },
@@ -322,9 +369,16 @@ watch(
       @accept="handleConsentDecision(true)"
       @decline="handleConsentDecision(false)"
     />
+    <HeardAboutDialog
+      v-if="showHeardAbout"
+      @submit="finishHeardAbout($event)"
+      @skip="finishHeardAbout(null)"
+    />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
     <FeatureTourOverlay />
-    <DeepLinkDialog />
+    <!-- A launching link waits (queued in the store) until the first-run consent and
+         referral questions are answered, so the two modals never stack and block each other's clicks. -->
+    <DeepLinkDialog v-if="settingsStore.loaded && !showAnalyticsConsent && !showHeardAbout" />
   </div>
 </template>
 

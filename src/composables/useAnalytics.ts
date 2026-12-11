@@ -119,6 +119,10 @@ export type AnalyticsEvent =
   // --- AQL ---
   | "aql_executed"
   | "aql_query_saved"
+  // A share link was copied (OEH-176). No props; never the query.
+  | "aql_query_shared"
+  // Saved queries exported as a collection file (OEH-179). No props.
+  | "aql_collection_exported"
   | "aql_query_loaded"
   | "aql_query_deleted"
   | "aql_results_exported"
@@ -140,6 +144,14 @@ export type AnalyticsEvent =
   // --- settings / engagement ---
   | "settings_saved"
   | "documentation_opened"
+  // A `openehr-explorer://` link was received (OEH-178). Props: `action`
+  // (fixed enum) and `src` (a tag from the fixed `KNOWN_SOURCES` list, else "other").
+  | "deep_link_opened"
+  // The optional first-run "How did you hear about us?" answer (OEH-178).
+  // Props: `channel` (fixed enum); `other` (<= 80 chars the user typed, only
+  // for the "other" choice). The one place free text is allowed, and only
+  // because the user wrote and sent it knowingly.
+  | "heard_about_us"
   | "inspector_toggled"
   // `language`: curl | oehrpy | requests | fetch (OEH-177).
   | "inspector_snippet_copied"

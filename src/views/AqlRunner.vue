@@ -5,6 +5,8 @@ import { useServerStore } from "../stores/server";
 import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stores/query";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
+import { parseCollection, serializeCollection } from "../lib/deepLink";
+import { buildShareUrl, SharedQueryTooLargeError } from "../lib/shareLink";
 import { bucketDurationMs, bucketRowCount } from "../lib/analyticsProps";
 import { useVirtualList } from "../composables/useVirtualList";
 import { isMacPlatform } from "../lib/navShortcuts";
@@ -198,6 +200,24 @@ async function runQuery() {
   }
 }
 
+const exportError = ref<string | null>(null);
+const shareState = ref<"idle" | "copied" | "failed" | "toolong">("idle");
+let shareTimer: ReturnType<typeof setTimeout> | undefined;
+
+// The link holds the query text only: no server, credentials or results (OEH-176).
+async function shareQuery() {
+  if (!queryText.value.trim()) return;
+  try {
+    await navigator.clipboard.writeText(await buildShareUrl({ aql: queryText.value }));
+    shareState.value = "copied";
+    void analytics.track("aql_query_shared");
+  } catch (error) {
+    shareState.value = error instanceof SharedQueryTooLargeError ? "toolong" : "failed";
+  }
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(() => (shareState.value = "idle"), 2500);
+}
+
 function formatQuery() {
   editorRef.value?.format();
 }
@@ -274,6 +294,35 @@ async function exportResults(format: "csv" | "json") {
   if (path) void analytics.track("aql_results_exported");
 }
 
+// Writes the saved queries as an `openehr-explorer.json` collection (OEH-179): the
+// file a team commits to git, and what the "Open in openEHR Explorer" badge imports.
+async function exportCollection() {
+  if (queryStore.savedQueries.length === 0) return;
+  const content = serializeCollection("Query collection", queryStore.savedQueries);
+  // Don't write a file the importer would reject: an empty query, too many
+  // queries or an oversized file would fail the whole import for a teammate.
+  if (!parseCollection(content)) {
+    exportError.value =
+      "Can't export: every saved query needs a name and a query (up to 20,000 characters), and a collection holds at most 200 queries.";
+    return;
+  }
+  // Import strips invisible characters (zero-width, bidi marks) from query text,
+  // so a query holding one would change silently for every teammate. Refuse and name it.
+  const imported = parseCollection(content);
+  const altered = queryStore.savedQueries.find((q, i) => imported?.queries[i]?.query !== q.query);
+  if (altered) {
+    exportError.value = `Can't export "${altered.name}": its query contains invisible or control characters that the import would remove. Delete them (or retype the query) and export again.`;
+    return;
+  }
+  exportError.value = null;
+  const path = await saveTextFile(content, {
+    defaultFileName: "openehr-explorer.json",
+    filterName: "Query collection",
+    extensions: ["json"],
+  });
+  if (path) void analytics.track("aql_collection_exported");
+}
+
 // Tab-separated so it pastes straight into Excel / Google Sheets as a grid.
 const copyResultsText = () => serializeResults("tsv");
 
@@ -320,7 +369,17 @@ const editorStyle = computed(() => ({
       <div class="saved-panel" data-tour="aql-saved-queries">
         <div class="panel-header">
           <h3>Saved Queries <span class="panel-header-qualifier">(local)</span></h3>
+          <button
+            v-if="queryStore.savedQueries.length > 0"
+            type="button"
+            class="btn btn-sm"
+            title="Save these queries as openehr-explorer.json, to commit to git and share"
+            @click="exportCollection"
+          >
+            Export
+          </button>
         </div>
+        <p v-if="exportError" class="export-error" role="alert">{{ exportError }}</p>
         <div ref="savedListEl" class="saved-list" @scroll="onSavedScroll">
           <div
             class="saved-list-inner"
@@ -459,6 +518,22 @@ const editorStyle = computed(() => ({
               </button>
               <button type="button" class="btn btn-sm" @click="showSaveDialog = !showSaveDialog">
                 Save
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                title="Copy a link to this query (the query text only, no server or results)"
+                @click="shareQuery"
+              >
+                {{
+                  shareState === "copied"
+                    ? "Link copied"
+                    : shareState === "toolong"
+                      ? "Query too long to share"
+                      : shareState === "failed"
+                        ? "Copy failed"
+                        : "Share"
+                }}
               </button>
               <button
                 type="button"
@@ -608,6 +683,10 @@ const editorStyle = computed(() => ({
 }
 
 .panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 16px;
   border-bottom: 1px solid var(--color-border);
 }
@@ -939,5 +1018,11 @@ const editorStyle = computed(() => ({
   font-size: 11px;
   max-height: 200px;
   overflow-y: auto;
+}
+.export-error {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--color-error);
 }
 </style>

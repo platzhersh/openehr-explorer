@@ -60,6 +60,10 @@ pub struct GlobalSettings {
     /// (OEH-177). Defaults to `true`.
     #[serde(default = "default_snippet_attribution")]
     pub snippet_attribution: bool,
+    /// Whether the one-time "How did you hear about openEHR Explorer?" question
+    /// (OEH-178) has been shown. Only ever asked after analytics consent.
+    #[serde(default)]
+    pub heard_about_us_asked: bool,
 }
 
 fn default_snippet_attribution() -> bool {
@@ -104,6 +108,7 @@ impl Default for GlobalSettings {
             last_launched_version: None,
             send_user_agent: true,
             snippet_attribution: true,
+            heard_about_us_asked: false,
         }
     }
 }
