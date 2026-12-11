@@ -262,9 +262,11 @@ function viewWhatsNew() {
           </p>
           <p class="form-help">
             We <strong>never</strong> collect server URLs, credentials, patient data, EHR IDs,
-            composition content, query text, template content, or anything you type. Your IP address
-            reaches Aptabase's server with each request; per Aptabase's published policy it is not
-            stored, and no cookies are used. Default is <strong>off</strong>.
+            composition content, query text, template content, or anything you type (the only
+            exception is the one-time optional &ldquo;How did you hear about us?&rdquo; question,
+            which you can skip). Your IP address reaches Aptabase's server with each request; per
+            Aptabase's published policy it is not stored, and no cookies are used. Default is
+            <strong>off</strong>.
           </p>
           <p class="form-help">
             <strong>One exception:</strong> regardless of this toggle, the app sends a single
