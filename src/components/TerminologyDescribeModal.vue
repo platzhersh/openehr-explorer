@@ -10,7 +10,7 @@
  */
 import { computed, ref, watch } from "vue";
 import CopyButton from "./CopyButton.vue";
-import { useEscapeKey } from "../composables/useEscapeKey";
+import { useModalDialog } from "../composables/useModalDialog";
 import { useAnalytics } from "../composables/useAnalytics";
 import {
   describeCode,
@@ -94,100 +94,103 @@ function handleClose() {
   emit("close");
 }
 
-useEscapeKey(() => props.open, handleClose);
+// Native modal <dialog>: inert background, Tab trapping and focus restore.
+const dialogRef = ref<HTMLDialogElement | null>(null);
+useModalDialog(dialogRef);
 </script>
 
 <template>
-  <div
+  <!-- Escape fires the native `cancel`; a click on the backdrop targets the dialog itself. -->
+  <dialog
     v-if="open"
-    class="dialog-overlay"
+    ref="dialogRef"
+    class="dialog"
+    aria-labelledby="terminology-modal-title"
+    @cancel.prevent="handleClose"
     @click.self="handleClose"
-    @keydown.esc.prevent="handleClose"
   >
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="terminology-modal-title">
-      <div class="dialog-header">
-        <h2 id="terminology-modal-title">Describe code</h2>
-        <button type="button" class="close-btn" title="Close" @click="handleClose">&times;</button>
+    <div class="dialog-header">
+      <h2 id="terminology-modal-title">Describe code</h2>
+      <button type="button" class="close-btn" title="Close" @click="handleClose">&times;</button>
+    </div>
+
+    <div class="dialog-body">
+      <div class="result-meta">
+        <span class="badge">{{ system }}</span>
+        <span class="term-code">{{ code }}</span>
       </div>
 
-      <div class="dialog-body">
-        <div class="result-meta">
-          <span class="badge">{{ system }}</span>
-          <span class="term-code">{{ code }}</span>
+      <p v-if="loading" class="status">Looking up…</p>
+      <div v-else-if="error" class="error-msg">{{ error }}</div>
+
+      <div v-else-if="result" class="result">
+        <div class="result-header">
+          <span class="result-display">{{ result.display || "(no display term)" }}</span>
+          <CopyButton :text="result.code" title="Copy code" />
         </div>
 
-        <p v-if="loading" class="status">Looking up…</p>
-        <div v-else-if="error" class="error-msg">{{ error }}</div>
-
-        <div v-else-if="result" class="result">
-          <div class="result-header">
-            <span class="result-display">{{ result.display || "(no display term)" }}</span>
-            <CopyButton :text="result.code" title="Copy code" />
-          </div>
-
-          <div v-if="result.designations.length" class="result-section">
-            <h4>Designations</h4>
-            <ul class="designation-list">
-              <li v-for="(d, i) in result.designations" :key="i">{{ d }}</li>
-            </ul>
-          </div>
-
-          <div v-if="result.properties.length" class="result-section">
-            <h4>Properties</h4>
-            <table class="result-table">
-              <thead>
-                <tr>
-                  <th>Property</th>
-                  <th>Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(p, i) in result.properties" :key="i">
-                  <td class="prop-code">{{ p.code }}</td>
-                  <td>{{ p.value }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+        <div v-if="result.designations.length" class="result-section">
+          <h4>Designations</h4>
+          <ul class="designation-list">
+            <li v-for="(d, i) in result.designations" :key="i">{{ d }}</li>
+          </ul>
         </div>
-      </div>
 
-      <div class="dialog-actions">
-        <router-link
-          class="btn btn-ghost btn-sm"
-          :to="{ name: 'terminology', query: browserQuery }"
-          title="Open in the full Terminology Browser"
-          @click="emit('openInBrowser')"
-        >
-          Open in Terminology Browser →
-        </router-link>
-        <button type="button" class="btn btn-secondary" @click="handleClose">Close</button>
+        <div v-if="result.properties.length" class="result-section">
+          <h4>Properties</h4>
+          <table class="result-table">
+            <thead>
+              <tr>
+                <th>Property</th>
+                <th>Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(p, i) in result.properties" :key="i">
+                <td class="prop-code">{{ p.code }}</td>
+                <td>{{ p.value }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
-  </div>
+
+    <div class="dialog-actions">
+      <router-link
+        class="btn btn-ghost btn-sm"
+        :to="{ name: 'terminology', query: browserQuery }"
+        title="Open in the full Terminology Browser"
+        @click="emit('openInBrowser')"
+      >
+        Open in Terminology Browser →
+      </router-link>
+      <button type="button" class="btn btn-secondary" autofocus @click="handleClose">Close</button>
+    </div>
+  </dialog>
 </template>
 
 <style scoped>
-.dialog-overlay {
-  position: fixed;
-  inset: 0;
+.dialog::backdrop {
   background: rgba(0, 0, 0, 0.6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
 }
 
 .dialog {
+  /* The global reset zeroes margins; auto margins centre a modal <dialog>. */
+  margin: auto;
+  padding: 0;
+  color: inherit;
   background: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   width: 90%;
   max-width: 480px;
   max-height: 80vh;
-  display: flex;
   flex-direction: column;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+}
+.dialog[open] {
+  display: flex;
 }
 
 .dialog-header {
