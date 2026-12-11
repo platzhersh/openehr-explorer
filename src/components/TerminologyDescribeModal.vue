@@ -107,6 +107,7 @@ useModalDialog(dialogRef);
     class="dialog"
     aria-labelledby="terminology-modal-title"
     @cancel.prevent="handleClose"
+    @keydown.esc.prevent="handleClose"
     @click.self="handleClose"
   >
     <div class="dialog-header">
