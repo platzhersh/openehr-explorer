@@ -23,6 +23,7 @@ export const HEARD_ABOUT_CHOICES = [
   { id: "github", label: "GitHub" },
   { id: "openehr_forum", label: "openEHR Discourse / forum" },
   { id: "openehr_org", label: "openEHR.org" },
+  { id: "openehr_tools", label: "openEHR Developer Tool Listing" },
   { id: "vendor_docs", label: "A vendor's documentation" },
   { id: "course", label: "A course or training" },
   { id: "colleague", label: "A colleague or shared link" },

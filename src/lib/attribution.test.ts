@@ -16,6 +16,7 @@ describe("heardAboutProps", () => {
   });
   it("drops free text for fixed choices", () => {
     expect(heardAboutProps("github", "ignored")).toEqual({ channel: "github" });
+    expect(heardAboutProps("openehr_tools", "ignored")).toEqual({ channel: "openehr_tools" });
   });
   it("keeps trimmed, capped free text only for other", () => {
     expect(heardAboutProps("other", "  a   talk \n here ")).toEqual({
