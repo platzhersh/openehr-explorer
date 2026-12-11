@@ -61,12 +61,16 @@ async function pipe(
 ) {
   const writer = stream.writable.getWriter();
   let stopped = false;
-  const feed = (async () => {
-    for (let at = 0; at < bytes.length && !stopped; at += INPUT_CHUNK) {
-      await writer.write(bytes.subarray(at, at + INPUT_CHUNK) as BufferSource);
-    }
-    if (!stopped) await writer.close();
-  })().catch(() => undefined);
+  // One chunk at a time: each write waits for the reader, which is what keeps
+  // the output limit effective. Written as a chain, not a loop, because the
+  // writes are deliberately sequential.
+  const writeFrom = async (at: number): Promise<void> => {
+    if (stopped) return;
+    if (at >= bytes.length) return writer.close();
+    await writer.write(bytes.subarray(at, at + INPUT_CHUNK) as BufferSource);
+    return writeFrom(at + INPUT_CHUNK);
+  };
+  const feed = writeFrom(0).catch(() => undefined);
   const reader = stream.readable.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
