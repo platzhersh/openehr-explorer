@@ -301,6 +301,9 @@ useEscapeKey(() => props.open, handleClose);
   white-space: nowrap;
 }
 
+.dialog-actions a.btn {
+  text-decoration: none;
+}
 .dialog-actions {
   display: flex;
   justify-content: space-between;

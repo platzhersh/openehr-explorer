@@ -1,6 +1,7 @@
 import { onUnmounted } from "vue";
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import { createPinia, setActivePinia } from "pinia";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import TerminologyDescribeModal from "./TerminologyDescribeModal.vue";
 
@@ -13,6 +14,7 @@ const DESCRIPTION = {
 };
 
 function mockLookup(handler: () => unknown) {
+  setActivePinia(createPinia());
   mockIPC((cmd) => {
     if (cmd === "describe_code") return handler();
     return null;
