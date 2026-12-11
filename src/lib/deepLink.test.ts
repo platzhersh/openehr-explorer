@@ -115,6 +115,10 @@ describe("resolveCollectionUrl", () => {
       "https://raw.githubusercontent.com/o/r/main/a%20b/openehr-explorer.json",
     );
     expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%2Fb")).toBeNull();
+    // Literal + @ = are valid in refs and folder names.
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/feature+x/a@b=c")).toBe(
+      "https://raw.githubusercontent.com/o/r/feature+x/a@b=c/openehr-explorer.json",
+    );
     expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%5Cb")).toBeNull();
     expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%zz")).toBeNull();
   });
