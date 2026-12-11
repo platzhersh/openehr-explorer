@@ -84,3 +84,17 @@ Keep the tool comparison on the website (`website/src/pages/compare.astro`) hone
   ```
 
 - Do NOT push or open a PR unless the user explicitly asks.
+
+## Step 6: Windows download hosting
+
+List the new version so the website serves its signed MSI and setup.exe from `https://openehr-explorer.dev/downloads/$1/` (the Microsoft Store rejects redirecting URLs; see `RELEASING.md`, "Windows installer hosting"):
+
+1. Append `$1` (without the `v`) on its own line at the end of `website/store-versions.txt`. Keep every older version listed, so earlier Store submissions stay valid.
+2. Commit separately with this message:
+
+  ```
+  chore(website): list v$1 in store-versions.txt
+  ```
+
+- The release does not exist yet at this point, so the Pages workflow skips the version with a warning until it does. After the tag's release is published, tell the user to re-run the Pages workflow (`gh workflow run pages.yml`) so the downloads go live, and to check that `https://openehr-explorer.dev/downloads/$1/` serves the MSI.
+- Do NOT push or open a PR unless the user explicitly asks.
