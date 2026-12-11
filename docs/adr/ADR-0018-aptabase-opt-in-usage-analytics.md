@@ -191,6 +191,7 @@ gated; see the **Session-counter carveout** section above.
 | `server_connected` | yes | `server_type`, `auth_method` (`none`/`basic`/`bearer`), `server_version` (CDR `major.minor` only, when reported) | CDR platform and release usage |
 | `server_connection_failed` | yes | `server_type`, `auth_method`, `reason` (`auth`/`not_found`/`tls`/`timeout`/`network`/`server_error`/`other`) | Onboarding/compatibility failures by CDR. Reason is derived from the error, never the message |
 | `server_connection_tested` | yes | `server_type`, `auth_method`, `outcome`, `reason` (on error) | Test Connection button in the profile form |
+| `server_type_detected` | yes | `server_type`, `confidence` | Auto-detect button in the profile form |
 | `api_error` | yes | `server_type`, `category` (`ehr`/`composition`/`directory`/`contribution`/`query`/`template`/`admin`/`other`), `method`, `status_class` (`4xx`/`5xx`/`network`) | Which CDRs fail on which endpoint family. Deduped per tuple and capped at 20 per session; derived from the request log, no URLs/IDs/messages |
 | `update_failed` | yes | `stage` (`check`/`install`/`relaunch`), `reason` (as `server_connection_failed`) | Updater failures that are otherwise only shown in the UI. Deduped, shared cap of 10 per session with the two events below |
 | `credential_error` | yes | `operation` (`store`/`read`), `backend` (`os_keychain`/`encrypted_file`/`unknown`) | Keychain / encrypted-file failures when saving a profile or reading stored secrets |
