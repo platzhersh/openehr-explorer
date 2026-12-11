@@ -1821,9 +1821,15 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 Contributions
               </button>
             </div>
-            <button type="button" class="btn btn-sm btn-danger" @click="openDeleteDialog">
+            <button
+              type="button"
+              class="btn btn-sm btn-danger delete-ehr-btn"
+              title="Delete EHR"
+              aria-label="Delete EHR"
+              @click="openDeleteDialog"
+            >
               <TrashIcon />
-              Delete EHR
+              <span class="delete-ehr-label">Delete EHR</span>
             </button>
           </div>
         </div>
@@ -2507,6 +2513,20 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   flex: 1;
   overflow-y: auto;
   padding: 0 24px 24px;
+  /* Lets the header's Delete EHR button collapse to its icon when the panel is narrow. */
+  container-type: inline-size;
+}
+
+.delete-ehr-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Keep the header on one line: icon only (the button keeps its title and aria-label). */
+@container (max-width: 760px) {
+  .delete-ehr-label {
+    display: none;
+  }
 }
 
 .panel-header {
