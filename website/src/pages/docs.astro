@@ -287,6 +287,15 @@ const navGroups = [
         </table>
         <p>See <a href="https://github.com/platzhersh/openehr-explorer/blob/main/LOCAL_TESTING.md">LOCAL_TESTING.md</a> for troubleshooting and resetting the environment.</p>
 
+        <h3 id="sandbox-presets"><a class="heading-anchor" href="#sandbox-presets">Sandbox presets in the app</a></h3>
+        <p>
+          With no server configured, the <strong>Servers</strong> view offers <strong>Try a sandbox</strong>, and
+          the arrow next to <strong>Add Server</strong> lists the same presets at any time. A preset prefills the
+          server form, and the form tells you where to get the credentials: the EHRBase sandbox needs a free
+          account from its portal, the FerroEHR sandbox uses a shared demo login. They are shared test servers,
+          so never store real patient data there. Saving the profile also adds a few starter queries.
+        </p>
+
         <h3 id="ferroehr-local-docker"><a class="heading-anchor" href="#ferroehr-local-docker">FerroEHR (local, Docker)</a></h3>
         <p>
           <a href="https://github.com/rubentalstra/FerroEHR">FerroEHR</a> publishes a compose file with each release. Download <code>docker-compose.yml</code> from the{" "}

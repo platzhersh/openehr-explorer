@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   useServerStore,
   type DetectedServerType,
@@ -16,12 +17,16 @@ import SparkleIcon from "./SparkleIcon.vue";
 import CollapsibleSection from "./CollapsibleSection.vue";
 import CopyButton from "./CopyButton.vue";
 import TerminologyServerSelect from "./TerminologyServerSelect.vue";
+import { presetProfile, SANDBOX_PRESETS, type SandboxPresetId } from "../lib/sandboxPresets";
+import { useSandboxStarter } from "../composables/useSandboxStarter";
 import { apiRoot, customApiPrefixLabel, DEFAULT_API_PATH_PREFIX } from "../lib/apiPath";
 import { useEscapeKey } from "../composables/useEscapeKey";
 
 const props = defineProps<{
   open: boolean;
   profile: ServerProfile | null;
+  /** Sandbox preset to prefill a new profile with. */
+  preset?: SandboxPresetId | null;
 }>();
 
 const emit = defineEmits<{
@@ -32,6 +37,20 @@ const emit = defineEmits<{
 const serverStore = useServerStore();
 const settingsStore = useSettingsStore();
 const analytics = useAnalytics();
+const { seedSandbox } = useSandboxStarter();
+
+const selectedPreset = ref<SandboxPresetId | "">("");
+const presetInfo = computed(() => SANDBOX_PRESETS.find((p) => p.id === selectedPreset.value));
+
+function applyPreset(id: SandboxPresetId | "") {
+  selectedPreset.value = id;
+  const preset = SANDBOX_PRESETS.find((p) => p.id === id);
+  if (!preset) return;
+  form.value = presetProfile(preset, form.value.id);
+  testResult.value = null;
+  testError.value = null;
+  validateBaseUrl(preset.base_url);
+}
 
 const globalTerminologyUrl = computed(() => settingsStore.settings.terminology_server_url || "");
 
@@ -149,6 +168,7 @@ watch(
         initEditForm(props.profile);
       } else {
         initNewForm();
+        applyPreset(props.preset ?? "");
       }
     }
   },
@@ -166,6 +186,7 @@ function initNewForm() {
     api_path_prefix: null,
   };
   editingExistingId.value = null;
+  selectedPreset.value = "";
   showAdvanced.value = false;
   testResult.value = null;
   testError.value = null;
@@ -191,6 +212,7 @@ function initEditForm(profile: ServerProfile) {
     api_path_prefix: profile.api_path_prefix ?? null,
   };
   editingExistingId.value = profile.id;
+  selectedPreset.value = "";
   showAdvanced.value = false;
   testResult.value = null;
   testError.value = null;
@@ -290,8 +312,10 @@ async function save() {
   const session = formSession;
   saving.value = true;
   try {
+    const preset = presetInfo.value?.id;
     await serverStore.saveProfile({ ...form.value, server_type: serverType });
     if (wasCreating) {
+      if (preset) await seedSandbox(form.value.id, preset);
       // Platform-distribution signal — server_type is a known enum so it's
       // safe to include. Never URL, name, or auth material.
       void analytics.track("server_profile_created", profileProps);
@@ -506,6 +530,26 @@ useEscapeKey(() => props.open, handleClose);
 
       <div class="dialog-body">
         <form @submit.prevent="save">
+          <div v-if="presetInfo" class="preset-info" role="note">
+            <svg
+              class="preset-info-icon"
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" />
+              <path d="M10 10V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              <circle cx="10" cy="7" r="0.75" fill="currentColor" />
+            </svg>
+            <p>
+              {{ presetInfo.description }} {{ presetInfo.credentialsHint }}{{ " " }}
+              <a :href="presetInfo.helpUrl" @click.prevent="openUrl(presetInfo.helpUrl)">Details</a>
+            </p>
+          </div>
+
           <div class="form-group">
             <label for="server-name">Name</label>
             <input id="server-name" class="input" v-model="form.name" placeholder="My EHRBase" />
@@ -871,6 +915,37 @@ useEscapeKey(() => props.open, handleClose);
   font-family: var(--font-mono, monospace);
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
+}
+
+.preset-info {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  background: rgba(100, 149, 237, 0.08);
+  border: 1px solid rgba(100, 149, 237, 0.2);
+  border-left: 3px solid rgba(100, 149, 237, 0.6);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+.preset-info-icon {
+  flex-shrink: 0;
+  color: rgba(100, 149, 237, 0.8);
+}
+.preset-info p {
+  margin: 0;
+}
+/* Underlined at rest so the link does not rely on colour alone (WCAG 1.4.1). */
+.preset-info a {
+  color: var(--color-primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.preset-info a:hover {
+  color: var(--color-text);
 }
 
 .secure-hint {
