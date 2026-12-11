@@ -1,7 +1,7 @@
 // `openehr-explorer://` deep links (OEH-174). Everything in a link is untrusted
 // input: it is parsed against a whitelist here, shown in a confirmation dialog,
-// and only then applied. Never put a credential in a link: credential parameters
-// are refused at the top level only, not inside a `url` value's own query string.
+// and only then applied. Never put a credential in a link: credential-like
+// parameters are refused, at the top level and in a collection `url`'s query.
 //
 //   openehr-explorer://open-query?aql=…&title=…&template=…&src=badge
 //   openehr-explorer://add-server?name=…&url=https://…&type=ehrbase&prefix=/rest/openehr/v1&src=…
@@ -37,16 +37,30 @@ export type DeepLinkResult = { ok: true; action: DeepLinkAction } | { ok: false;
 
 // Parameters that would smuggle secrets in; a link carrying one is refused
 // rather than silently stripped, so a generator of such links notices.
-const CREDENTIAL_PARAMS = [
+// Names are normalised (lowercase, letters and digits only) before matching, so
+// `access_token`, `API-Key` and `clientSecret` are caught as well as `token`.
+const CREDENTIAL_EXACT = new Set(["user", "pass", "key", "auth", "sig", "jwt", "sas"]);
+const CREDENTIAL_FRAGMENTS = [
   "username",
-  "user",
   "password",
-  "pass",
+  "passwd",
+  "pwd",
   "token",
-  "auth",
   "secret",
-  "key",
+  "apikey",
+  "authorization",
+  "credential",
+  "bearer",
+  "sessionid",
+  "signature",
+  "privatekey",
+  "accesskey",
 ];
+
+function isCredentialParam(name: string): boolean {
+  const n = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+  return CREDENTIAL_EXACT.has(n) || CREDENTIAL_FRAGMENTS.some((f) => n.includes(f));
+}
 
 const SRC_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 // A path prefix is plain URL path characters; no query, fragment or `..`.
@@ -58,9 +72,17 @@ function fail(error: string): DeepLinkResult {
 }
 
 function cleanText(value: string | null, max: number): string {
-  // Control characters (other than the newlines/tabs AQL may contain) are dropped.
-  // eslint-disable-next-line no-control-regex
-  return (value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").slice(0, max);
+  // Control characters (other than the newlines/tabs AQL may contain) are dropped,
+  // and so are invisible formatting characters that could disguise text in the
+  // confirmation dialog: zero-width, bidi overrides/isolates, line/paragraph
+  // separators and the BOM.
+  return (
+    (value ?? "")
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "")
+      .replace(/[\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, "")
+      .slice(0, max)
+  );
 }
 
 /** An http(s) URL without embedded credentials, or `null`. */
@@ -147,6 +169,9 @@ function parseAddSandbox(params: Params, src: Src): DeepLinkResult {
 function parseOpenCollection(params: Params, src: Src): DeepLinkResult {
   const url = safeHttpUrl(params.get("url"));
   if (url?.protocol !== "https:") return fail("The collection URL must be https.");
+  if ([...url.searchParams.keys()].some(isCredentialParam)) {
+    return fail("Links must not contain credentials.");
+  }
   return { ok: true, action: { kind: "open-collection", url: url.toString(), src } };
 }
 
@@ -172,7 +197,7 @@ export function parseDeepLink(raw: string): DeepLinkResult {
   ).toLowerCase();
   const params = new URLSearchParams(queryAt === -1 ? "" : withoutHash.slice(queryAt + 1));
 
-  if ([...params.keys()].some((name) => CREDENTIAL_PARAMS.includes(name.toLowerCase()))) {
+  if ([...params.keys()].some((name) => isCredentialParam(name))) {
     return fail("Links must not contain credentials.");
   }
   const parser = Object.prototype.hasOwnProperty.call(PARSERS, actionName)
