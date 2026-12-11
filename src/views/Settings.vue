@@ -33,6 +33,7 @@ const form = ref<GlobalSettings>({
   last_launched_version: null,
   send_user_agent: true,
   snippet_attribution: true,
+  heard_about_us_asked: false,
 });
 const saving = ref(false);
 const saveResult = ref<string | null>(null);
@@ -60,6 +61,9 @@ async function save() {
     const toSave = {
       ...form.value,
       terminology_server_url: form.value.terminology_server_url?.trim() || null,
+      // Not editable here: keep the live value, or an earlier-mounted form would
+      // write a stale "not asked yet" back after the referral question was answered.
+      heard_about_us_asked: settingsStore.settings.heard_about_us_asked,
     };
     await settingsStore.saveSettings(toSave);
     saveResult.value = "Settings saved successfully.";
@@ -261,9 +265,11 @@ function viewWhatsNew() {
           </p>
           <p class="form-help">
             We <strong>never</strong> collect server URLs, credentials, patient data, EHR IDs,
-            composition content, query text, template content, or anything you type. Your IP address
-            reaches Aptabase's server with each request; per Aptabase's published policy it is not
-            stored, and no cookies are used. Default is <strong>off</strong>.
+            composition content, query text, template content, or anything you type (the only
+            exception is the one-time optional &ldquo;How did you hear about us?&rdquo; question,
+            which you can skip). Your IP address reaches Aptabase's server with each request; per
+            Aptabase's published policy it is not stored, and no cookies are used. Default is
+            <strong>off</strong>.
           </p>
           <p class="form-help">
             <strong>One exception:</strong> regardless of this toggle, the app sends a single
