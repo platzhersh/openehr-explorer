@@ -6,6 +6,10 @@ import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stor
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
 import { parseCollection, serializeCollection } from "../lib/deepLink";
+import FormatIcon from "../components/FormatIcon.vue";
+import PlayIcon from "../components/PlayIcon.vue";
+import SaveIcon from "../components/SaveIcon.vue";
+import ShareIcon from "../components/ShareIcon.vue";
 import { buildShareUrl, SharedQueryTooLargeError } from "../lib/shareLink";
 import { bucketDurationMs, bucketRowCount } from "../lib/analyticsProps";
 import { useVirtualList } from "../composables/useVirtualList";
@@ -514,9 +518,11 @@ const editorStyle = computed(() => ({
                 @click="formatQuery"
                 title="Format query (Shift+Alt+F)"
               >
+                <FormatIcon />
                 Format
               </button>
               <button type="button" class="btn btn-sm" @click="showSaveDialog = !showSaveDialog">
+                <SaveIcon />
                 Save
               </button>
               <button
@@ -525,6 +531,7 @@ const editorStyle = computed(() => ({
                 title="Copy a link to this query (the query text only, no server or results)"
                 @click="shareQuery"
               >
+                <ShareIcon />
                 {{
                   shareState === "copied"
                     ? "Link copied"
@@ -541,6 +548,7 @@ const editorStyle = computed(() => ({
                 data-tour="aql-run"
                 @click="runQuery"
               >
+                <PlayIcon />
                 Run ({{ runShortcut }})
               </button>
             </div>
