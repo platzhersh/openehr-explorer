@@ -601,7 +601,7 @@ const navGroups = [
         <p>
           openEHR Explorer registers the <code>openehr-explorer://</code> link scheme, so a link in a README, ticket
           or forum post can open a query, add a server or import a query collection. The app always shows what the link
-          would do and asks before it changes anything or downloads a collection. Never put a credential in a link: the app refuses credential parameters such as <code>token</code> at the top level of a link, but it does not inspect the query string of a <code>url</code> value.
+          would do and asks before it changes anything or downloads a collection. Never put a credential in a link: the app refuses links with credential-like parameters such as <code>token</code>, <code>api_key</code> or <code>access_token</code>, including in the query string of a collection <code>url</code>.
         </p>
 
         <h3 id="link-actions"><a class="heading-anchor" href="#link-actions">Link actions</a></h3>

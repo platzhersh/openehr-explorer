@@ -53,13 +53,15 @@ async function readLimited(response: Response): Promise<string> {
   return new TextDecoder().decode(bytes);
 }
 
-async function fetchCollection(url: string): Promise<Collection> {
+const APPLY_TIMEOUT_MS = 30_000;
+
+async function fetchCollection(url: string, signal: AbortSignal): Promise<Collection> {
   const target = resolveCollectionUrl(url);
   if (!target) throw new Error("This collection URL is not supported.");
   // Refuse redirects outright: following one would contact a host the user was never shown.
   let response: Response;
   try {
-    response = await fetch(target, { redirect: "error", credentials: "omit" });
+    response = await fetch(target, { redirect: "error", credentials: "omit", signal });
   } catch {
     throw new Error(
       "Could not download the collection. The URL may be unreachable or may redirect to another host, which is not followed.",
@@ -78,6 +80,8 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
   const pending = ref<PendingDeepLink | null>(null);
   const error = ref<string | null>(null);
   let applying = false;
+  // Aborts the download of the link being applied when it is dismissed, or after a timeout.
+  let controller: AbortController | null = null;
   /** Parse an incoming link and, if valid, queue it for confirmation. Never fetches or applies anything. */
   function receive(raw: string): void {
     // A dialog is already waiting on the user: a second link must not silently
@@ -97,6 +101,7 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
   }
 
   function dismiss() {
+    controller?.abort();
     pending.value = null;
     error.value = null;
   }
@@ -106,17 +111,30 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
     const current = pending.value;
     if (!current || applying) return null;
     applying = true;
+    const ctrl = new AbortController();
+    controller = ctrl;
+    // A host that accepts the connection but never answers must not block later links.
+    const timer = setTimeout(() => ctrl.abort(), APPLY_TIMEOUT_MS);
     try {
       // Stays pending if applying throws, so the dialog can show the failure and retry.
-      const outcome = await applyAction(current);
+      const outcome = await applyAction(current, ctrl.signal);
       if (pending.value === current) pending.value = null;
       return outcome;
+    } catch (e) {
+      // Dismissed meanwhile (which aborts the download): nothing to report.
+      if (pending.value !== current) return null;
+      throw e;
     } finally {
+      clearTimeout(timer);
+      if (controller === ctrl) controller = null;
       applying = false;
     }
   }
 
-  async function applyAction(current: PendingDeepLink): Promise<DeepLinkOutcome | null> {
+  async function applyAction(
+    current: PendingDeepLink,
+    signal: AbortSignal,
+  ): Promise<DeepLinkOutcome | null> {
     const { action } = current;
 
     if (action.kind === "open-query") {
@@ -148,6 +166,9 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
         auth_method: { type: "none" },
         api_path_prefix: action.apiPathPrefix,
       });
+      // Dismissed while the (non-cancellable) save ran: keep the profile, but do
+      // not select it or navigate.
+      if (pending.value !== current) return null;
       serverStore.setActiveServer(id);
       return {
         route: "/servers",
@@ -157,7 +178,7 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
 
     if (action.kind !== "open-collection") return null;
     // Only now, after the user confirmed, does the app contact the linked host.
-    const collection = await fetchCollection(action.url);
+    const collection = await fetchCollection(action.url, signal);
     // Dismissed or replaced while downloading: import nothing.
     if (pending.value !== current) return null;
     const queryStore = useQueryStore();
