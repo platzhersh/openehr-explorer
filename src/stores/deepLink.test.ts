@@ -283,3 +283,37 @@ describe("link outcome analytics", () => {
     expect(track).not.toHaveBeenCalledWith("deep_link_applied", expect.anything());
   });
 });
+
+describe("add-sandbox link", () => {
+  const link = "openehr-explorer://add-sandbox?preset=ferroehr_public";
+
+  it("selects a matching profile and says so instead of doing nothing", async () => {
+    serverStore.profiles = [
+      {
+        id: "p1",
+        name: "_FerroEHR Sandbox",
+        base_url: "https://sandbox.ferroehr.eu/ferroehr",
+        server_type: "ferro_ehr",
+        api_path_prefix: null,
+      },
+    ];
+    const store = useDeepLinkStore();
+    store.receive(link);
+    const outcome = await store.apply();
+    expect(serverStore.setActiveServer).toHaveBeenCalledWith("p1");
+    expect(outcome).toEqual({
+      route: "/servers",
+      message: '"_FerroEHR Sandbox" is already set up; selected it.',
+    });
+  });
+
+  it("leaves setup to the server manager when no profile matches", async () => {
+    const store = useDeepLinkStore();
+    store.receive(link);
+    expect(await store.apply()).toEqual({
+      route: "/servers",
+      query: { sandbox: "ferroehr_public" },
+    });
+    expect(serverStore.setActiveServer).not.toHaveBeenCalled();
+  });
+});
