@@ -72,7 +72,7 @@ function choose(id: string) {
       <CaretIcon direction="down" />
     </button>
     <ul v-if="open" class="split-menu" role="menu">
-      <li v-for="item in items" :key="item.id" role="none">
+      <li v-for="item in items" :key="item.id" role="presentation">
         <button type="button" role="menuitem" class="split-item" @click="choose(item.id)">
           <strong>{{ item.label }}</strong>
           <span v-if="item.description">{{ item.description }}</span>
