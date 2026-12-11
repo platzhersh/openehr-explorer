@@ -147,6 +147,14 @@ describe("parseCollection", () => {
       expect(parseCollection(bad)).toBeNull();
     }
   });
+  it("judges a query name after cleaning it", () => {
+    const named = (name: string) =>
+      parseCollection(JSON.stringify({ queries: [{ name, query: "SELECT 1" }] }));
+    // Only control characters, or spaces that push the text past the length limit.
+    expect(named("\u0000")).toBeNull();
+    expect(named(`${" ".repeat(150)}late`)).toBeNull();
+    expect(named("ok")?.queries[0]?.name).toBe("ok");
+  });
 });
 
 describe("credential parameter names", () => {

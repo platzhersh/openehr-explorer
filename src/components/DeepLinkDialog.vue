@@ -8,6 +8,7 @@ import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import { useDeepLinkStore } from "../stores/deepLink";
+import { resolveCollectionUrl } from "../lib/deepLink";
 import { SANDBOX_PRESETS } from "../lib/sandboxPresets";
 
 const store = useDeepLinkStore();
@@ -50,14 +51,19 @@ const sandbox = computed(() => {
     : undefined;
 });
 
-// The collection's host, shown before anything is downloaded from it.
-const collectionHost = computed(() => {
+// What will actually be downloaded: a GitHub repo link is read from its raw file,
+// so show that address and host rather than the link's own.
+const collectionTarget = computed(() => {
   const action = store.pending?.action;
   if (action?.kind !== "open-collection") return "";
+  return resolveCollectionUrl(action.url) ?? action.url;
+});
+
+const collectionHost = computed(() => {
   try {
-    return new URL(action.url).host;
+    return new URL(collectionTarget.value).host;
   } catch {
-    return action.url;
+    return collectionTarget.value;
   }
 });
 
@@ -132,7 +138,7 @@ function closeNotice() {
         <dt>From</dt>
         <dd class="mono">{{ collectionHost }}</dd>
         <dt>URL</dt>
-        <dd class="mono">{{ store.pending.action.url }}</dd>
+        <dd class="mono">{{ collectionTarget }}</dd>
       </dl>
       <p class="hint">
         Nothing is downloaded until you continue. Then the queries in the file are added to your
