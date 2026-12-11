@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { apiRoot, customApiPrefixLabel } from "../lib/apiPath";
-import { ref, onMounted, watch } from "vue";
+import { ref, onMounted, watch, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useServerStore, type ServerProfile } from "../stores/server";
 import SandboxPresets from "../components/SandboxPresets.vue";
@@ -52,6 +52,12 @@ const presetError = ref<string | null>(null);
 async function selectPreset(preset: SandboxPreset) {
   presetError.value = null;
   if (preset.auth !== "none") {
+    // A link confirmed while the form is already open must replace it: the
+    // dialog only re-initialises when `open` flips, so close it first.
+    if (dialogOpen.value) {
+      dialogOpen.value = false;
+      await nextTick();
+    }
     newProfile();
     dialogPreset.value = preset.id;
     return;
@@ -79,12 +85,16 @@ async function selectPreset(preset: SandboxPreset) {
 // run the same flow as clicking the preset, then drop the query. Runs on mount
 // and on change, because a link confirmed while this view is already open only
 // changes the query and does not mount it again.
+let sandboxRequest = 0;
 async function applySandboxQuery(id: unknown) {
   if (typeof id !== "string") return;
+  const request = ++sandboxRequest;
   await router.replace({ path: route.path });
   const preset = SANDBOX_PRESETS.find((p) => p.id === id);
   if (!preset) return;
   await serverStore.loadProfiles();
+  // A newer link arrived while profiles were loading: let it win.
+  if (request !== sandboxRequest) return;
   const existing = serverStore.profiles.find((p) => profileMatchesPreset(p, preset));
   if (existing) {
     serverStore.setActiveServer(existing.id);
