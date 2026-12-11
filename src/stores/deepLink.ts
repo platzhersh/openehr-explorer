@@ -23,6 +23,36 @@ export interface DeepLinkOutcome {
   message?: string;
 }
 
+/** Read a body, giving up as soon as it passes the size limit instead of buffering all of it. */
+async function readLimited(response: Response): Promise<string> {
+  const tooLarge = () => new Error("The collection is too large.");
+  if (!response.body) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).length > MAX_COLLECTION_BYTES) throw tooLarge();
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_COLLECTION_BYTES) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 async function fetchCollection(url: string): Promise<Collection> {
   const target = resolveCollectionUrl(url);
   if (!target) throw new Error("This collection URL is not supported.");
@@ -36,8 +66,7 @@ async function fetchCollection(url: string): Promise<Collection> {
     );
   }
   if (!response.ok) throw new Error(`Could not download the collection (HTTP ${response.status}).`);
-  const text = await response.text();
-  if (text.length > MAX_COLLECTION_BYTES) throw new Error("The collection is too large.");
+  const text = await readLimited(response);
   const collection = parseCollection(text);
   if (!collection) {
     throw new Error("The file is not a valid openehr-explorer.json collection.");
@@ -97,8 +126,13 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
 
     const serverStore = useServerStore();
     if (action.kind === "add-server") {
+      // Reuse a profile only when it is the same server set up the same way; a
+      // different type or API path prefix is a different profile.
       const existing = serverStore.profiles.find(
-        (p) => trimTrailingSlashes(p.base_url) === action.baseUrl,
+        (p) =>
+          trimTrailingSlashes(p.base_url) === action.baseUrl &&
+          p.server_type === action.serverType &&
+          (p.api_path_prefix ?? null) === action.apiPathPrefix,
       );
       if (existing) {
         serverStore.setActiveServer(existing.id);
@@ -128,10 +162,14 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
     if (pending.value !== current) return null;
     const queryStore = useQueryStore();
     await queryStore.loadSavedQueries();
+    if (pending.value !== current) return null;
     const known = new Set(queryStore.savedQueries.map((q) => `${q.name}\n${q.query}`));
     let added = 0;
     for (const item of collection.queries) {
-      if (known.has(`${item.name}\n${item.query}`)) continue;
+      // Stop as soon as the link is dismissed or replaced; what was saved stays.
+      if (pending.value !== current) return null;
+      const key = `${item.name}\n${item.query}`;
+      if (known.has(key)) continue;
       const saved: SavedQuery = {
         id: crypto.randomUUID(),
         name: item.name,
@@ -140,6 +178,8 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
         created_at: new Date().toISOString(),
       };
       await queryStore.saveQuery(saved);
+      // After the save, so a failed one can be retried; also skips duplicates inside the file.
+      known.add(key);
       added++;
     }
     return { route: "/aql", message: `Imported ${added} of ${collection.queries.length} queries.` };

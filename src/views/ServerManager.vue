@@ -5,7 +5,13 @@ import { ref, onMounted } from "vue";
 import { useRouter } from "vue-router";
 import { useServerStore, type ServerProfile } from "../stores/server";
 import SandboxPresets from "../components/SandboxPresets.vue";
-import { presetProfile, type SandboxPreset, type SandboxPresetId } from "../lib/sandboxPresets";
+import SplitButton from "../components/SplitButton.vue";
+import {
+  SANDBOX_PRESETS,
+  presetProfile,
+  type SandboxPreset,
+  type SandboxPresetId,
+} from "../lib/sandboxPresets";
 import { useSandboxStarter } from "../composables/useSandboxStarter";
 import { useAnalytics } from "../composables/useAnalytics";
 import ServerFormDialog from "../components/ServerFormDialog.vue";
@@ -65,6 +71,19 @@ async function selectPreset(preset: SandboxPreset) {
   } finally {
     presetBusy.value = null;
   }
+}
+
+const presetMenuItems = SANDBOX_PRESETS.map((p) => ({
+  id: p.id,
+  label: p.name,
+  description: p.auth === "none" ? "No account needed" : "Needs credentials",
+}));
+
+// The Add Server menu always opens the form prefilled, so nothing is saved
+// until the user confirms.
+function newProfileFromPreset(id: SandboxPresetId) {
+  newProfile();
+  dialogPreset.value = id;
 }
 
 function newProfile() {
@@ -218,10 +237,16 @@ async function openApiRoot(profile: ServerProfile) {
       <h2>Server Profiles</h2>
       <div class="header-actions">
         <TourReplayButton tour-id="servers" view-label="Server Manager" />
-        <button type="button" class="btn btn-primary" data-tour="server-add" @click="newProfile">
+        <SplitButton
+          :items="presetMenuItems"
+          menu-label="Add a sandbox server"
+          tour-id="server-add"
+          @primary="newProfile"
+          @select="(id) => newProfileFromPreset(id as SandboxPresetId)"
+        >
           <PlusIcon />
           Add Server
-        </button>
+        </SplitButton>
       </div>
     </div>
 

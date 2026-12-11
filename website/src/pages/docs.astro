@@ -288,12 +288,13 @@ const navGroups = [
         </table>
         <p>See <a href="https://github.com/platzhersh/openehr-explorer/blob/main/LOCAL_TESTING.md">LOCAL_TESTING.md</a> for troubleshooting and resetting the environment.</p>
 
-        <h3 id="sandbox-presets"><a class="heading-anchor" href="#sandbox-presets">One-click presets in the app</a></h3>
+        <h3 id="sandbox-presets"><a class="heading-anchor" href="#sandbox-presets">Sandbox presets in the app</a></h3>
         <p>
-          With no server configured, the <strong>Servers</strong> view offers <strong>Try a sandbox</strong>.
-          The public EHRbase sandbox needs no account: click <strong>Connect</strong> and run one of the starter
-          queries. It is a shared test server, so never store real patient data there. The other presets prefill
-          the profile form and ask you for credentials.
+          With no server configured, the <strong>Servers</strong> view offers <strong>Try a sandbox</strong>, and
+          the arrow next to <strong>Add Server</strong> lists the same presets at any time. A preset prefills the
+          server form, and the form tells you where to get the credentials: the EHRBase sandbox needs a free
+          account from its portal, the FerroEHR sandbox uses a shared demo login. They are shared test servers,
+          so never store real patient data there. Saving the profile also adds a few starter queries.
         </p>
 
         <h3 id="ferroehr-local-docker"><a class="heading-anchor" href="#ferroehr-local-docker">FerroEHR (local, Docker)</a></h3>
@@ -623,7 +624,7 @@ const navGroups = [
           Link the badge to <code>https://openehr-explorer.dev/open.html</code> with the same parameters plus{" "}
           <code>action</code>. People without the app land on a page that offers the installer instead of a dead link.
         </p>
-        <pre><code>[![Open in openEHR Explorer](https://openehr-explorer.dev/badge/open-in-explorer.png)](https://openehr-explorer.dev/open.html?action=open-collection&amp;url=https%3A%2F%2Fgithub.com%2FORG%2FREPO&amp;src=badge)</code></pre>
+        <div class="code-block">[![Open in openEHR Explorer](https://openehr-explorer.dev/badge/open-in-explorer.png)](https://openehr-explorer.dev/open.html?action=open-collection&amp;url=https%3A%2F%2Fgithub.com%2FORG%2FREPO&amp;src=badge)</div>
       </section>
 
       <section id="terminology-servers">
