@@ -38,8 +38,8 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
 
 <script>
   // Forward this page's query string to the openehr-explorer:// scheme. Only
-  // the three known actions are forwarded; the app validates everything again.
-  const ACTIONS = ["open-query", "add-server", "open-collection"];
+  // the known actions are forwarded; the app validates everything again.
+  const ACTIONS = ["open-query", "add-server", "add-sandbox", "open-collection"];
   const params = new URLSearchParams(window.location.search);
   const action = params.get("action") ?? "";
   params.delete("action");

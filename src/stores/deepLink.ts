@@ -22,6 +22,8 @@ export interface PendingDeepLink {
 
 export interface DeepLinkOutcome {
   route: "/aql" | "/servers";
+  /** Query for the route, e.g. the sandbox preset the server manager should set up. */
+  query?: Record<string, string>;
   /** Shown after navigating, e.g. what was imported. */
   message?: string;
 }
@@ -163,6 +165,11 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
     if (action.kind === "open-query") {
       useQueryStore().queryText = action.aql;
       return { route: "/aql" };
+    }
+
+    if (action.kind === "add-sandbox") {
+      // The server manager owns preset setup (one click, or a prefilled form).
+      return { route: "/servers", query: { sandbox: action.presetId } };
     }
 
     const serverStore = useServerStore();

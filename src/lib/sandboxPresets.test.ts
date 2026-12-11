@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { presetProfile, SANDBOX_PRESETS, starterQueries } from "./sandboxPresets";
+import {
+  presetProfile,
+  profileMatchesPreset,
+  SANDBOX_PRESETS,
+  starterQueries,
+} from "./sandboxPresets";
 
 describe("sandbox presets", () => {
   it("never ships credentials", () => {
@@ -28,5 +33,33 @@ describe("sandbox presets", () => {
     expect(queries).toHaveLength(3);
     expect(queries.every((q) => q.server_id === "server-1")).toBe(true);
     expect(new Set(queries.map((q) => q.id)).size).toBe(3);
+  });
+});
+
+describe("profileMatchesPreset", () => {
+  const ferro = SANDBOX_PRESETS.find((p) => p.id === "ferroehr_public")!;
+  const base = { base_url: ferro.base_url, server_type: ferro.server_type };
+
+  it("matches a profile built from the preset", () => {
+    expect(profileMatchesPreset(presetProfile(ferro, "id"), ferro)).toBe(true);
+  });
+
+  it("treats the default prefix, spelled out, as compatible", () => {
+    expect(profileMatchesPreset({ ...base, api_path_prefix: "/rest/openehr/v1/" }, ferro)).toBe(
+      true,
+    );
+  });
+
+  it("rejects a different server type at the same address", () => {
+    expect(profileMatchesPreset({ ...base, server_type: "generic" }, ferro)).toBe(false);
+  });
+
+  it("rejects a custom or empty API prefix", () => {
+    expect(profileMatchesPreset({ ...base, api_path_prefix: "/custom" }, ferro)).toBe(false);
+    expect(profileMatchesPreset({ ...base, api_path_prefix: "" }, ferro)).toBe(false);
+  });
+
+  it("rejects a different address", () => {
+    expect(profileMatchesPreset({ ...base, base_url: "https://other.example" }, ferro)).toBe(false);
   });
 });

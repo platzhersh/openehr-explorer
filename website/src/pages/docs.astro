@@ -254,6 +254,10 @@ const navGroups = [
           </tbody>
         </table>
         <p>The server is periodically reset and refilled with test data, so don't rely on anything you upload staying around.</p>
+        <p>
+          <a href="open.html?action=add-sandbox&amp;preset=ehrbase_public&amp;src=docs"><img src="badge/open-in-explorer.png" alt="Open in openEHR Explorer" height="40" /></a>
+          <br />Already have the app? This opens the setup form for you; enter the account you registered.
+        </p>
 
         <h3 id="ferroehr-sandbox-hosted"><a class="heading-anchor" href="#ferroehr-sandbox-hosted">FerroEHR Sandbox (hosted)</a></h3>
         <p>
@@ -267,6 +271,10 @@ const navGroups = [
           </tbody>
         </table>
         <p>Because everyone shares the account, data is demo-only and the instance is wiped nightly.</p>
+        <p>
+          <a href="open.html?action=add-sandbox&amp;preset=ferroehr_public&amp;src=docs"><img src="badge/open-in-explorer.png" alt="Open in openEHR Explorer" height="40" /></a>
+          <br />Already have the app? This opens the setup form for you; you enter the shared login.
+        </p>
 
         <h3 id="ehrbase-local-docker"><a class="heading-anchor" href="#ehrbase-local-docker">EHRBase (local, Docker)</a></h3>
         <p>Requires <a href="https://www.docker.com/get-started">Docker</a>. The repository ships a ready-made <code>docker-compose.yml</code> (EHRBase + PostgreSQL):</p>
@@ -611,6 +619,7 @@ const navGroups = [
           <tbody>
             <tr><td><code>open-query</code></td><td><code>aql</code> (required), <code>title</code>, <code>template</code>, <code>src</code>. Replaces the AQL editor text; nothing is run.</td></tr>
             <tr><td><code>add-server</code></td><td><code>url</code> (required, http/https), <code>name</code>, <code>type</code> (<code>ehrbase</code>, <code>better_platform</code>, <code>ferro_ehr</code>, <code>generic</code>), <code>prefix</code>, <code>src</code>. Adds a profile without credentials.</td></tr>
+            <tr><td><code>add-sandbox</code></td><td><code>preset</code> (required: <code>ehrbase_public</code>, <code>ferroehr_public</code>, <code>better</code>, <code>ehrbase_local</code>, <code>ferroehr_local</code>), <code>src</code>. Sets up one of the built-in sandbox presets; the link carries no URL or credentials.</td></tr>
             <tr><td><code>open-collection</code></td><td><code>url</code> (required, https), <code>src</code>. A GitHub repository URL loads <code>openehr-explorer.json</code> from its root; <code>.../tree/BRANCH/FOLDER</code> loads it from that folder.</td></tr>
           </tbody>
         </table>

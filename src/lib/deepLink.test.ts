@@ -31,6 +31,24 @@ describe("parseDeepLink", () => {
     });
   });
 
+  it("parses add-sandbox by preset id only", () => {
+    expect(ok("openehr-explorer://add-sandbox?preset=ferroehr_public&src=Docs")).toEqual({
+      kind: "add-sandbox",
+      presetId: "ferroehr_public",
+      src: "docs",
+    });
+    expect(parseDeepLink("openehr-explorer://add-sandbox?preset=nope").ok).toBe(false);
+    expect(parseDeepLink("openehr-explorer://add-sandbox").ok).toBe(false);
+    // A link can't point a preset at another URL or carry credentials.
+    const extra = ok(
+      "openehr-explorer://add-sandbox?preset=ehrbase_public&url=https://evil.example",
+    );
+    expect(extra).toEqual({ kind: "add-sandbox", presetId: "ehrbase_public", src: null });
+    expect(
+      parseDeepLink("openehr-explorer://add-sandbox?preset=ehrbase_public&password=x").ok,
+    ).toBe(false);
+  });
+
   it("rejects an empty or oversized query", () => {
     expect(parseDeepLink("openehr-explorer://open-query?aql=%20").ok).toBe(false);
     const big = `openehr-explorer://open-query?aql=${"x".repeat(MAX_AQL_LENGTH + 1)}`;

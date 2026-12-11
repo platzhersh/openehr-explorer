@@ -10,6 +10,7 @@ import ConfirmDialog from "./ConfirmDialog.vue";
 import { tokenizeCode } from "../lib/code";
 import { useDeepLinkStore } from "../stores/deepLink";
 import { resolveCollectionUrl } from "../lib/deepLink";
+import { SANDBOX_PRESETS } from "../lib/sandboxPresets";
 
 const store = useDeepLinkStore();
 const router = useRouter();
@@ -30,6 +31,8 @@ const title = computed(() => {
       return "Open query from link?";
     case "add-server":
       return "Add server from link?";
+    case "add-sandbox":
+      return "Set up sandbox from link?";
     default:
       return "Import query collection from link?";
   }
@@ -39,11 +42,20 @@ const confirmLabel = computed(() => {
   switch (store.pending?.action.kind) {
     case "open-query":
       return "Open query";
+    case "add-sandbox":
+      return "Continue";
     case "add-server":
       return "Add server";
     default:
       return "Download and import";
   }
+});
+
+const sandbox = computed(() => {
+  const action = store.pending?.action;
+  return action?.kind === "add-sandbox"
+    ? SANDBOX_PRESETS.find((p) => p.id === action.presetId)
+    : undefined;
 });
 
 // What will actually be downloaded: a GitHub repo link is read from its raw file,
@@ -75,7 +87,7 @@ async function confirm() {
     const outcome = await store.apply();
     if (!outcome) return;
     notice.value = outcome.message ?? null;
-    await router.push(outcome.route);
+    await router.push({ path: outcome.route, query: outcome.query });
   } catch (e) {
     failure.value = e instanceof Error ? e.message : String(e);
   }
@@ -122,6 +134,16 @@ function closeNotice() {
         <dd>{{ store.pending.action.serverType }}</dd>
       </dl>
       <p class="hint">No credentials are included. Add them afterwards if the server needs any.</p>
+    </template>
+
+    <template v-else-if="store.pending.action.kind === 'add-sandbox' && sandbox">
+      <dl class="facts">
+        <dt>Name</dt>
+        <dd>{{ sandbox.name }}</dd>
+        <dt>URL</dt>
+        <dd class="mono">{{ sandbox.base_url }}</dd>
+      </dl>
+      <p class="hint">{{ sandbox.description }} No credentials are included in the link.</p>
     </template>
 
     <template v-else-if="store.pending.action.kind === 'open-collection'">

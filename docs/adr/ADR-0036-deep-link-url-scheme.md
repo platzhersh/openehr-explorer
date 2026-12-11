@@ -15,7 +15,7 @@ Anything in a link is attacker-controlled input, and an import changes local sta
 
 Register the `openehr-explorer://` scheme with `tauri-plugin-deep-link` (desktop schemes in `tauri.conf.json`; runtime registration on Linux and in debug builds on Windows). `tauri-plugin-single-instance` (with its `deep-link` feature) is registered first so a link opens in the running window instead of a second one.
 
-Three actions: `open-query`, `add-server`, `open-collection`. Plus an optional `src` tag for attribution (OEH-178).
+Four actions: `open-query`, `add-server`, `add-sandbox` (OEH-181; picks a built-in sandbox preset by id, so no URL travels in the link), `open-collection`. Plus an optional `src` tag for attribution (OEH-178).
 
 - **Parse, then confirm, then apply.** `src/lib/deepLink.ts` parses against a whitelist (action, server type, `http(s)` URLs without userinfo, path-prefix charset, length limits, `src` pattern). `DeepLinkDialog.vue` shows what the link would do. Only after the user confirms does `stores/deepLink.ts` change anything or contact a host: a collection is downloaded after confirmation (the dialog shows the address that is actually downloaded and its host; for a GitHub repo link that is the raw file on `raw.githubusercontent.com`), and redirects are not followed, so no host other than the one shown is contacted.
 - **No credentials.** A link with a credential-like parameter (matched on the normalised name, so `password`, `token`, `access_token`, `api_key`, `client_secret`, `authorization`, `pwd`, `username`, `auth`, `key` and similar), or credentials in a URL, is refused. A collection `url`'s own query string is checked the same way. `add-server` always creates a profile with no auth.
