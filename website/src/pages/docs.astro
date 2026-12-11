@@ -461,6 +461,10 @@ const navGroups = [
           <li><strong>Execute:</strong> Run queries with <code>Ctrl/Cmd + Enter</code>.</li>
         </ul>
         <div class="code-block">SELECT<br />&nbsp;&nbsp;e/ehr_id/value as ehr_id,<br />&nbsp;&nbsp;c/uid/value as composition_id,<br />&nbsp;&nbsp;c/name/value as name<br />FROM EHR e<br />&nbsp;&nbsp;CONTAINS COMPOSITION c<br />ORDER BY c/name/value ASC<br />LIMIT 10</div>
+        <p>
+          <a href="open.html?action=open-query&amp;aql=SELECT%0A%20%20e%2Fehr_id%2Fvalue%20as%20ehr_id%2C%0A%20%20c%2Fuid%2Fvalue%20as%20composition_id%2C%0A%20%20c%2Fname%2Fvalue%20as%20name%0AFROM%20EHR%20e%0A%20%20CONTAINS%20COMPOSITION%20c%0AORDER%20BY%20c%2Fname%2Fvalue%20ASC%0ALIMIT%2010&amp;title=Compositions%20per%20EHR&amp;src=docs"><img src="badge/open-in-explorer.png" alt="Open in openEHR Explorer" height="40" /></a>
+          <br />Already have the app? This puts the query in the AQL Runner; connect a server and run it with <code>Ctrl/Cmd + Enter</code>.
+        </p>
 
         <h3 id="intelligent-autocomplete"><a class="heading-anchor" href="#intelligent-autocomplete">Intelligent Autocomplete</a></h3>
         <p>The AQL editor provides three layers of context-aware autocomplete powered by CodeMirror:</p>
