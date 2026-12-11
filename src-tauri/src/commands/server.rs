@@ -165,7 +165,7 @@ pub struct ServerProfileInput {
     pub api_path_prefix: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum ServerType {
     Ehrbase,
@@ -998,6 +998,170 @@ fn parse_ferroehr_status_json(body: &str) -> Result<ServerVersionInfo, String> {
 }
 
 // ---------------------------------------------------------------------------
+// Server type auto-detection (see ADR-0036)
+// ---------------------------------------------------------------------------
+
+/// Result of probing a CDR to work out which vendor it is.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct DetectedServerType {
+    pub server_type: ServerType,
+    /// `"high"` (vendor-specific body), `"medium"` (indirect signal) or
+    /// `"low"` (an openEHR API answers, but no vendor fingerprint matched).
+    pub confidence: &'static str,
+    /// Human-readable explanation of the signal that decided the result.
+    pub evidence: String,
+    pub version: Option<String>,
+}
+
+/// `GET {server_root}/rest/status`: EHRBase answers XML with `<ehrbase_version>`,
+/// FerroEHR answers JSON with `server_version` + `openehr_rest_api_version`.
+fn classify_status_probe(status: u16, body: &str) -> Option<DetectedServerType> {
+    if !(200..300).contains(&status) {
+        return None;
+    }
+    if body.contains("<ehrbase_version>") {
+        return Some(DetectedServerType {
+            server_type: ServerType::Ehrbase,
+            confidence: "high",
+            evidence: "/rest/status reports <ehrbase_version>".to_string(),
+            version: parse_version_xml(body).ok().and_then(|v| v.ehrbase_version),
+        });
+    }
+    let json: serde_json::Value = serde_json::from_str(body).ok()?;
+    let obj = json.as_object()?;
+    if obj.contains_key("server_version") && obj.contains_key("openehr_rest_api_version") {
+        return Some(DetectedServerType {
+            server_type: ServerType::FerroEhr,
+            confidence: "high",
+            evidence: "/rest/status reports server_version and openehr_rest_api_version"
+                .to_string(),
+            version: obj
+                .get("server_version")
+                .and_then(|v| v.as_str())
+                .map(String::from),
+        });
+    }
+    None
+}
+
+/// `OPTIONS {server_root}/rest/v1`: Better Platform answers JSON with `solutionVersion`.
+fn classify_better_probe(status: u16, body: &str) -> Option<DetectedServerType> {
+    if !(200..300).contains(&status) {
+        return None;
+    }
+    let info = parse_version_json(body).ok()?;
+    let version = info.server_version?;
+    Some(DetectedServerType {
+        server_type: ServerType::BetterPlatform,
+        confidence: "high",
+        evidence: "/rest/v1 reports solutionVersion".to_string(),
+        version: Some(version),
+    })
+}
+
+/// An unauthenticated openEHR request that is redirected to a `/sign-in` page
+/// is how FerroEHR gates its API (its `/rest/status` can be gated the same way).
+fn classify_redirect_probe(status: u16, location: Option<&str>) -> Option<DetectedServerType> {
+    if (300..400).contains(&status) && location?.contains("/sign-in") {
+        return Some(DetectedServerType {
+            server_type: ServerType::FerroEhr,
+            confidence: "medium",
+            evidence: "unauthenticated API requests are redirected to /sign-in".to_string(),
+            version: None,
+        });
+    }
+    None
+}
+
+/// An openEHR endpoint that exists (even if it demands credentials) but matched
+/// no vendor fingerprint.
+fn classify_generic_probe(status: u16) -> Option<DetectedServerType> {
+    matches!(status, 200..=299 | 401 | 403).then(|| DetectedServerType {
+        server_type: ServerType::Generic,
+        confidence: "low",
+        evidence: format!("openEHR REST API answered (HTTP {status}) but no vendor matched"),
+        version: None,
+    })
+}
+
+#[tauri::command]
+pub async fn detect_server_type(
+    app: tauri::AppHandle,
+    profile: ServerProfileInput,
+) -> Result<DetectedServerType, String> {
+    let mut full = ServerProfile::from(profile);
+    let config_dir = get_config_dir();
+    let mgr = cred_manager();
+    let profile_id = full.id.clone();
+    full.auth_method = keep_stored_secret(full.auth_method, |key| {
+        mgr.load_secret(&profile_id, key, &config_dir)
+    })?;
+    if let AuthMethod::Bearer { token } = &mut full.auth_method {
+        *token = normalize_bearer_token(token)?;
+    }
+
+    // Redirects are signals here, not something to follow.
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(10))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .build()
+        .unwrap_or_default();
+    let root = full.server_root();
+
+    // 1. Vendor status endpoint, without credentials.
+    let url = format!("{root}/rest/status");
+    let status_probe = send_instrumented(
+        &app,
+        &client,
+        build_request(&client, reqwest::Method::GET, &url, &AuthMethod::None),
+    )
+    .await
+    .map_err(|e| format!("Could not reach the server: {e}"))?;
+    if let Some(found) = classify_status_probe(status_probe.status, &status_probe.body) {
+        return Ok(found);
+    }
+
+    // 2. Better Platform's version endpoint (needs credentials when it has any).
+    let url = format!("{root}/rest/v1");
+    if let Ok(resp) = send_instrumented(
+        &app,
+        &client,
+        build_request(&client, reqwest::Method::OPTIONS, &url, &full.auth_method),
+    )
+    .await
+    {
+        if let Some(found) = classify_better_probe(resp.status, &resp.body) {
+            return Ok(found);
+        }
+    }
+
+    // 3. The standard openEHR API, without credentials.
+    let url = format!("{}/definition/template/adl1.4", full.api_root());
+    let api_probe = send_instrumented(
+        &app,
+        &client,
+        build_request(&client, reqwest::Method::GET, &url, &AuthMethod::None),
+    )
+    .await
+    .map_err(|e| format!("Could not reach the openEHR API: {e}"))?;
+    let location = api_probe
+        .headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+        .map(|(_, v)| v.as_str());
+    classify_redirect_probe(api_probe.status, location)
+        .or_else(|| classify_generic_probe(api_probe.status))
+        .ok_or_else(|| {
+            format!(
+                "No openEHR API found at {} (HTTP {}). Check the Base URL and API Path Prefix.",
+                full.api_root(),
+                api_probe.status
+            )
+        })
+}
+
+// ---------------------------------------------------------------------------
 // Re-export helpers for other command modules
 // ---------------------------------------------------------------------------
 
@@ -1409,5 +1573,60 @@ mod tests {
             Ok(profile_without_secrets(sp))
         });
         assert!(!out[0].credentials_unavailable);
+    }
+
+    #[test]
+    fn detects_ehrbase_from_status_xml() {
+        let body =
+            "<?xml version='1.0'?><status><ehrbase_version>2.33.0</ehrbase_version></status>";
+        let d = classify_status_probe(200, body).unwrap();
+        assert_eq!(d.server_type, ServerType::Ehrbase);
+        assert_eq!(d.confidence, "high");
+        assert_eq!(d.version.as_deref(), Some("2.33.0"));
+    }
+
+    #[test]
+    fn detects_ferroehr_from_status_json() {
+        let body = r#"{"status":"ok","server_version":"0.4.1","openehr_rest_api_version":"1.0.3"}"#;
+        let d = classify_status_probe(200, body).unwrap();
+        assert_eq!(d.server_type, ServerType::FerroEhr);
+        assert_eq!(d.version.as_deref(), Some("0.4.1"));
+    }
+
+    #[test]
+    fn status_probe_ignores_errors_and_unknown_bodies() {
+        assert!(classify_status_probe(404, "{}").is_none());
+        assert!(classify_status_probe(200, r#"{"status":"UP"}"#).is_none());
+        assert!(classify_status_probe(200, "<html></html>").is_none());
+    }
+
+    #[test]
+    fn detects_better_from_solution_version() {
+        let d = classify_better_probe(200, r#"{"solutionVersion":"2024.1"}"#).unwrap();
+        assert_eq!(d.server_type, ServerType::BetterPlatform);
+        assert_eq!(d.version.as_deref(), Some("2024.1"));
+        assert!(classify_better_probe(401, r#"{"solutionVersion":"1"}"#).is_none());
+        assert!(classify_better_probe(200, "{}").is_none());
+    }
+
+    #[test]
+    fn sign_in_redirect_means_ferroehr_with_medium_confidence() {
+        let d = classify_redirect_probe(302, Some("/sign-in?next=%2Frest")).unwrap();
+        assert_eq!(d.server_type, ServerType::FerroEhr);
+        assert_eq!(d.confidence, "medium");
+        assert!(classify_redirect_probe(302, Some("/login")).is_none());
+        assert!(classify_redirect_probe(302, None).is_none());
+        assert!(classify_redirect_probe(200, Some("/sign-in")).is_none());
+    }
+
+    #[test]
+    fn generic_fallback_only_for_existing_api() {
+        for status in [200, 401, 403] {
+            let d = classify_generic_probe(status).unwrap();
+            assert_eq!(d.server_type, ServerType::Generic);
+            assert_eq!(d.confidence, "low");
+        }
+        assert!(classify_generic_probe(404).is_none());
+        assert!(classify_generic_probe(500).is_none());
     }
 }
