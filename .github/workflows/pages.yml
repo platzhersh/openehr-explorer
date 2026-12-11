@@ -59,7 +59,15 @@ jobs:
           grep -vE '^\s*(#|$)' store-versions.txt | while read -r version; do
             dir="dist/downloads/${version}"
             mkdir -p "$dir"
-            gh release download "v${version}" --pattern '*_x64_en-US.msi' --pattern '*_x64-setup.exe' --dir "$dir"
+            # The version is listed in the release-prep PR, before the tag's
+            # release exists. Skip it (with a warning) until then, so that PR
+            # and the deploy after merging it don't fail; re-run this workflow
+            # once the release is published.
+            if ! gh release download "v${version}" --pattern '*_x64_en-US.msi' --pattern '*_x64-setup.exe' --dir "$dir"; then
+              echo "::warning::v${version} has no published release with an MSI and setup.exe yet; skipped. Re-run this workflow after the release is published."
+              rmdir "$dir" 2>/dev/null || true
+              continue
+            fi
             ls "$dir"/*.msi "$dir"/*-setup.exe > /dev/null
             sha256sum "$dir"/*.msi "$dir"/*-setup.exe
           done
