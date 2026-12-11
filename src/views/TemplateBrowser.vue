@@ -23,6 +23,7 @@ import CopyButton from "../components/CopyButton.vue";
 import XmlViewer from "../components/XmlViewer.vue";
 import TemplateExampleTab from "../components/TemplateExampleTab.vue";
 import TemplateUploadModal from "../components/TemplateUploadModal.vue";
+import TerminologyDescribeModal from "../components/TerminologyDescribeModal.vue";
 import TemplateUploadZone from "../components/TemplateUploadZone.vue";
 import TemplateDeleteConfirmDialog from "../components/TemplateDeleteConfirmDialog.vue";
 import TemplateRetireConfirmDialog from "../components/TemplateRetireConfirmDialog.vue";
@@ -159,6 +160,24 @@ async function confirmRetireTemplate() {
 
 watch(selectedTemplateId, () => {
   retireNotice.value = null;
+});
+
+// A bound concept being described in the lightweight modal (null = closed).
+// Keeps the user on the template instead of switching to the Terminology tab.
+const describeTarget = ref<TermBinding | null>(null);
+
+function describeBinding(binding: TermBinding) {
+  describeTarget.value = binding;
+}
+
+function onOpenDescribeInBrowser() {
+  void analytics.track("terminology_template_link_followed");
+  describeTarget.value = null;
+}
+
+// Switching templates (or servers) invalidates the open modal's context.
+watch([selectedTemplateId, () => serverStore.activeServerId], () => {
+  describeTarget.value = null;
 });
 
 function clearTemplateDetail() {
@@ -848,21 +867,14 @@ onUnmounted(() => {
                   {{ resolvedBindingTerms[`${binding.terminology}|${binding.code}`] }}
                 </span>
                 <span v-if="binding.node_id" class="term-node-id">({{ binding.node_id }})</span>
-                <router-link
+                <button
+                  type="button"
                   class="term-binding-describe"
-                  :to="{
-                    name: 'terminology',
-                    query: {
-                      system: binding.terminology,
-                      code: binding.code,
-                      fromTemplate: selectedTemplateId,
-                    },
-                  }"
-                  title="Open in Terminology Browser"
-                  @click="analytics.track('terminology_template_link_followed')"
+                  title="Describe this code without leaving the template"
+                  @click="describeBinding(binding)"
                 >
                   Describe →
-                </router-link>
+                </button>
               </div>
             </div>
           </div>
@@ -995,6 +1007,15 @@ onUnmounted(() => {
     </div>
 
     <TemplateUploadModal :open="showUploadModal" @close="showUploadModal = false" />
+    <TerminologyDescribeModal
+      :open="describeTarget !== null"
+      :server-id="serverStore.activeServerId"
+      :system="describeTarget?.terminology ?? ''"
+      :code="describeTarget?.code ?? ''"
+      :from-template="selectedTemplateId"
+      @close="describeTarget = null"
+      @open-in-browser="onOpenDescribeInBrowser"
+    />
     <TemplateRetireConfirmDialog
       v-if="retireAction && selectedTemplateId"
       :action="retireAction"
@@ -1742,10 +1763,15 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 
 .term-binding-describe {
   margin-left: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
   font-size: 11px;
   color: var(--color-primary);
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 }
 .term-binding-describe:hover {
   text-decoration: underline;
