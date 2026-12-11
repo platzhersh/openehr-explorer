@@ -21,7 +21,7 @@ Add a Tauri command `detect_server_type(profile) -> { server_type, confidence, e
 
 Anything else is an error ("No openEHR API found…"), and the form keeps the user's current selection. The classifiers are pure functions with unit tests on captured response shapes; the fingerprints live together in `server.rs`.
 
-Detection fills the field only. `server_type` stays an explicit stored value and is never changed later without the user.
+A new profile starts with no server type selected, so the user must choose one or auto-detect it before saving. Detection fills the field only. `server_type` stays an explicit stored value and is never changed later without the user.
 
 ## Consequences
 

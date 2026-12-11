@@ -300,3 +300,25 @@ export const AutoDetectUnreachable: Story = {
     );
   },
 };
+
+export const NewProfileHasNoServerTypePreselected: Story = {
+  render: render(null),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A new profile starts with **no** server type: the user must pick one or use Auto-detect before saving.",
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const select = await canvas.findByLabelText("Server Type");
+    await expect(select).toHaveTextContent("Select a server type");
+    await userEvent.type(await canvas.findByLabelText("Name"), "My CDR");
+    await userEvent.click(await canvas.findByRole("button", { name: /^save$/i }));
+    await expect(await canvas.findByTestId("server-type-error")).toHaveTextContent(
+      "Select a server type",
+    );
+  },
+};
