@@ -24,6 +24,7 @@ import type { AqlPathEntry } from "../lib/aql/aqlPathIndex";
 import DismissibleError from "../components/DismissibleError.vue";
 import CopyButton from "../components/CopyButton.vue";
 import DownloadToast from "../components/DownloadToast.vue";
+import DownloadIcon from "../components/DownloadIcon.vue";
 import { useFileDownload } from "../composables/useFileDownload";
 
 const analytics = useAnalytics();
@@ -499,6 +500,7 @@ const editorStyle = computed(() => ({
             </div>
             <div class="stored-query-actions">
               <button type="button" class="btn btn-sm btn-primary" @click="runStoredQuery">
+                <PlayIcon />
                 Execute
               </button>
             </div>
@@ -617,9 +619,11 @@ const editorStyle = computed(() => ({
                   @copied="analytics.track('aql_results_copied')"
                 />
                 <button type="button" class="btn btn-sm" @click="exportResults('csv')">
+                  <DownloadIcon />
                   Export CSV
                 </button>
                 <button type="button" class="btn btn-sm" @click="exportResults('json')">
+                  <DownloadIcon />
                   Export JSON
                 </button>
               </div>

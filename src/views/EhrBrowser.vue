@@ -24,6 +24,9 @@ import CopyButton from "../components/CopyButton.vue";
 import EhrListItem from "../components/EhrListItem.vue";
 import { useEscapeKey } from "../composables/useEscapeKey";
 import RefreshButton from "../components/RefreshButton.vue";
+import TrashIcon from "../components/TrashIcon.vue";
+import PencilIcon from "../components/PencilIcon.vue";
+import ClockIcon from "../components/ClockIcon.vue";
 import {
   addItem as addDirectoryItem,
   addSubfolder as addDirectorySubfolder,
@@ -1819,6 +1822,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
               </button>
             </div>
             <button type="button" class="btn btn-sm btn-danger" @click="openDeleteDialog">
+              <TrashIcon />
               Delete EHR
             </button>
           </div>
@@ -1934,9 +1938,11 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 class="btn btn-sm"
                 @click="startEditDirectory"
               >
+                <PencilIcon />
                 Edit Directory
               </button>
               <button v-else type="button" class="btn btn-sm" @click="startCreateDirectory">
+                <PlusIcon />
                 Create Directory
               </button>
               <button
@@ -1945,6 +1951,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 :class="{ active: showDirectoryHistoryPanel }"
                 @click="toggleDirectoryHistoryPanel"
               >
+                <ClockIcon />
                 Version history
               </button>
               <button
@@ -1953,6 +1960,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 :class="{ active: showDirectoryAtTimePanel }"
                 @click="toggleDirectoryAtTimePanel"
               >
+                <ClockIcon />
                 At time
               </button>
               <button
@@ -1961,6 +1969,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 class="btn btn-sm btn-danger"
                 @click="openDeleteDirectoryDialog"
               >
+                <TrashIcon />
                 Delete Directory
               </button>
             </div>

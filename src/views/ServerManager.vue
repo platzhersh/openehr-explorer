@@ -22,6 +22,9 @@ import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
 import LockIcon from "../components/LockIcon.vue";
 import KeyIcon from "../components/KeyIcon.vue";
+import PlugIcon from "../components/PlugIcon.vue";
+import CheckIcon from "../components/CheckIcon.vue";
+import StarIcon from "../components/StarIcon.vue";
 
 const serverStore = useServerStore();
 const analytics = useAnalytics();
@@ -187,7 +190,7 @@ function isInsecureHttpUrl(url: string): boolean {
 /**
  * Tooltip text for a card's Use/Active and Set as Default buttons.
  * Both are toggles whose label only states the *current* state ("Active",
- * "★ Default"), so the hint spells out what a click would do — or, for the
+ * "Default"), so the hint spells out what a click would do — or, for the
  * already-active server, why the button is disabled. Tooltip only, no
  * `aria-label`: these buttons already have a visible text label, and
  * overriding it with different wording breaks voice control ("click Set as
@@ -381,6 +384,7 @@ async function openApiRoot(profile: ServerProfile) {
               @click="testProfileConnection(profile)"
               :disabled="cardTestLoading[profile.id]"
             >
+              <PlugIcon />
               {{ cardTestLoading[profile.id] ? "Testing..." : "Test" }}
             </button>
             <button
@@ -390,7 +394,8 @@ async function openApiRoot(profile: ServerProfile) {
               :disabled="profile.id === serverStore.activeServerId"
               @click="serverStore.setActiveServer(profile.id)"
             >
-              {{ profile.id === serverStore.activeServerId ? "✓ Active" : "Use" }}
+              <CheckIcon v-if="profile.id === serverStore.activeServerId" />
+              {{ profile.id === serverStore.activeServerId ? "Active" : "Use" }}
             </button>
             <button
               type="button"
@@ -399,7 +404,8 @@ async function openApiRoot(profile: ServerProfile) {
               :data-tooltip="defaultTooltip(profile)"
               @click="toggleDefault(profile)"
             >
-              {{ profile.is_default ? "★ Default" : "Set as Default" }}
+              <StarIcon :filled="profile.is_default" />
+              {{ profile.is_default ? "Default" : "Set as Default" }}
             </button>
             <EditButton
               title="Edit server profile"
