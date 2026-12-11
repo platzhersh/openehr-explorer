@@ -82,12 +82,12 @@ export const SANDBOX_PRESETS: SandboxPreset[] = [
 ];
 
 export function presetProfile(preset: SandboxPreset, id: string): ServerProfileInput {
-  const auth: ServerProfileInput["auth_method"] =
-    preset.auth === "basic"
-      ? { type: "basic", username: "", password: "" }
-      : preset.auth === "bearer"
-        ? { type: "bearer", token: "" }
-        : { type: "none" };
+  const authByType: Record<SandboxPreset["auth"], ServerProfileInput["auth_method"]> = {
+    basic: { type: "basic", username: "", password: "" },
+    bearer: { type: "bearer", token: "" },
+    none: { type: "none" },
+  };
+  const auth = authByType[preset.auth];
   return {
     id,
     name: preset.name,
