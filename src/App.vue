@@ -147,7 +147,15 @@ async function handleConsentDecision(accepted: boolean) {
   deepLinkStore.flushDeferredAnalytics();
   // The attribution question comes after consent is decided, only when the
   // user opted in, and ahead of What's New / tours so modals never stack.
-  if (accepted && !settingsStore.settings.heard_about_us_asked) {
+  askHeardAboutOrContinue();
+}
+
+// Shown once to people who have analytics on and have neither answered nor
+// skipped. Also checked at startup, so someone who accepted and then closed the
+// app before answering is asked again rather than never.
+function askHeardAboutOrContinue() {
+  const { analytics_enabled, heard_about_us_asked } = settingsStore.settings;
+  if (analytics_enabled && !heard_about_us_asked) {
     showHeardAbout.value = true;
     return;
   }
@@ -287,7 +295,7 @@ onMounted(async () => {
     showAnalyticsConsent.value = true;
   } else {
     await emitLaunchEvents();
-    checkWhatsNewAndTours();
+    askHeardAboutOrContinue();
   }
 });
 
