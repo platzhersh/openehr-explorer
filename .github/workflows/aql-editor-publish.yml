@@ -1,0 +1,47 @@
+name: Publish openehr-aql-editor
+
+# Publishes packages/aql-editor to npm (ADR-0038) when a tag `aql-editor-vX.Y.Z`
+# is pushed. The package has its own version, independent of the app's `v*`
+# release tags. Needs the repository secret NPM_TOKEN (an npm automation token
+# with publish rights to `openehr-aql-editor`). See RELEASING.md.
+on:
+  push:
+    tags: ['aql-editor-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm provenance
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Check the tag matches the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(node -p "require('./packages/aql-editor/package.json').version")
+          if [ "$TAG" != "aql-editor-v${version}" ]; then
+            echo "::error::Tag $TAG does not match packages/aql-editor/package.json version ${version}"
+            exit 1
+          fi
+
+      - run: npm ci --ignore-scripts
+      - run: npm run build:aql-editor
+      - run: npm publish --provenance --access public
+        working-directory: packages/aql-editor
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

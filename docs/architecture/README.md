@@ -237,7 +237,7 @@ Every command that talks to a CDR receives the `AppHandle` so it can call
 | **Routing** (`src/main.ts`) | `/dashboard`, `/ehrs[/:ehrId[/compositions/:uid \| /contributions/:uid]]`, `/templates[/:id]`, `/aql`, `/terminology`, `/servers`, `/settings`, `/compose/:templateId[/:ehrId]`, `/edit/:ehrId/:uid` |
 | **Stores** (`src/stores`) | `server`, `ehr`, `composition`, `contribution`, `template`, `query`, `dashboard`, `settings`, `inspector`, `update`, `tour`, `whatsNew` — one per domain ([ADR-0004](../adr/ADR-0004-separate-pinia-stores-per-domain.md)) |
 | **Components** (`src/components`) | Shared UI: `AppSidebar`, `RequestInspector`, `CompositionTree`, `JsonViewer`/`XmlViewer`/`BashViewer` ([ADR-0021](../adr/ADR-0021-harmonized-json-viewer-component.md), [0022](../adr/ADR-0022-harmonized-xml-viewer-component.md)), `AqlEditor` (CodeMirror, [ADR-0012](../adr/ADR-0012-codemirror-for-aql-editor.md)), `DirectoryTree`, icons, buttons; each with a Storybook story |
-| **Libraries** (`src/lib`) | Pure logic: `webtemplate.ts` (tree traversal, FLAT paths), `aql/` (autocomplete), `terminology.ts`, `apiPath.ts`, `virtualList.ts`, `xml.ts`, `tours.ts`, `whats-new.ts`, `errorReport.ts`, `navShortcuts.ts` |
+| **Libraries** (`src/lib`) | Pure logic: `webtemplate.ts` (tree traversal, FLAT paths), `aql/` (autocomplete, editor extensions; also published as `packages/aql-editor`, [ADR-0038](../adr/ADR-0038-aql-editor-npm-package-and-online-editor.md)), `terminology.ts`, `apiPath.ts`, `virtualList.ts`, `xml.ts`, `tours.ts`, `whats-new.ts`, `errorReport.ts`, `navShortcuts.ts` |
 
 **Rule of dependency:** views → stores/components/lib; stores → Tauri `invoke`/events;
 components never call `invoke` directly (they receive props/emit events), which
@@ -357,7 +357,9 @@ Pushing a `v*` tag triggers:
 | `publish-updater-manifest` | `latest.json` for the Tauri updater |
 | `publish-homebrew-cask`, `publish-scoop-bucket`, `winget.yml`, `apt-repo.yml` | Package-manager distribution |
 | VirusTotal submission | Reputation scan ([ADR-0019](../adr/ADR-0019-virustotal-scan-submission.md)) |
-| `pages.yml` | Website + Storybook deployment |
+| `pages.yml` | Website + Storybook deployment (builds `packages/aql-editor` first for `/editor.html`) |
+
+`aql-editor-publish.yml` publishes the `openehr-aql-editor` npm package on `aql-editor-v*` tags, independently of app releases.
 
 Details: [`RELEASING.md`](../../RELEASING.md).
 
@@ -457,7 +459,7 @@ All decisions live in [`docs/adr/`](../adr/). Grouped by concern:
 | Security & privacy | 0014 XSS hardening, 0015 credential storage, 0016 CSP + SRI, 0018 opt-in analytics |
 | Delivery | 0017 Tauri updater, 0019 VirusTotal, 0029 SignPath signing (rejected), 0033 Certum SimplySign signing, 0034 macOS Developer ID signing and notarization |
 | Quality tooling | 0021 Storybook (`ADR-0021-storybook-for-component-development`), 0028 contrast gate |
-| Website | 0024 Astro + Vue site, 0026 shared Storybook/website |
+| Website | 0024 Astro + Vue site, 0026 shared Storybook/website, 0037 shareable query links, 0038 AQL editor npm package and online editor |
 
 ---
 

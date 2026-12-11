@@ -32,6 +32,7 @@ Building from source needs Rust (stable), Node.js 18+ and the Tauri platform pre
 - [AQL runner](https://openehr-explorer.dev/docs.html#aql-runner): query editor, autocomplete, saved queries, CSV export
 - [Request inspector](https://openehr-explorer.dev/docs.html#request-inspector): see every HTTP request and response the app makes
 - [Links & badge](https://openehr-explorer.dev/docs.html#deep-links): `openehr-explorer://` links that open a query, server or query collection, the "Open in openEHR Explorer" README badge, and shareable read-only AQL query links (`openehr-explorer.dev/q#…`)
+- [Online AQL editor](https://openehr-explorer.dev/editor.html): edit and format AQL in the browser, with an "Open in openEHR Explorer" button; also an npm package, `openehr-aql-editor`
 - [Working as a team](https://openehr-explorer.dev/docs.html#team-workflow): commit a query collection to git, what to ignore, one badge for the whole team
 - [Troubleshooting](https://openehr-explorer.dev/docs.html#troubleshooting): connection refused, 401, CORS, template not found, macOS "damaged" warning
 - [Changelog](https://openehr-explorer.dev/docs.html#changelog): release history

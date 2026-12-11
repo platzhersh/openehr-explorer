@@ -40,7 +40,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
 
 <script>
   // Shared with the desktop app, so a link made there decodes here.
-  import { decodeSharedQuery, payloadFromHash } from "../../../src/lib/shareLink";
+  import { buildOpenQueryLink, decodeSharedQuery, payloadFromHash } from "../../../src/lib/shareLink";
   import { tokenizeCode } from "../../../src/lib/code";
 
   const $ = (id: string) => document.getElementById(id)!;
@@ -65,14 +65,11 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
     code.hidden = false;
     if (query.title) $("title").textContent = query.title;
 
-    const params = new URLSearchParams({ aql: query.aql, src: "share" });
-    if (query.title) params.set("title", query.title);
-    if (query.template) params.set("template", query.template);
+    // The app rejects very long deep links; for those only "Copy query" is offered.
+    const link = buildOpenQueryLink(query, "share");
     const open = $("open-app") as HTMLAnchorElement;
-    open.href = `openehr-explorer://open-query?${params.toString()}`;
-    // The app rejects deep links over 22,000 characters (src/lib/deepLink.ts);
-    // for longer queries only "Copy query" is offered.
-    open.hidden = open.href.length > 22_000;
+    if (link) open.href = link;
+    open.hidden = !link;
 
     const copy = $("copy") as HTMLButtonElement;
     copy.hidden = false;
