@@ -544,7 +544,6 @@ useEscapeKey(() => props.open, handleClose);
               viewBox="0 0 20 20"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
             >
               <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" />
               <path d="M10 10V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
@@ -634,7 +633,12 @@ useEscapeKey(() => props.open, handleClose);
                 @click="detectType"
               >
                 <SparkleIcon />
-                {{ detecting ? "Detecting…" : "Auto-detect" }}
+                <!-- Both labels share one grid cell so the button is always as wide as the
+                     longer one; swapping text never resizes it or reflows the hint. -->
+                <span class="detect-label">
+                  <span :class="{ 'detect-label-hidden': detecting }">Auto-detect</span>
+                  <span :class="{ 'detect-label-hidden': !detecting }">Detecting…</span>
+                </span>
               </button>
               <span class="form-help detect-hint">
                 Probes the Base URL (and the credentials above, if set) to identify the server.
@@ -995,9 +999,16 @@ useEscapeKey(() => props.open, handleClose);
   gap: 6px;
   flex-shrink: 0;
   white-space: nowrap;
-  /* Fits both labels so the hint text doesn't reflow while detecting. */
-  min-width: 112px;
-  justify-content: center;
+}
+.detect-label {
+  display: inline-grid;
+  justify-items: center;
+}
+.detect-label > span {
+  grid-area: 1 / 1;
+}
+.detect-label-hidden {
+  visibility: hidden;
 }
 .detect-hint {
   margin: 0;
