@@ -73,8 +73,6 @@ export const Gallery: Story = {
     const cells = await canvas.findAllByTestId("icon-cell");
     await expect(cells).toHaveLength(icons.length);
     // Every cell must actually render an SVG.
-    for (const cell of cells) {
-      await expect(cell.querySelector("svg")).not.toBeNull();
-    }
+    await expect(cells.every((cell) => cell.querySelector("svg") !== null)).toBe(true);
   },
 };
