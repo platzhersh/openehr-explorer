@@ -205,3 +205,30 @@ describe("invisible characters", () => {
     expect(r.ok && r.action.kind === "open-query" && r.action.title).toBe("AB");
   });
 });
+
+describe("url guards", () => {
+  it("refuses an add-server url with a query or a fragment", () => {
+    for (const url of ["https://a.example/?x=1", "https://a.example/#f"]) {
+      const link = `openehr-explorer://add-server?url=${encodeURIComponent(url)}`;
+      expect(parseDeepLink(link).ok, url).toBe(false);
+    }
+  });
+  it("refuses credentials in an open-collection url", () => {
+    const link = "openehr-explorer://open-collection?url=https://user:pw@example.org/c.json";
+    expect(parseDeepLink(link).ok).toBe(false);
+  });
+});
+
+describe("parseCollection query cleaning", () => {
+  it("strips invisible characters from query text", () => {
+    const query = ["SELECT", String.fromCharCode(0x200b), " 1", String.fromCharCode(0x202e)].join(
+      "",
+    );
+    const c = parseCollection(JSON.stringify({ queries: [{ name: "a", query }] }));
+    expect(c?.queries[0].query).toBe("SELECT 1");
+  });
+  it("rejects a query that is empty once cleaned", () => {
+    const query = String.fromCharCode(0x200b, 0x200b);
+    expect(parseCollection(JSON.stringify({ queries: [{ name: "a", query }] }))).toBeNull();
+  });
+});

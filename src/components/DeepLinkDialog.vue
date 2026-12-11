@@ -4,7 +4,7 @@
  * is applied until the user confirms; what the link would do is shown first.
  * Also shows link errors and the result of an import as a dismissable notice.
  */
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import { tokenizeCode } from "../lib/code";
@@ -16,6 +16,14 @@ const store = useDeepLinkStore();
 const router = useRouter();
 const notice = ref<string | null>(null);
 const failure = ref<string | null>(null);
+// A failure belongs to one link: forget it when that link is dismissed or replaced
+// (a retry keeps the same pending object, so its error stays visible).
+watch(
+  () => store.pending,
+  () => {
+    failure.value = null;
+  },
+);
 
 const title = computed(() => {
   switch (store.pending?.action.kind) {
