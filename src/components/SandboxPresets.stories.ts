@@ -14,7 +14,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Connect to EHRbase Sandbox" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Set up EHRbase Sandbox" }));
     await expect(args.onSelect).toHaveBeenCalledWith(
       expect.objectContaining({ id: "ehrbase_public" }),
     );
