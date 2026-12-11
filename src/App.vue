@@ -228,6 +228,9 @@ function maybeAutoStartRoute(name: string | null | undefined) {
  * back to offering the current route's tour, same as before its existence.
  */
 function offerNextTour() {
+  // A link waiting for confirmation takes the screen first; the tour is
+  // offered again once it is answered (see the `deepLinkStore.pending` watch).
+  if (deepLinkStore.pending) return;
   if (!tourStore.maybeAutoStartIntro()) {
     maybeAutoStartRoute(route.name as string | undefined);
   }
@@ -330,11 +333,28 @@ watch(
       !settingsStore.loaded ||
       showAnalyticsConsent.value ||
       showHeardAbout.value ||
-      whatsNewStore.visible
+      whatsNewStore.visible ||
+      deepLinkStore.pending
     )
       return;
     await nextTick();
     maybeAutoStartRoute(name as string | undefined);
+  },
+);
+
+// A link dialog that was holding the tours back has been answered.
+watch(
+  () => deepLinkStore.pending,
+  (pending) => {
+    if (
+      pending ||
+      !settingsStore.loaded ||
+      showAnalyticsConsent.value ||
+      showHeardAbout.value ||
+      whatsNewStore.visible
+    )
+      return;
+    offerNextTour();
   },
 );
 
