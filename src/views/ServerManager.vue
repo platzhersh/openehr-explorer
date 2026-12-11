@@ -13,7 +13,7 @@ import {
   type SandboxPreset,
   type SandboxPresetId,
 } from "../lib/sandboxPresets";
-import { useSandboxStarter } from "../composables/useSandboxStarter";
+import { useSandboxStarter, type SandboxVia } from "../composables/useSandboxStarter";
 import { useAnalytics } from "../composables/useAnalytics";
 import ServerFormDialog from "../components/ServerFormDialog.vue";
 import TourReplayButton from "../components/TourReplayButton.vue";
@@ -44,12 +44,13 @@ const router = useRouter();
 const route = useRoute();
 const { seedSandbox } = useSandboxStarter();
 const dialogPreset = ref<SandboxPresetId | null>(null);
+const dialogVia = ref<SandboxVia>("menu");
 const presetBusy = ref<SandboxPresetId | null>(null);
 const presetError = ref<string | null>(null);
 
 // Presets without credentials connect in one click and open the AQL editor;
 // the others open the form prefilled.
-async function selectPreset(preset: SandboxPreset) {
+async function selectPreset(preset: SandboxPreset, via: SandboxVia) {
   presetError.value = null;
   if (preset.auth !== "none") {
     // A link confirmed while the form is already open must replace it: the
@@ -60,6 +61,7 @@ async function selectPreset(preset: SandboxPreset) {
     }
     newProfile();
     dialogPreset.value = preset.id;
+    dialogVia.value = via;
     return;
   }
   presetBusy.value = preset.id;
@@ -72,7 +74,7 @@ async function selectPreset(preset: SandboxPreset) {
       auth_method: "none",
       has_api_path_prefix: "no",
     });
-    await seedSandbox(profile.id, preset.id);
+    await seedSandbox(profile.id, preset.id, via);
     await router.push("/aql");
   } catch (e) {
     presetError.value = `Could not set up ${preset.name}: ${String(e)}`;
@@ -100,7 +102,7 @@ async function applySandboxQuery(id: unknown) {
     serverStore.setActiveServer(existing.id);
     return;
   }
-  await selectPreset(preset);
+  await selectPreset(preset, "link");
 }
 
 onMounted(() => applySandboxQuery(route.query.sandbox));
@@ -120,6 +122,7 @@ const presetMenuItems = SANDBOX_PRESETS.map((p) => ({
 function newProfileFromPreset(id: SandboxPresetId) {
   newProfile();
   dialogPreset.value = id;
+  dialogVia.value = "menu";
 }
 
 function newProfile() {
@@ -421,7 +424,10 @@ async function openApiRoot(profile: ServerProfile) {
             <a :href="SANDBOX_DOCS_URL" @click.prevent="openSandboxDocs">Setting Up a Sandbox</a>.
           </p>
           <p v-if="presetError" class="error-msg" role="alert">{{ presetError }}</p>
-          <SandboxPresets :busy="presetBusy" @select="selectPreset" />
+          <SandboxPresets
+            :busy="presetBusy"
+            @select="(preset) => selectPreset(preset, 'welcome')"
+          />
         </div>
       </div>
     </div>
@@ -430,6 +436,7 @@ async function openApiRoot(profile: ServerProfile) {
       :open="dialogOpen"
       :profile="dialogProfile"
       :preset="dialogPreset"
+      :preset-via="dialogVia"
       @close="closeDialog"
     />
   </div>

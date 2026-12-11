@@ -244,7 +244,7 @@ gated; see the **Session-counter carveout** section above.
 | `tour_started` | yes | `tour_id` | Tour completion-rate denominator |
 | `documentation_opened` | yes | — | Docs engagement (shortcut + sidebar) |
 | `inspector_toggled` | yes | `state` (`collapsed`/`half`/`expanded`) | Request-inspector usage |
-| `sandbox_preset_used` | yes | `preset`: fixed preset id | Which sandboxes get used (OEH-175) |
+| `sandbox_preset_used` | yes | `preset`: fixed preset id; `via`: `link`/`menu`/`welcome` | Which sandboxes get used, and whether people arrive by a deep link, the Add Server menu or the empty-state card (OEH-175) |
 | `inspector_snippet_copied` | yes | `language`: curl \| oehrpy \| requests \| fetch | "Copy as code" usage |
 | `inspector_cleared` | yes | — | Request-log clearing |
 | `server_switched` | yes | `server_type` | Multi-server usage |

@@ -86,7 +86,8 @@ export type AnalyticsEvent =
   // Auto-detect result. Props: `server_type`, `confidence` (fixed enums only).
   | "server_type_detected"
   | "server_profile_created"
-  // A sandbox preset was set up (OEH-175). `preset`: fixed `SandboxPresetId`.
+  // A sandbox preset was set up (OEH-175). `preset`: fixed `SandboxPresetId`;
+  // `via`: `link` | `menu` | `welcome` (how it was picked).
   | "sandbox_preset_used"
   | "server_profile_updated"
   | "server_profile_deleted"

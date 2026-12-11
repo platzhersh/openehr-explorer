@@ -18,7 +18,7 @@ import CollapsibleSection from "./CollapsibleSection.vue";
 import CopyButton from "./CopyButton.vue";
 import TerminologyServerSelect from "./TerminologyServerSelect.vue";
 import { presetProfile, SANDBOX_PRESETS, type SandboxPresetId } from "../lib/sandboxPresets";
-import { useSandboxStarter } from "../composables/useSandboxStarter";
+import { useSandboxStarter, type SandboxVia } from "../composables/useSandboxStarter";
 import { apiRoot, customApiPrefixLabel, DEFAULT_API_PATH_PREFIX } from "../lib/apiPath";
 import { useEscapeKey } from "../composables/useEscapeKey";
 
@@ -27,6 +27,8 @@ const props = defineProps<{
   profile: ServerProfile | null;
   /** Sandbox preset to prefill a new profile with. */
   preset?: SandboxPresetId | null;
+  /** How the preset was picked, for the usage count. */
+  presetVia?: SandboxVia;
 }>();
 
 const emit = defineEmits<{
@@ -315,7 +317,7 @@ async function save() {
     const preset = presetInfo.value?.id;
     await serverStore.saveProfile({ ...form.value, server_type: serverType });
     if (wasCreating) {
-      if (preset) await seedSandbox(form.value.id, preset);
+      if (preset) await seedSandbox(form.value.id, preset, props.presetVia ?? "menu");
       // Platform-distribution signal — server_type is a known enum so it's
       // safe to include. Never URL, name, or auth material.
       void analytics.track("server_profile_created", profileProps);
