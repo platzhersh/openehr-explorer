@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { apiRoot, customApiPrefixLabel } from "../lib/apiPath";
-import { ref, onMounted } from "vue";
+import { ref, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useServerStore, type ServerProfile } from "../stores/server";
 import SandboxPresets from "../components/SandboxPresets.vue";
@@ -9,6 +9,7 @@ import SplitButton from "../components/SplitButton.vue";
 import {
   SANDBOX_PRESETS,
   presetProfile,
+  profileMatchesPreset,
   type SandboxPreset,
   type SandboxPresetId,
 } from "../lib/sandboxPresets";
@@ -75,21 +76,28 @@ async function selectPreset(preset: SandboxPreset) {
 }
 
 // `/servers?sandbox=<preset id>` comes from an `add-sandbox` deep link (OEH-181):
-// run the same flow as clicking the preset, then drop the query.
-onMounted(async () => {
-  const id = route.query.sandbox;
+// run the same flow as clicking the preset, then drop the query. Runs on mount
+// and on change, because a link confirmed while this view is already open only
+// changes the query and does not mount it again.
+async function applySandboxQuery(id: unknown) {
   if (typeof id !== "string") return;
   await router.replace({ path: route.path });
   const preset = SANDBOX_PRESETS.find((p) => p.id === id);
   if (!preset) return;
   await serverStore.loadProfiles();
-  const existing = serverStore.profiles.find((p) => p.base_url === preset.base_url);
+  const existing = serverStore.profiles.find((p) => profileMatchesPreset(p, preset));
   if (existing) {
     serverStore.setActiveServer(existing.id);
     return;
   }
   await selectPreset(preset);
-});
+}
+
+onMounted(() => applySandboxQuery(route.query.sandbox));
+watch(
+  () => route.query.sandbox,
+  (id) => void applySandboxQuery(id),
+);
 
 const presetMenuItems = SANDBOX_PRESETS.map((p) => ({
   id: p.id,

@@ -6,6 +6,7 @@
 
 import type { ServerProfileInput } from "../stores/server";
 import type { SavedQuery } from "../stores/query";
+import { customApiPrefixLabel } from "./apiPath";
 
 export type SandboxPresetId =
   | "ehrbase_public"
@@ -97,6 +98,23 @@ export function presetProfile(preset: SandboxPreset, id: string): ServerProfileI
     terminology_url: null,
     api_path_prefix: null,
   };
+}
+
+/**
+ * Whether a saved profile already is this preset: same address, same server
+ * type and the default API path. A profile at the same address with another
+ * type or prefix (an `add-server` link can create one) talks to the server
+ * differently, so it must not be reused for the preset.
+ */
+export function profileMatchesPreset(
+  profile: { base_url: string; server_type: string; api_path_prefix?: string | null },
+  preset: SandboxPreset,
+): boolean {
+  return (
+    profile.base_url === preset.base_url &&
+    profile.server_type === preset.server_type &&
+    customApiPrefixLabel(profile.api_path_prefix) === null
+  );
 }
 
 /** Portable AQL: runs on EHRbase, which rejects ORDER BY on EHR attributes. */
