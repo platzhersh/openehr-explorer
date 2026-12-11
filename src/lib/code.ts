@@ -111,6 +111,17 @@ const AQL_KEYWORD_SET = new Set([
   "SECTION",
   "CLUSTER",
   "ELEMENT",
+  "BETWEEN",
+  "COUNT",
+  "MIN",
+  "MAX",
+  "SUM",
+  "AVG",
+  "FORWARD",
+  "BACKWARD",
+  "VERSION_CONTAINER",
+  "EHR_STATUS",
+  "EVENT_CONTEXT",
 ]);
 
 const KEYWORDS: Record<CodeLanguage, Set<string>> = {
@@ -181,6 +192,10 @@ function readToken(
   const c = source[i];
   if (isSpace(c)) return { type: "space", end: runEnd(source, i + 1, isSpace) };
   if (lineCommentStart(source, i, language)) return { type: "comment", end: lineEnd(source, i) };
+  if (language === "aql" && source.startsWith("/*", i)) {
+    const close = source.indexOf("*/", i + 2);
+    return { type: "comment", end: close === -1 ? source.length : close + 2 };
+  }
   if (isQuote(c, language)) return { type: "string", end: stringEnd(source, i, language) };
   if (isDigit(c)) return { type: "number", end: runEnd(source, i + 1, isNumberPart) };
   if (isIdentStart(c)) {

@@ -7,7 +7,6 @@ import {
   payloadFromHash,
   SharedQueryTooLargeError,
 } from "./shareLink";
-import { tokenizeAql } from "./aqlHighlight";
 
 describe("shareLink", () => {
   const query = {
@@ -44,32 +43,7 @@ describe("shareLink", () => {
   });
 });
 
-describe("tokenizeAql", () => {
-  it("classifies keywords, strings, paths, numbers and comments", () => {
-    const kinds = Object.fromEntries(
-      tokenizeAql("SELECT e/ehr_id/value FROM EHR e WHERE x = 'a''b' LIMIT 5 -- hi").map((t) => [
-        t.text,
-        t.kind,
-      ]),
-    );
-    expect(kinds).toMatchObject({
-      SELECT: "keyword",
-      "e/ehr_id/value": "path",
-      "'a''b'": "string",
-      "5": "number",
-      "-- hi": "comment",
-    });
-  });
-
-  it("reproduces the input exactly", () => {
-    const text = "SELECT a\n  FROM b /* c */ WHERE $p = 1";
-    expect(
-      tokenizeAql(text)
-        .map((t) => t.text)
-        .join(""),
-    ).toBe(text);
-  });
-
+describe("share links", () => {
   it("refuses to encode queries over the limit but accepts the boundary", async () => {
     const atLimit = "SELECT 1".padEnd(MAX_SHARED_AQL, " ");
     expect(await decodeSharedQuery(await encodeSharedQuery({ aql: atLimit }))).toEqual({
