@@ -544,6 +544,7 @@ useEscapeKey(() => props.open, handleClose);
               viewBox="0 0 20 20"
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
             >
               <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" />
               <path d="M10 10V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
