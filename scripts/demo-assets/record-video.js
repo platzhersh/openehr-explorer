@@ -82,6 +82,10 @@ async function recordScenes(page) {
   if (await passwordField.count()) await passwordField.type("••••••••••", { delay: 40 });
   await page.waitForTimeout(500);
 
+  // The type is no longer preselected (auto-detect): pick EHRBase.
+  await page.getByLabel("Server Type").click();
+  await page.click('.searchable-select-list li:text-is("EHRBase")');
+  await page.waitForTimeout(500);
   await page.click('button:has-text("Test Connection")');
   await page.waitForSelector(".test-result.success", { timeout: 5000 });
   await page.waitForTimeout(1600);

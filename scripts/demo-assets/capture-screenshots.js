@@ -110,6 +110,9 @@ async function main() {
   await page.fill("#server-base-url", "http://localhost:8080/ehrbase");
   await page.locator("#server-username").fill("ehrbase-user");
   await page.locator("#server-password").fill("ehrbase-password");
+  // The type is no longer preselected (auto-detect): pick EHRBase.
+  await page.getByLabel("Server Type").click();
+  await page.click('.searchable-select-list li:text-is("EHRBase")');
   await page.click('button:has-text("Test Connection")');
   await page.waitForSelector(".test-result.success", { timeout: 5000 });
   await page.click('button[type="submit"]:has-text("Save")');
