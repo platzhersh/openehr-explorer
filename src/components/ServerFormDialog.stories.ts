@@ -262,9 +262,7 @@ export const AutoDetectFerroEhr: Story = {
     await userEvent.click(await canvas.findByTestId("detect-server-type"));
     const result = await canvas.findByTestId("detect-result");
     await expect(result).toHaveTextContent("Detected FerroEHR 0.4.1 (high confidence)");
-    await expect(await canvas.findByRole("combobox", { name: /server type/i })).toHaveTextContent(
-      "FerroEHR",
-    );
+    await expect(await canvas.findByLabelText("Server Type")).toHaveTextContent("FerroEHR");
   },
 };
 

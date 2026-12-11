@@ -558,12 +558,11 @@ useEscapeKey(() => props.open, handleClose);
                 Probes the Base URL (and the credentials above, if set) to identify the server.
               </span>
             </div>
-            <p
+            <output
               v-if="detection"
               class="detect-result"
               :class="`confidence-${detection.confidence}`"
               data-testid="detect-result"
-              role="status"
             >
               Detected <strong>{{ detectedSummary }}</strong> ({{
                 detection.confidence
@@ -572,7 +571,7 @@ useEscapeKey(() => props.open, handleClose);
               <template v-if="detection.confidence === 'low'">
                 Pick the type manually if this is wrong.
               </template>
-            </p>
+            </output>
             <p
               v-if="detectionError"
               class="detect-result detect-error"
@@ -872,6 +871,7 @@ useEscapeKey(() => props.open, handleClose);
   margin: 0;
 }
 .detect-result {
+  display: block;
   margin: 8px 0 0;
   padding: 6px 10px;
   border-radius: var(--radius);

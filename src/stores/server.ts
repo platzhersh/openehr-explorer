@@ -73,6 +73,11 @@ export interface ServerVersionInfo {
   postgres_version: string | null;
 }
 
+/** Probe a server to identify its vendor (ADR-0036). Stateless, so it lives outside the store. */
+async function detectServerType(profile: ServerProfileInput): Promise<DetectedServerType> {
+  return await invoke<DetectedServerType>("detect_server_type", { profile });
+}
+
 export const useServerStore = defineStore("server", () => {
   const profiles = ref<ServerProfile[]>([]);
   const activeServerId = ref<string | null>(null);
@@ -175,10 +180,6 @@ export const useServerStore = defineStore("server", () => {
   async function testUnsavedConnection(profile: ServerProfileInput): Promise<string> {
     const result = await invoke<string>("test_unsaved_connection", { profile });
     return result;
-  }
-
-  async function detectServerType(profile: ServerProfileInput): Promise<DetectedServerType> {
-    return await invoke<DetectedServerType>("detect_server_type", { profile });
   }
 
   function setActiveServer(id: string) {
