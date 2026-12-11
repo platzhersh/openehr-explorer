@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { useServerStore, type ServerProfile, type ServerProfileInput } from "../stores/server";
+import {
+  useServerStore,
+  type DetectedServerType,
+  type ServerProfile,
+  type ServerProfileInput,
+} from "../stores/server";
 import { useSettingsStore } from "../stores/settings";
 import { useAnalytics } from "../composables/useAnalytics";
 import { classifyConnectionError } from "../lib/analyticsProps";
@@ -348,6 +353,47 @@ const ADMIN_AUTH_TYPE_OPTIONS: SearchableSelectOption[] = [
 
 function setServerType(type: string | null) {
   if (type) form.value.server_type = type as ServerProfileInput["server_type"];
+  // A deliberate choice supersedes whatever auto-detection last said.
+  detection.value = null;
+  detectionError.value = null;
+}
+
+const detecting = ref(false);
+const detection = ref<DetectedServerType | null>(null);
+const detectionError = ref<string | null>(null);
+
+const detectedTypeLabel = computed(
+  () =>
+    SERVER_TYPE_OPTIONS.find((o) => o.value === detection.value?.server_type)?.label ??
+    detection.value?.server_type ??
+    "",
+);
+
+const detectedSummary = computed(() =>
+  [detectedTypeLabel.value, detection.value?.version].filter(Boolean).join(" "),
+);
+
+/** Probe the server (see ADR-0036) and fill in the Server Type field. */
+async function detectType() {
+  if (detecting.value || !form.value.base_url.trim()) return;
+  const session = formSession;
+  detecting.value = true;
+  detection.value = null;
+  detectionError.value = null;
+  try {
+    const result = await serverStore.detectServerType(form.value);
+    if (session !== formSession) return;
+    form.value.server_type = result.server_type;
+    detection.value = result;
+    void analytics.track("server_type_detected", {
+      server_type: result.server_type,
+      confidence: result.confidence,
+    });
+  } catch (e) {
+    if (session === formSession) detectionError.value = String(e).replace(/^Error: /, "");
+  } finally {
+    detecting.value = false;
+  }
 }
 
 function setAuthType(type: string) {
@@ -498,6 +544,43 @@ useEscapeKey(() => props.open, handleClose);
               search-placeholder="Filter server types..."
               @update:model-value="setServerType"
             />
+            <div class="detect-row">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-testid="detect-server-type"
+                :disabled="detecting || !form.base_url.trim()"
+                @click="detectType"
+              >
+                {{ detecting ? "Detecting…" : "Auto-detect" }}
+              </button>
+              <span class="form-help detect-hint">
+                Probes the Base URL (and the credentials above, if set) to identify the server.
+              </span>
+            </div>
+            <p
+              v-if="detection"
+              class="detect-result"
+              :class="`confidence-${detection.confidence}`"
+              data-testid="detect-result"
+              role="status"
+            >
+              Detected <strong>{{ detectedSummary }}</strong> ({{
+                detection.confidence
+              }}
+              confidence): {{ detection.evidence }}.
+              <template v-if="detection.confidence === 'low'">
+                Pick the type manually if this is wrong.
+              </template>
+            </p>
+            <p
+              v-if="detectionError"
+              class="detect-result detect-error"
+              data-testid="detect-error"
+              role="alert"
+            >
+              {{ detectionError }}
+            </p>
           </div>
 
           <div class="form-group">
@@ -777,6 +860,31 @@ useEscapeKey(() => props.open, handleClose);
   border: none;
   border-top: 1px solid var(--color-border);
   margin: 16px 0;
+}
+
+.detect-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.detect-hint {
+  margin: 0;
+}
+.detect-result {
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+}
+.detect-result.confidence-high {
+  border-color: var(--color-success);
+}
+.detect-result.detect-error {
+  color: var(--color-error);
+  border-color: var(--color-error);
 }
 
 .test-result {

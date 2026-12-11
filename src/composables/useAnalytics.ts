@@ -83,6 +83,8 @@ export type AnalyticsEvent =
   | "server_connected"
   | "server_connection_failed"
   | "server_connection_tested"
+  // Auto-detect result. Props: `server_type`, `confidence` (fixed enums only).
+  | "server_type_detected"
   | "server_profile_created"
   | "server_profile_updated"
   | "server_profile_deleted"

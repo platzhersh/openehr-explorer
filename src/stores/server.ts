@@ -36,6 +36,14 @@ export interface ServerProfile {
 }
 
 /** Input profile sent to the backend during save — includes credential values. */
+/** Result of `detect_server_type` — see ADR-0036. */
+export interface DetectedServerType {
+  server_type: ServerProfileInput["server_type"];
+  confidence: "high" | "medium" | "low";
+  evidence: string;
+  version: string | null;
+}
+
 export interface ServerProfileInput {
   id: string;
   name: string;
@@ -169,6 +177,10 @@ export const useServerStore = defineStore("server", () => {
     return result;
   }
 
+  async function detectServerType(profile: ServerProfileInput): Promise<DetectedServerType> {
+    return await invoke<DetectedServerType>("detect_server_type", { profile });
+  }
+
   function setActiveServer(id: string) {
     activeServerId.value = id;
   }
@@ -296,6 +308,7 @@ export const useServerStore = defineStore("server", () => {
     deleteProfile,
     testConnection,
     testUnsavedConnection,
+    detectServerType,
     setActiveServer,
     setDefaultProfile,
     fetchServerVersion,

@@ -237,3 +237,68 @@ export const SaveFailedKeyMismatchHasNoFolderHint: Story = {
     await expect(canvas.queryByTestId("save-failure-hint")).toBeNull();
   },
 };
+
+export const AutoDetectFerroEhr: Story = {
+  render: render(null, (cmd) => {
+    if (cmd === "detect_server_type") {
+      return {
+        server_type: "ferro_ehr",
+        confidence: "high",
+        evidence: "/rest/status reports server_version and openehr_rest_api_version",
+        version: "0.4.1",
+      };
+    }
+  }),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "**Auto-detect** probes the server and fills in Server Type, showing the evidence and confidence.",
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByTestId("detect-server-type"));
+    const result = await canvas.findByTestId("detect-result");
+    await expect(result).toHaveTextContent("Detected FerroEHR 0.4.1 (high confidence)");
+    await expect(await canvas.findByRole("combobox", { name: /server type/i })).toHaveTextContent(
+      "FerroEHR",
+    );
+  },
+};
+
+export const AutoDetectLowConfidenceGeneric: Story = {
+  render: render(null, (cmd) => {
+    if (cmd === "detect_server_type") {
+      return {
+        server_type: "generic",
+        confidence: "low",
+        evidence: "openEHR REST API answered (HTTP 401) but no vendor matched",
+        version: null,
+      };
+    }
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByTestId("detect-server-type"));
+    const result = await canvas.findByTestId("detect-result");
+    await expect(result).toHaveTextContent("low confidence");
+    await expect(result).toHaveTextContent("Pick the type manually");
+  },
+};
+
+export const AutoDetectUnreachable: Story = {
+  render: render(null, (cmd) => {
+    if (cmd === "detect_server_type") {
+      throw new Error("Could not reach the server: connection refused");
+    }
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByTestId("detect-server-type"));
+    await expect(await canvas.findByTestId("detect-error")).toHaveTextContent(
+      "Could not reach the server",
+    );
+  },
+};
