@@ -41,7 +41,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
 <script>
   // Shared with the desktop app, so a link made there decodes here.
   import { decodeSharedQuery, payloadFromHash } from "../../../src/lib/shareLink";
-  import { tokenizeAql } from "../../../src/lib/aqlHighlight";
+  import { tokenizeCode } from "../../../src/lib/code";
 
   const $ = (id: string) => document.getElementById(id)!;
 
@@ -53,12 +53,15 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
     }
     const code = $("code");
     // textContent only: the query is untrusted and is never parsed as HTML.
-    for (const token of tokenizeAql(query.aql)) {
-      const span = document.createElement("span");
-      span.className = `tok-${token.kind}`;
-      span.textContent = token.text;
-      code.appendChild(span);
-    }
+    tokenizeCode(query.aql, "aql").forEach((line, index) => {
+      if (index > 0) code.appendChild(document.createTextNode("\n"));
+      for (const token of line.tokens) {
+        const span = document.createElement("span");
+        span.className = `tok-${token.type}`;
+        span.textContent = token.text;
+        code.appendChild(span);
+      }
+    });
     code.hidden = false;
     if (query.title) $("title").textContent = query.title;
 
@@ -129,13 +132,8 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
   .code :global(.tok-string) {
     color: var(--success);
   }
-  .code :global(.tok-number),
-  .code :global(.tok-param) {
+  .code :global(.tok-number) {
     color: var(--warning);
-  }
-  .code :global(.tok-path) {
-    color: var(--text);
-    text-decoration: underline dotted var(--text-muted);
   }
   .code :global(.tok-comment) {
     color: var(--text-muted);
