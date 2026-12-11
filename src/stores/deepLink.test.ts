@@ -166,3 +166,23 @@ describe("adding a server from a link", () => {
     expect(serverStore.saveProfile).toHaveBeenCalledOnce();
   });
 });
+
+describe("receiving a second link", () => {
+  it("does not replace one awaiting confirmation", () => {
+    const store = useDeepLinkStore();
+    store.receive("openehr-explorer://open-query?aql=SELECT+1");
+    const first = store.pending;
+    store.receive("openehr-explorer://open-query?aql=SELECT+2");
+    expect(store.pending).toBe(first);
+    expect(store.error).toMatch(/waiting for confirmation/);
+  });
+
+  it("is accepted once the previous link is dismissed", () => {
+    const store = useDeepLinkStore();
+    store.receive("openehr-explorer://open-query?aql=SELECT+1");
+    store.dismiss();
+    store.receive("openehr-explorer://open-query?aql=SELECT+2");
+    expect(store.pending?.action).toMatchObject({ aql: "SELECT 2" });
+    expect(store.error).toBeNull();
+  });
+});
