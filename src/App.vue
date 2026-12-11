@@ -263,6 +263,13 @@ onMounted(async () => {
   // Settings must be loaded before the first analytics call so the consent
   // flag is accurate — otherwise the composable would gate on a stale default.
   await settingsStore.loadSettings();
+  // First run (or upgrade from a version without the flag): raise the one-time
+  // consent dialog in the same tick settings become `loaded`. The route watcher
+  // starts tours as soon as `loaded` is true, and the awaits below (IPC calls,
+  // slow on Windows) would otherwise leave a window where a tour starts under
+  // the consent dialog.
+  const needsConsent = !settingsStore.settings.analytics_consent_asked;
+  showAnalyticsConsent.value = needsConsent;
   void profilesLoad.then((err) => {
     if (err === null) return;
     console.error("Failed to load server profiles:", err);
@@ -297,13 +304,10 @@ onMounted(async () => {
     console.error("Deep links unavailable:", e);
   }
 
-  if (!settingsStore.settings.analytics_consent_asked) {
-    // First run (or upgrade from a version without the flag): show the
-    // one-time consent dialog. Hold off on emitting app_launched until the
-    // user has made a choice so we don't silently track the session that
-    // the user might be about to opt out of.
-    showAnalyticsConsent.value = true;
-  } else {
+  // With the consent dialog up, hold off on emitting app_launched until the
+  // user has made a choice so we don't silently track the session that the
+  // user might be about to opt out of.
+  if (!needsConsent) {
     await emitLaunchEvents();
     askHeardAboutOrContinue();
   }
