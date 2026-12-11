@@ -178,6 +178,21 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
     }
   }
 
+  function applySandbox(presetId: string): DeepLinkOutcome {
+    // Already set up: select it and say so. Selecting a profile that is
+    // already active changes nothing on screen, so without the message the
+    // confirmed link would look as if it did nothing.
+    const preset = SANDBOX_PRESETS.find((p) => p.id === presetId);
+    const serverStore = useServerStore();
+    const existing = preset && serverStore.profiles.find((p) => profileMatchesPreset(p, preset));
+    if (existing) {
+      serverStore.setActiveServer(existing.id);
+      return { route: "/servers", message: `"${existing.name}" is already set up; selected it.` };
+    }
+    // The server manager owns the rest of preset setup (one click, or a prefilled form).
+    return { route: "/servers", query: { sandbox: presetId } };
+  }
+
   async function applyAction(
     current: PendingDeepLink,
     signal: AbortSignal,
@@ -189,20 +204,7 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
       return { route: "/aql" };
     }
 
-    if (action.kind === "add-sandbox") {
-      // Already set up: select it and say so. Selecting a profile that is
-      // already active changes nothing on screen, so without the message the
-      // confirmed link would look as if it did nothing.
-      const preset = SANDBOX_PRESETS.find((p) => p.id === action.presetId);
-      const serverStore = useServerStore();
-      const existing = preset && serverStore.profiles.find((p) => profileMatchesPreset(p, preset));
-      if (existing) {
-        serverStore.setActiveServer(existing.id);
-        return { route: "/servers", message: `"${existing.name}" is already set up; selected it.` };
-      }
-      // The server manager owns the rest of preset setup (one click, or a prefilled form).
-      return { route: "/servers", query: { sandbox: action.presetId } };
-    }
+    if (action.kind === "add-sandbox") return applySandbox(action.presetId);
 
     const serverStore = useServerStore();
     if (action.kind === "add-server") {
