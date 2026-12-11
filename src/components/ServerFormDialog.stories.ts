@@ -67,6 +67,12 @@ const meta: Meta<typeof ServerFormDialog> = {
 export default meta;
 type Story = StoryObj<typeof ServerFormDialog>;
 
+/** Pick a server type from the (initially empty) Server Type dropdown. */
+async function chooseServerType(canvas: ReturnType<typeof within>, label: string) {
+  await userEvent.click(await canvas.findByLabelText("Server Type"));
+  await userEvent.click(await canvas.findByText(label, { selector: "li" }));
+}
+
 export const NewProfileAdvancedCollapsed: Story = {
   render: render(null),
   parameters: {
@@ -200,6 +206,7 @@ export const SaveFailedConfigDirError: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(await canvas.findByLabelText("Name"), "Local EHRBase");
+    await chooseServerType(canvas, "EHRBase");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     const error = await canvas.findByText(/Save failed:/);
     await expect(error).toHaveTextContent("cannot write");
@@ -232,6 +239,7 @@ export const SaveFailedKeyMismatchHasNoFolderHint: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(await canvas.findByLabelText("Name"), "Local EHRBase");
+    await chooseServerType(canvas, "EHRBase");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await expect(await canvas.findByText(/restart the app/)).toBeVisible();
     await expect(canvas.queryByTestId("save-failure-hint")).toBeNull();
