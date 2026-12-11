@@ -34,7 +34,7 @@ export const SANDBOX_PRESETS: SandboxPreset[] = [
     name: "EHRbase Sandbox",
     description: "Free public test server. Never store real patient data.",
     server_type: "ehrbase",
-    base_url: "https://sandkiste.ehrbase.org/ehrbase",
+    base_url: "https://sandbox.ehrbase.org/ehrbase",
     auth: "basic",
     credentialsHint: "You need a free account: register on the sandbox portal, then enter it here.",
     helpUrl: "https://sandkiste.ehrbase.org/register",
