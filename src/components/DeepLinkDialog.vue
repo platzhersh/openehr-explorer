@@ -27,9 +27,27 @@ const title = computed(() => {
   }
 });
 
-const confirmLabel = computed(() =>
-  store.pending?.action.kind === "open-query" ? "Open query" : "Import",
-);
+const confirmLabel = computed(() => {
+  switch (store.pending?.action.kind) {
+    case "open-query":
+      return "Open query";
+    case "add-server":
+      return "Add server";
+    default:
+      return "Download and import";
+  }
+});
+
+// The collection's host, shown before anything is downloaded from it.
+const collectionHost = computed(() => {
+  const action = store.pending?.action;
+  if (action?.kind !== "open-collection") return "";
+  try {
+    return new URL(action.url).host;
+  } catch {
+    return action.url;
+  }
+});
 
 const preview = computed(() => {
   const aql = store.pending?.action.kind === "open-query" ? store.pending.action.aql : "";
@@ -87,18 +105,16 @@ function closeNotice() {
       <p class="hint">No credentials are included. Add them afterwards if the server needs any.</p>
     </template>
 
-    <template v-else-if="store.pending.collection">
-      <p class="strong">{{ store.pending.collection.name }}</p>
-      <ul class="names">
-        <li v-for="q in store.pending.collection.queries.slice(0, 8)" :key="q.name + q.query">
-          {{ q.name }}
-        </li>
-      </ul>
-      <p v-if="store.pending.collection.queries.length > 8" class="hint">
-        and {{ store.pending.collection.queries.length - 8 }} more
-      </p>
+    <template v-else-if="store.pending.action.kind === 'open-collection'">
+      <dl class="facts">
+        <dt>From</dt>
+        <dd class="mono">{{ collectionHost }}</dd>
+        <dt>URL</dt>
+        <dd class="mono">{{ store.pending.action.url }}</dd>
+      </dl>
       <p class="hint">
-        {{ store.pending.collection.queries.length }} queries are added to your saved queries.
+        Nothing is downloaded until you continue. Then the queries in the file are added to your
+        saved queries.
       </p>
     </template>
 
@@ -145,10 +161,6 @@ function closeNotice() {
 .mono {
   font-family: var(--font-mono);
   word-break: break-all;
-}
-.names {
-  margin: 4px 0 4px 18px;
-  font-size: 13px;
 }
 .deep-link-notice {
   position: fixed;

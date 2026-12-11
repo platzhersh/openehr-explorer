@@ -12,10 +12,9 @@ import {
 import { useQueryStore, type SavedQuery } from "./query";
 import { useServerStore } from "./server";
 
-/** What the confirmation dialog shows; a collection is downloaded before asking. */
+/** What the confirmation dialog shows. Nothing is fetched before the user confirms. */
 export interface PendingDeepLink {
   action: DeepLinkAction;
-  collection?: Collection;
 }
 
 export interface DeepLinkOutcome {
@@ -28,6 +27,11 @@ async function fetchCollection(url: string): Promise<Collection> {
   const target = resolveCollectionUrl(url);
   if (!target) throw new Error("This collection URL is not supported.");
   const response = await fetch(target, { redirect: "follow", credentials: "omit" });
+  // A host may redirect, but not to somewhere the user was never shown.
+  const finalUrl = new URL(response.url || target);
+  if (finalUrl.protocol !== "https:" || finalUrl.hostname !== new URL(target).hostname) {
+    throw new Error("The collection URL redirected to a different host, so it was not loaded.");
+  }
   if (!response.ok) throw new Error(`Could not download the collection (HTTP ${response.status}).`);
   const text = await response.text();
   if (text.length > MAX_COLLECTION_BYTES) throw new Error("The collection is too large.");
@@ -41,12 +45,8 @@ async function fetchCollection(url: string): Promise<Collection> {
 export const useDeepLinkStore = defineStore("deepLink", () => {
   const pending = ref<PendingDeepLink | null>(null);
   const error = ref<string | null>(null);
-  // Bumped per incoming link so a slow collection download can't overwrite a newer link.
-  let receiveSeq = 0;
-
-  /** Parse an incoming link and, if valid, queue it for confirmation. Never applies anything. */
-  async function receive(raw: string): Promise<void> {
-    const seq = ++receiveSeq;
+  /** Parse an incoming link and, if valid, queue it for confirmation. Never fetches or applies anything. */
+  function receive(raw: string): void {
     error.value = null;
     const parsed = parseDeepLink(raw);
     if (!parsed.ok) {
@@ -54,21 +54,10 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
       pending.value = null;
       return;
     }
-    try {
-      const next: PendingDeepLink =
-        parsed.action.kind === "open-collection"
-          ? { action: parsed.action, collection: await fetchCollection(parsed.action.url) }
-          : { action: parsed.action };
-      if (seq === receiveSeq) pending.value = next;
-    } catch (e) {
-      if (seq !== receiveSeq) return;
-      pending.value = null;
-      error.value = e instanceof Error ? e.message : String(e);
-    }
+    pending.value = { action: parsed.action };
   }
 
   function dismiss() {
-    receiveSeq++;
     pending.value = null;
     error.value = null;
   }
@@ -117,8 +106,11 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
       };
     }
 
-    const collection = current.collection;
-    if (!collection) return null;
+    if (action.kind !== "open-collection") return null;
+    // Only now, after the user confirmed, does the app contact the linked host.
+    const collection = await fetchCollection(action.url);
+    // Dismissed or replaced while downloading: import nothing.
+    if (pending.value !== current) return null;
     const queryStore = useQueryStore();
     await queryStore.loadSavedQueries();
     const known = new Set(queryStore.savedQueries.map((q) => `${q.name}\n${q.query}`));
