@@ -78,3 +78,46 @@ describe("tokenizeCode", () => {
     expect(joined).toBe(source);
   });
 });
+
+describe("tokenizeCode (aql)", () => {
+  const types = (src: string) =>
+    tokenizeCode(src, "aql")
+      .flatMap((l) => l.tokens)
+      .filter((t) => t.type !== "space")
+      .map((t) => `${t.type}:${t.text}`);
+
+  it("highlights keywords case-insensitively, strings, numbers and comments", () => {
+    expect(types("select e FROM EHR e where x = 'a' LIMIT 10 -- note")).toEqual([
+      "keyword:select",
+      "text:e",
+      "keyword:FROM",
+      "keyword:EHR",
+      "text:e",
+      "keyword:where",
+      "text:x",
+      "text:=",
+      "string:'a'",
+      "keyword:LIMIT",
+      "number:10",
+      "comment:-- note",
+    ]);
+  });
+
+  it("does not highlight keywords inside path predicates", () => {
+    const tokens = types("o[openEHR-EHR-OBSERVATION.blood_pressure.v2] AS x");
+    expect(tokens.filter((t) => t.startsWith("keyword:"))).toEqual(["keyword:AS"]);
+  });
+
+  it("leaves paths and archetype ids as plain text", () => {
+    const tokens = types("c/uid/value[at0002]");
+    expect(tokens.every((t) => t.startsWith("text:"))).toBe(true);
+  });
+
+  it("round-trips the source text exactly", () => {
+    const src = "SELECT e/ehr_id/value\n  FROM EHR e\n\nLIMIT 5";
+    const out = tokenizeCode(src, "aql")
+      .map((l) => l.tokens.map((t) => t.text).join(""))
+      .join("\n");
+    expect(out).toBe(src);
+  });
+});
