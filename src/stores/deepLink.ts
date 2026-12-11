@@ -28,11 +28,14 @@ export interface DeepLinkOutcome {
 async function fetchCollection(url: string): Promise<Collection> {
   const target = resolveCollectionUrl(url);
   if (!target) throw new Error("This collection URL is not supported.");
-  const response = await fetch(target, { redirect: "follow", credentials: "omit" });
-  // A host may redirect, but not to somewhere the user was never shown.
-  const finalUrl = new URL(response.url || target);
-  if (finalUrl.protocol !== "https:" || finalUrl.hostname !== new URL(target).hostname) {
-    throw new Error("The collection URL redirected to a different host, so it was not loaded.");
+  // Refuse redirects outright: following one would contact a host the user was never shown.
+  let response: Response;
+  try {
+    response = await fetch(target, { redirect: "error", credentials: "omit" });
+  } catch {
+    throw new Error(
+      "Could not download the collection. The URL may be unreachable or may redirect to another host, which is not followed.",
+    );
   }
   if (!response.ok) throw new Error(`Could not download the collection (HTTP ${response.status}).`);
   const text = await response.text();
@@ -47,6 +50,7 @@ async function fetchCollection(url: string): Promise<Collection> {
 export const useDeepLinkStore = defineStore("deepLink", () => {
   const pending = ref<PendingDeepLink | null>(null);
   const error = ref<string | null>(null);
+  let applying = false;
   /** Parse an incoming link and, if valid, queue it for confirmation. Never fetches or applies anything. */
   function receive(raw: string): void {
     error.value = null;
@@ -67,11 +71,16 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
   /** Apply the confirmed link and say where to go next. */
   async function apply(): Promise<DeepLinkOutcome | null> {
     const current = pending.value;
-    if (!current) return null;
-    // Stays pending if applying throws, so the dialog can show the failure and retry.
-    const outcome = await applyAction(current);
-    if (pending.value === current) pending.value = null;
-    return outcome;
+    if (!current || applying) return null;
+    applying = true;
+    try {
+      // Stays pending if applying throws, so the dialog can show the failure and retry.
+      const outcome = await applyAction(current);
+      if (pending.value === current) pending.value = null;
+      return outcome;
+    } finally {
+      applying = false;
+    }
   }
 
   async function applyAction(current: PendingDeepLink): Promise<DeepLinkOutcome | null> {
