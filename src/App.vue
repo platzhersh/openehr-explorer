@@ -21,6 +21,9 @@ import ServerSwitcher from "./components/ServerSwitcher.vue";
 import RequestInspector from "./components/RequestInspector.vue";
 import UpdateNotification from "./components/UpdateNotification.vue";
 import AnalyticsConsentDialog from "./components/AnalyticsConsentDialog.vue";
+import DeepLinkDialog from "./components/DeepLinkDialog.vue";
+import { useDeepLinkStore } from "./stores/deepLink";
+import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import FeatureTourOverlay from "./components/FeatureTourOverlay.vue";
 import WhatsNewModal from "./components/WhatsNewModal.vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -50,6 +53,8 @@ const analytics = useAnalytics();
 // event instead of calling the updater directly — the updater plugin only
 // has a JS API, so the Rust menu handler can't trigger it itself.
 let unlistenMenuCheckForUpdates: UnlistenFn | null = null;
+let unlistenDeepLinks: UnlistenFn | null = null;
+const deepLinkStore = useDeepLinkStore();
 
 // Global keyboard shortcuts for navigation
 function handleKeydown(e: KeyboardEvent) {
@@ -244,6 +249,17 @@ onMounted(async () => {
     });
   });
 
+  // Links that launched the app, and links opened while it runs. A link is
+  // only queued here; DeepLinkDialog asks before anything is applied.
+  try {
+    for (const url of (await getCurrent()) ?? []) void deepLinkStore.receive(url);
+    unlistenDeepLinks = await onOpenUrl((urls) => {
+      for (const url of urls) void deepLinkStore.receive(url);
+    });
+  } catch (e) {
+    console.error("Deep links unavailable:", e);
+  }
+
   if (!settingsStore.settings.analytics_consent_asked) {
     // First run (or upgrade from a version without the flag): show the
     // one-time consent dialog. Hold off on emitting app_launched until the
@@ -259,6 +275,7 @@ onMounted(async () => {
 onUnmounted(() => {
   document.removeEventListener("keydown", handleKeydown);
   unlistenMenuCheckForUpdates?.();
+  unlistenDeepLinks?.();
   serverStore.stopTrackingRequests();
 });
 
@@ -307,6 +324,7 @@ watch(
     />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
     <FeatureTourOverlay />
+    <DeepLinkDialog />
   </div>
 </template>
 

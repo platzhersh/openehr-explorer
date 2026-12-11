@@ -33,6 +33,7 @@ const navGroups = [
     title: "Configuration",
     links: [
       { href: "#server-profiles", label: "Server Profiles" },
+      { href: "#deep-links", label: "Links & Badge" },
       { href: "#terminology-servers", label: "Terminology Servers" },
       { href: "#keyboard-shortcuts", label: "Keyboard Shortcuts" },
     ],
@@ -593,6 +594,37 @@ const navGroups = [
           <li><strong>Basic:</strong> HTTP Basic Authentication with username and password. Credentials are stored in the OS keychain, with an AES-256-GCM encrypted-file fallback when no keychain is available.</li>
           <li><strong>Bearer:</strong> Authorization header with a Bearer token. Useful for OAuth2-based CDR deployments.</li>
         </ul>
+      </section>
+
+      <section id="deep-links">
+        <h2>Links &amp; the &ldquo;Open in openEHR Explorer&rdquo; Badge</h2>
+        <p>
+          openEHR Explorer registers the <code>openehr-explorer://</code> link scheme, so a link in a README, ticket
+          or forum post can open a query, add a server or import a query collection. The app always shows what the link
+          would do and asks before it changes anything or downloads a collection. Never put a credential in a link: the app refuses links with credential-like parameters such as <code>token</code>, <code>api_key</code> or <code>access_token</code>, including in the query string of a collection <code>url</code>.
+        </p>
+
+        <h3 id="link-actions"><a class="heading-anchor" href="#link-actions">Link actions</a></h3>
+        <table>
+          <thead><tr><th>Action</th><th>Parameters</th></tr></thead>
+          <tbody>
+            <tr><td><code>open-query</code></td><td><code>aql</code> (required), <code>title</code>, <code>template</code>, <code>src</code>. Replaces the AQL editor text; nothing is run.</td></tr>
+            <tr><td><code>add-server</code></td><td><code>url</code> (required, http/https), <code>name</code>, <code>type</code> (<code>ehrbase</code>, <code>better_platform</code>, <code>ferro_ehr</code>, <code>generic</code>), <code>prefix</code>, <code>src</code>. Adds a profile without credentials.</td></tr>
+            <tr><td><code>open-collection</code></td><td><code>url</code> (required, https), <code>src</code>. A GitHub repository URL loads <code>openehr-explorer.json</code> from its root.</td></tr>
+          </tbody>
+        </table>
+        <p>
+          A collection file is JSON: <code>{`{ "name": "My team", "queries": [{ "name": "All EHRs", "query": "SELECT ..." }] }`}</code>.
+          The optional <code>src</code> tag (letters, digits, <code>-</code>, <code>_</code>; for example <code>badge</code>)
+          says where a link was placed.
+        </p>
+
+        <h3 id="badge"><a class="heading-anchor" href="#badge">Add the badge to your README</a></h3>
+        <p>
+          Link the badge to <code>https://openehr-explorer.dev/open.html</code> with the same parameters plus{" "}
+          <code>action</code>. People without the app land on a page that offers the installer instead of a dead link.
+        </p>
+        <div class="code-block">[![Open in openEHR Explorer](https://openehr-explorer.dev/badge/open-in-explorer.png)](https://openehr-explorer.dev/open.html?action=open-collection&amp;url=https%3A%2F%2Fgithub.com%2FORG%2FREPO&amp;src=badge)</div>
       </section>
 
       <section id="terminology-servers">

@@ -10,12 +10,15 @@ use commands::{
 };
 #[cfg(not(target_os = "macos"))]
 use tauri::menu::HELP_SUBMENU_ID;
+use tauri::Manager;
 use tauri::{
     image::Image,
     menu::{AboutMetadata, AboutMetadataBuilder, Menu, MenuItem, MenuItemKind, PredefinedMenuItem},
     Emitter,
 };
 use tauri_plugin_aptabase::EventTracker;
+#[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
+use tauri_plugin_deep_link::DeepLinkExt;
 
 /// Display name shown in the native "About" dialog/panel, matching
 /// `productName` in `tauri.conf.json`.
@@ -181,7 +184,23 @@ pub fn run() {
     // Seed the panic hook's consent mirror before any plugin can panic.
     crash_report::set_enabled(settings::load_settings().analytics_enabled);
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Must be registered first. A second launch (e.g. the OS opening an
+    // `openehr-explorer://` link) hands its argv to the running instance, which
+    // the `deep-link` feature forwards to the deep-link plugin; all we do here
+    // is bring the existing window to the front.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }));
+
+    builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -206,6 +225,15 @@ pub fn run() {
         .manage(terminology::TerminologyCache::default())
         .setup(|app| {
             install_update_check_menu_item(app)?;
+
+            // Installed bundles register the scheme at install time (see
+            // `plugins.deep-link` in tauri.conf.json); Linux AppImages and
+            // `tauri dev` builds have no installer, so register at runtime.
+            #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
+            if let Err(e) = app.deep_link().register_all() {
+                // Not fatal: the app works without the scheme registered.
+                eprintln!("could not register the openehr-explorer:// scheme: {e}");
+            }
 
             app.on_menu_event(|app_handle, event| {
                 if event.id() == CHECK_FOR_UPDATES_MENU_ID {

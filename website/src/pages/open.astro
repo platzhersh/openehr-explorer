@@ -1,0 +1,100 @@
+---
+import Layout from "../layouts/Layout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import SimpleFooter from "../components/SimpleFooter.astro";
+
+// See SiteHeader.astro for why the base prefix is needed.
+const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
+---
+
+<Layout
+  title="Open in openEHR Explorer"
+  description="Open a shared query, server or query collection in openEHR Explorer, or install the app first."
+  path="open.html"
+>
+  <SiteHeader current="open" />
+
+  <div class="container">
+    <div class="page-title">
+      <h1>Open in openEHR Explorer</h1>
+      <p id="what">This link opens something in the openEHR Explorer desktop app.</p>
+    </div>
+
+    <section>
+      <p id="status" role="status"></p>
+      <p class="actions">
+        <a id="open-app" class="btn-link primary" href="openehr-explorer://" hidden>Open in app</a>
+        <a class="btn-link" href={`${BASE}docs.html#installation`} data-install>Install openEHR Explorer</a>
+      </p>
+      <p class="hint">
+        The app always asks for confirmation before it imports anything from a link. Links never contain
+        passwords or tokens. <a href={`${BASE}docs.html#deep-links`}>How links work</a>
+      </p>
+    </section>
+  </div>
+
+  <SimpleFooter />
+</Layout>
+
+<script>
+  // Forward this page's query string to the openehr-explorer:// scheme. Only
+  // the three known actions are forwarded; the app validates everything again.
+  const ACTIONS = ["open-query", "add-server", "open-collection"];
+  const params = new URLSearchParams(window.location.search);
+  const action = params.get("action") ?? "";
+  params.delete("action");
+  const status = document.getElementById("status")!;
+  const open = document.getElementById("open-app") as HTMLAnchorElement;
+
+  if (ACTIONS.includes(action)) {
+    open.href = `openehr-explorer://${action}?${params.toString()}`;
+    open.hidden = false;
+    status.textContent = "Click “Open in app”. If nothing happens, openEHR Explorer is probably not installed yet.";
+  } else {
+    status.textContent = "This link is incomplete. You can still install openEHR Explorer below.";
+  }
+</script>
+
+<style>
+  .container {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 0 24px 64px;
+  }
+  .page-title {
+    padding: 56px 0 16px;
+  }
+  .page-title h1 {
+    font-size: 36px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+  .actions {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 20px 0;
+  }
+  .btn-link {
+    display: inline-block;
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    color: var(--text);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .btn-link[hidden] {
+    display: none;
+  }
+  .btn-link.primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #000;
+  }
+  .hint {
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+</style>

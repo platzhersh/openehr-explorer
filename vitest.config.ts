@@ -23,9 +23,16 @@ export default defineConfig({
       {
         // Every story as a real-browser test, including its `play` function (ADR-0035).
         plugins: [
-          vue({ template: { compilerOptions: { isCustomElement: (tag) => tag.startsWith("mb-") } } }),
+          vue({
+            template: { compilerOptions: { isCustomElement: (tag) => tag.startsWith("mb-") } },
+          }),
           storybookTest({ configDir: ".storybook" }),
         ],
+        // Vite only discovers a dependency when a story first imports it. On a cold cache (CI) that
+        // triggers "optimized dependencies changed. reloading" mid-run, which aborts the run with
+        // "Vitest failed to find the current suite". List such dependencies here so they are
+        // pre-bundled up front.
+        optimizeDeps: { include: ["@tauri-apps/plugin-deep-link"] },
         test: {
           name: "storybook",
           browser: {
