@@ -133,6 +133,10 @@ async function emitLaunchEvents() {
   }
 }
 
+// The consent save, so the referral answer (which can be submitted while it is
+// still in flight) builds on the stored consent instead of a stale snapshot.
+let consentSave: Promise<unknown> = Promise.resolve();
+
 async function handleConsentDecision(accepted: boolean) {
   // Persist BOTH flags in the same save so we atomically record "we asked"
   // and "here's the answer". If the user accepts, `analytics_enabled` is
@@ -144,11 +148,12 @@ async function handleConsentDecision(accepted: boolean) {
   const askHeardAbout = accepted && !settingsStore.settings.heard_about_us_asked;
   showAnalyticsConsent.value = false;
   showHeardAbout.value = askHeardAbout;
-  await settingsStore.saveSettings({
+  consentSave = settingsStore.saveSettings({
     ...settingsStore.settings,
     analytics_enabled: accepted,
     analytics_consent_asked: true,
   });
+  await consentSave;
   await emitLaunchEvents();
   deepLinkStore.flushDeferredAnalytics();
   // The attribution question comes after consent is decided, only when the
@@ -156,20 +161,11 @@ async function handleConsentDecision(accepted: boolean) {
   if (!askHeardAbout) checkWhatsNewAndTours();
 }
 
-// Shown once to people who have analytics on and have neither answered nor
-// skipped. Also checked at startup, so someone who accepted and then closed the
-// app before answering is asked again rather than never.
-function askHeardAboutOrContinue() {
-  const { analytics_enabled, heard_about_us_asked } = settingsStore.settings;
-  if (analytics_enabled && !heard_about_us_asked) {
-    showHeardAbout.value = true;
-    return;
-  }
-  checkWhatsNewAndTours();
-}
-
 async function finishHeardAbout(answer: { channel: string; other: string } | null) {
   showHeardAbout.value = false;
+  // Wait for the consent save: the event below is consent-gated and the save
+  // below must carry the stored consent answer.
+  await consentSave.catch(() => undefined);
   const props = answer ? heardAboutProps(answer.channel, answer.other) : null;
   if (props) void analytics.track("heard_about_us", props);
   try {
@@ -228,6 +224,9 @@ function maybeAutoStartRoute(name: string | null | undefined) {
  * back to offering the current route's tour, same as before its existence.
  */
 function offerNextTour() {
+  // A link waiting for confirmation takes the screen first; the tour is
+  // offered again once it is answered (see the `deepLinkStore.pending` watch).
+  if (deepLinkStore.pending) return;
   if (!tourStore.maybeAutoStartIntro()) {
     maybeAutoStartRoute(route.name as string | undefined);
   }
@@ -270,6 +269,14 @@ onMounted(async () => {
   // the consent dialog.
   const needsConsent = !settingsStore.settings.analytics_consent_asked;
   showAnalyticsConsent.value = needsConsent;
+  // Same for someone who accepted earlier but never answered the referral
+  // question: raise it now, not after the awaited launch events, so a queued
+  // link dialog can't render in between.
+  const askHeardAboutAtStartup =
+    !needsConsent &&
+    settingsStore.settings.analytics_enabled &&
+    !settingsStore.settings.heard_about_us_asked;
+  showHeardAbout.value = askHeardAboutAtStartup;
   void profilesLoad.then((err) => {
     if (err === null) return;
     console.error("Failed to load server profiles:", err);
@@ -309,7 +316,9 @@ onMounted(async () => {
   // user might be about to opt out of.
   if (!needsConsent) {
     await emitLaunchEvents();
-    askHeardAboutOrContinue();
+    // The referral question, if due, is already up and continues to What's New
+    // and the tours itself once answered.
+    if (!askHeardAboutAtStartup) checkWhatsNewAndTours();
   }
 });
 
@@ -330,11 +339,28 @@ watch(
       !settingsStore.loaded ||
       showAnalyticsConsent.value ||
       showHeardAbout.value ||
-      whatsNewStore.visible
+      whatsNewStore.visible ||
+      deepLinkStore.pending
     )
       return;
     await nextTick();
     maybeAutoStartRoute(name as string | undefined);
+  },
+);
+
+// A link dialog that was holding the tours back has been answered.
+watch(
+  () => deepLinkStore.pending,
+  (pending) => {
+    if (
+      pending ||
+      !settingsStore.loaded ||
+      showAnalyticsConsent.value ||
+      showHeardAbout.value ||
+      whatsNewStore.visible
+    )
+      return;
+    offerNextTour();
   },
 );
 
