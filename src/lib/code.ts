@@ -4,7 +4,7 @@
 // Vue interpolation (no `v-html`). It is a scanner, not a regex pile, and not a
 // full grammar: it only has to colour what src/lib/snippets.ts generates.
 
-export type CodeLanguage = "python" | "javascript";
+export type CodeLanguage = "python" | "javascript" | "aql";
 
 export type CodeTokenType = "keyword" | "string" | "comment" | "number" | "text" | "space";
 
@@ -70,9 +70,53 @@ const JAVASCRIPT_KEYWORDS = new Set([
   "while",
 ]);
 
+// AQL keywords are case-insensitive; stored upper-case and compared upper-cased.
+const AQL_KEYWORD_SET = new Set([
+  "SELECT",
+  "FROM",
+  "WHERE",
+  "CONTAINS",
+  "AND",
+  "OR",
+  "NOT",
+  "ORDER",
+  "BY",
+  "ASC",
+  "DESC",
+  "ASCENDING",
+  "DESCENDING",
+  "LIMIT",
+  "OFFSET",
+  "DISTINCT",
+  "TOP",
+  "AS",
+  "MATCHES",
+  "EXISTS",
+  "LIKE",
+  "IN",
+  "IS",
+  "NULL",
+  "TRUE",
+  "FALSE",
+  "GROUP",
+  "HAVING",
+  "EHR",
+  "VERSION",
+  "COMPOSITION",
+  "OBSERVATION",
+  "EVALUATION",
+  "INSTRUCTION",
+  "ACTION",
+  "ADMIN_ENTRY",
+  "SECTION",
+  "CLUSTER",
+  "ELEMENT",
+]);
+
 const KEYWORDS: Record<CodeLanguage, Set<string>> = {
   python: PYTHON_KEYWORDS,
   javascript: JAVASCRIPT_KEYWORDS,
+  aql: AQL_KEYWORD_SET,
 };
 
 const isDigit = (c: string) => c >= "0" && c <= "9";
@@ -103,7 +147,9 @@ function stringEnd(source: string, start: number, language: CodeLanguage): numbe
 }
 
 function lineCommentStart(source: string, i: number, language: CodeLanguage): boolean {
-  return language === "python" ? source[i] === "#" : source.startsWith("//", i);
+  if (language === "python") return source[i] === "#";
+  if (language === "aql") return source.startsWith("--", i);
+  return source.startsWith("//", i);
 }
 
 /** End index (exclusive) of the run of characters from `start` that satisfy `test`. */
@@ -139,7 +185,9 @@ function readToken(
   if (isDigit(c)) return { type: "number", end: runEnd(source, i + 1, isNumberPart) };
   if (isIdentStart(c)) {
     const end = runEnd(source, i + 1, isIdentPart);
-    return { type: KEYWORDS[language].has(source.slice(i, end)) ? "keyword" : "text", end };
+    const word = source.slice(i, end);
+    const isKeyword = KEYWORDS[language].has(language === "aql" ? word.toUpperCase() : word);
+    return { type: isKeyword ? "keyword" : "text", end };
   }
   return { type: "text", end: i + 1 };
 }
@@ -147,8 +195,18 @@ function readToken(
 function scan(source: string, language: CodeLanguage): CodeToken[] {
   const tokens: CodeToken[] = [];
   let i = 0;
+  // AQL path predicates ([openEHR-EHR-OBSERVATION.blood_pressure.v2], [at0001])
+  // hold archetype ids, not keywords, so words inside brackets stay plain text.
+  let bracketDepth = 0;
   while (i < source.length) {
-    const { type, end } = readToken(source, i, language);
+    const read = readToken(source, i, language);
+    const { end } = read;
+    let { type } = read;
+    if (language === "aql") {
+      if (source[i] === "[") bracketDepth += 1;
+      else if (source[i] === "]") bracketDepth = Math.max(0, bracketDepth - 1);
+      else if (type === "keyword" && bracketDepth > 0) type = "text";
+    }
     const text = source.slice(i, end);
     const last = tokens[tokens.length - 1];
     // Merge runs of plain text (punctuation, identifiers) into one span.
