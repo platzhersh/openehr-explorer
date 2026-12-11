@@ -27,6 +27,29 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.14.1",
+    date: "2026-12-11",
+    highlights: [
+      {
+        title: "Describe terminology concepts",
+        description:
+          "Open a modal with the details of a bound concept straight from the Template Browser or the Terminology Browser.",
+        tourId: "templates",
+        routePath: "/templates",
+      },
+      {
+        title: "Icons on toolbar buttons",
+        description:
+          "The AQL Runner, EHR Browser, Composition Viewer and Server Manager toolbars now show icons next to their actions.",
+      },
+      {
+        title: "Smoother server setup",
+        description:
+          "The server form no longer flickers while detecting the server type, and sandbox links tell you when they match a profile you already have.",
+      },
+    ],
+  },
+  {
     version: "0.14.0",
     date: "2026-12-11",
     highlights: [
