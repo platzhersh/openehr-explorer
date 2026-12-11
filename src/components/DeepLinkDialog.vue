@@ -7,6 +7,7 @@
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import ConfirmDialog from "./ConfirmDialog.vue";
+import { tokenizeCode } from "../lib/code";
 import { useDeepLinkStore } from "../stores/deepLink";
 import { resolveCollectionUrl } from "../lib/deepLink";
 
@@ -57,6 +58,8 @@ const collectionHost = computed(() => {
 const preview = computed(() =>
   store.pending?.action.kind === "open-query" ? store.pending.action.aql : "",
 );
+// Highlighted as plain spans (never v-html): the text is untrusted link input.
+const previewLines = computed(() => tokenizeCode(preview.value, "aql"));
 
 async function confirm() {
   failure.value = null;
@@ -95,7 +98,9 @@ function closeNotice() {
 
     <template v-if="store.pending.action.kind === 'open-query'">
       <p v-if="store.pending.action.title" class="strong">{{ store.pending.action.title }}</p>
-      <pre class="code">{{ preview }}</pre>
+      <pre
+        class="code"
+      ><template v-for="(line, lineIndex) in previewLines" :key="lineIndex"><span v-for="(token, tokenIndex) in line.tokens" :key="tokenIndex" :class="`tok-${token.type}`">{{ token.text }}</span>{{ lineIndex < previewLines.length - 1 ? "\n" : "" }}</template></pre>
       <p class="hint">It replaces the text in the AQL editor. Nothing is run.</p>
     </template>
 
@@ -143,6 +148,20 @@ function closeNotice() {
 .strong {
   font-weight: 600;
   margin: 8px 0 4px;
+}
+.tok-keyword {
+  color: #7aa7f5;
+  font-weight: 600;
+}
+.tok-string {
+  color: #a8cc8c;
+}
+.tok-number {
+  color: #ffd93d;
+}
+.tok-comment {
+  color: var(--color-text-muted);
+  font-style: italic;
 }
 .code {
   background: var(--color-bg-secondary);
