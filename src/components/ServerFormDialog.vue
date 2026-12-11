@@ -424,21 +424,25 @@ const detectedSummary = computed(() =>
 async function detectType() {
   if (detecting.value || !form.value.base_url.trim()) return;
   const session = formSession;
+  // Keep the previous result on screen while probing and swap it once the new
+  // one arrives; clearing it up front makes the dialog jump in height.
   detecting.value = true;
-  detection.value = null;
-  detectionError.value = null;
   try {
     const result = await serverStore.detectServerType(inputForProbe());
     if (session !== formSession) return;
     form.value.server_type = result.server_type;
     serverTypeError.value = null;
+    detectionError.value = null;
     detection.value = result;
     void analytics.track("server_type_detected", {
       server_type: result.server_type,
       confidence: result.confidence,
     });
   } catch (e) {
-    if (session === formSession) detectionError.value = String(e).replace(/^Error: /, "");
+    if (session === formSession) {
+      detection.value = null;
+      detectionError.value = String(e).replace(/^Error: /, "");
+    }
   } finally {
     detecting.value = false;
   }
@@ -989,6 +993,11 @@ useEscapeKey(() => props.open, handleClose);
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  /* Fits both labels so the hint text doesn't reflow while detecting. */
+  min-width: 112px;
+  justify-content: center;
 }
 .detect-hint {
   margin: 0;
