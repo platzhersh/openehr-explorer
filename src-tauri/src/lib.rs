@@ -255,6 +255,7 @@ pub fn run() {
             server::test_server_connection,
             server::test_unsaved_connection,
             server::get_server_version,
+            server::detect_server_type,
             server::get_credential_backend,
             // EHR
             ehr::list_ehrs,
