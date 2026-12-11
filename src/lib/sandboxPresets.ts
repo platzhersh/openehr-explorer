@@ -32,12 +32,12 @@ export const SANDBOX_PRESETS: SandboxPreset[] = [
   {
     id: "ehrbase_public",
     name: "EHRbase Sandbox",
-    description: "Public test server, no account needed. Never store real patient data.",
+    description: "Free public test server. Never store real patient data.",
     server_type: "ehrbase",
     base_url: "https://sandkiste.ehrbase.org/ehrbase",
-    auth: "none",
-    credentialsHint: "",
-    helpUrl: "https://sandkiste.ehrbase.org/",
+    auth: "basic",
+    credentialsHint: "You need a free account: register on the sandbox portal, then enter it here.",
+    helpUrl: "https://sandkiste.ehrbase.org/register",
   },
   {
     id: "ferroehr_public",
@@ -46,7 +46,7 @@ export const SANDBOX_PRESETS: SandboxPreset[] = [
     server_type: "ferro_ehr",
     base_url: "https://sandbox.ferroehr.eu/ferroehr",
     auth: "basic",
-    credentialsHint: "The demo sign-in is shown on the sandbox's login page.",
+    credentialsHint: "No registration: everyone shares one demo account, ferroehr / ferroehr.",
     helpUrl: "https://sandbox.ferroehr.eu",
   },
   {
