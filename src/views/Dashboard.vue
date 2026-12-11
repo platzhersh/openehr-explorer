@@ -227,6 +227,14 @@ watch(
   color: var(--color-text-secondary);
   line-height: 1.6;
 }
+.onboarding-card .btn + p {
+  margin-top: 16px;
+}
+/* Underlined at rest so the link does not rely on colour alone (WCAG 1.4.1). */
+.onboarding-card a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
 
 .stat-grid {
   display: grid;
