@@ -7,6 +7,7 @@
  */
 import { ref } from "vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
+import RadioField from "./RadioField.vue";
 import { HEARD_ABOUT_CHOICES, MAX_OTHER_LENGTH } from "../lib/attribution";
 
 const emit = defineEmits<{
@@ -37,10 +38,14 @@ function send() {
       <legend class="hint">
         Optional, asked once. It is sent anonymously, like the other usage data you agreed to.
       </legend>
-      <label v-for="c in HEARD_ABOUT_CHOICES" :key="c.id" class="choice">
-        <input v-model="channel" type="radio" name="heard-about" :value="c.id" />
-        {{ c.label }}
-      </label>
+      <RadioField
+        v-for="c in HEARD_ABOUT_CHOICES"
+        :key="c.id"
+        v-model="channel"
+        name="heard-about"
+        :value="c.id"
+        :label="c.label"
+      />
     </fieldset>
     <label v-if="channel === 'other'" class="other">
       Where? (optional, please no personal data)
@@ -65,12 +70,6 @@ function send() {
   color: var(--color-text-secondary);
   font-size: 13px;
   margin-bottom: 6px;
-}
-.choice {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  cursor: pointer;
 }
 .other {
   display: grid;
