@@ -24,6 +24,9 @@ import CopyButton from "../components/CopyButton.vue";
 import EhrListItem from "../components/EhrListItem.vue";
 import { useEscapeKey } from "../composables/useEscapeKey";
 import RefreshButton from "../components/RefreshButton.vue";
+import TrashIcon from "../components/TrashIcon.vue";
+import PencilIcon from "../components/PencilIcon.vue";
+import ClockIcon from "../components/ClockIcon.vue";
 import {
   addItem as addDirectoryItem,
   addSubfolder as addDirectorySubfolder,
@@ -1818,8 +1821,15 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 Contributions
               </button>
             </div>
-            <button type="button" class="btn btn-sm btn-danger" @click="openDeleteDialog">
-              Delete EHR
+            <button
+              type="button"
+              class="btn btn-sm btn-danger delete-ehr-btn"
+              title="Delete EHR"
+              aria-label="Delete EHR"
+              @click="openDeleteDialog"
+            >
+              <TrashIcon />
+              <span class="delete-ehr-label">Delete EHR</span>
             </button>
           </div>
         </div>
@@ -1934,9 +1944,11 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 class="btn btn-sm"
                 @click="startEditDirectory"
               >
+                <PencilIcon />
                 Edit Directory
               </button>
               <button v-else type="button" class="btn btn-sm" @click="startCreateDirectory">
+                <PlusIcon />
                 Create Directory
               </button>
               <button
@@ -1945,6 +1957,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 :class="{ active: showDirectoryHistoryPanel }"
                 @click="toggleDirectoryHistoryPanel"
               >
+                <ClockIcon />
                 Version history
               </button>
               <button
@@ -1953,6 +1966,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 :class="{ active: showDirectoryAtTimePanel }"
                 @click="toggleDirectoryAtTimePanel"
               >
+                <ClockIcon />
                 At time
               </button>
               <button
@@ -1961,6 +1975,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 class="btn btn-sm btn-danger"
                 @click="openDeleteDirectoryDialog"
               >
+                <TrashIcon />
                 Delete Directory
               </button>
             </div>
@@ -2498,6 +2513,20 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   flex: 1;
   overflow-y: auto;
   padding: 0 24px 24px;
+  /* Lets the header's Delete EHR button collapse to its icon when the panel is narrow. */
+  container-type: inline-size;
+}
+
+.delete-ehr-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Keep the header on one line: icon only (the button keeps its title and aria-label). */
+@container (max-width: 760px) {
+  .delete-ehr-label {
+    display: none;
+  }
 }
 
 .panel-header {

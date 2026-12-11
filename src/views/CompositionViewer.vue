@@ -14,6 +14,8 @@ import JsonViewer from "../components/JsonViewer.vue";
 import CopyButton from "../components/CopyButton.vue";
 import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
+import ArrowLeftIcon from "../components/ArrowLeftIcon.vue";
+import PathsIcon from "../components/PathsIcon.vue";
 import CompositionStateBanner, {
   type CompositionState,
 } from "../components/CompositionStateBanner.vue";
@@ -365,7 +367,10 @@ onUnmounted(() => {
 <template>
   <div class="composition-viewer">
     <div class="viewer-header">
-      <button class="btn btn-sm" @click="goBack">Back</button>
+      <button class="btn btn-sm" @click="goBack">
+        <ArrowLeftIcon />
+        Back
+      </button>
       <h2>Composition</h2>
       <div class="header-actions">
         <TourReplayButton tour-id="composition" view-label="Composition Viewer" />
@@ -403,6 +408,7 @@ onUnmounted(() => {
           data-tour="composition-paths"
           @click="showFlatPaths = !showFlatPaths"
         >
+          <PathsIcon />
           {{ showFlatPaths ? "Hide" : "Show" }} Paths
         </button>
         <CopyButton
