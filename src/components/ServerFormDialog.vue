@@ -424,21 +424,25 @@ const detectedSummary = computed(() =>
 async function detectType() {
   if (detecting.value || !form.value.base_url.trim()) return;
   const session = formSession;
+  // Keep the previous result on screen while probing and swap it once the new
+  // one arrives; clearing it up front makes the dialog jump in height.
   detecting.value = true;
-  detection.value = null;
-  detectionError.value = null;
   try {
     const result = await serverStore.detectServerType(inputForProbe());
     if (session !== formSession) return;
     form.value.server_type = result.server_type;
     serverTypeError.value = null;
+    detectionError.value = null;
     detection.value = result;
     void analytics.track("server_type_detected", {
       server_type: result.server_type,
       confidence: result.confidence,
     });
   } catch (e) {
-    if (session === formSession) detectionError.value = String(e).replace(/^Error: /, "");
+    if (session === formSession) {
+      detection.value = null;
+      detectionError.value = String(e).replace(/^Error: /, "");
+    }
   } finally {
     detecting.value = false;
   }
@@ -630,7 +634,12 @@ useEscapeKey(() => props.open, handleClose);
                 @click="detectType"
               >
                 <SparkleIcon />
-                {{ detecting ? "Detecting…" : "Auto-detect" }}
+                <!-- Both labels share one grid cell so the button is always as wide as the
+                     longer one; swapping text never resizes it or reflows the hint. -->
+                <span class="detect-label">
+                  <span :class="{ 'detect-label-hidden': detecting }">Auto-detect</span>
+                  <span :class="{ 'detect-label-hidden': !detecting }">Detecting…</span>
+                </span>
               </button>
               <span class="form-help detect-hint">
                 Probes the Base URL (and the credentials above, if set) to identify the server.
@@ -989,6 +998,18 @@ useEscapeKey(() => props.open, handleClose);
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.detect-label {
+  display: inline-grid;
+  justify-items: center;
+}
+.detect-label > span {
+  grid-area: 1 / 1;
+}
+.detect-label-hidden {
+  visibility: hidden;
 }
 .detect-hint {
   margin: 0;
