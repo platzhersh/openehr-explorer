@@ -24,6 +24,9 @@ vi.mock("./query", () => ({
 }));
 vi.mock("./server", () => ({ useServerStore: () => serverStore }));
 
+const track = vi.hoisted(() => vi.fn());
+vi.mock("../composables/useAnalytics", () => ({ useAnalytics: () => ({ track }) }));
+
 import { MAX_COLLECTION_BYTES } from "../lib/deepLink";
 import { useDeepLinkStore } from "./deepLink";
 
@@ -38,6 +41,7 @@ beforeEach(() => {
   queryStore.savedQueries = [];
   serverStore.profiles = [];
   saveQuery.mockClear();
+  track.mockClear();
   serverStore.saveProfile.mockClear();
   serverStore.setActiveServer.mockClear();
   vi.restoreAllMocks();
@@ -232,5 +236,50 @@ describe("receiving a second link", () => {
     store.receive("openehr-explorer://open-query?aql=SELECT+2");
     expect(store.pending?.action).toMatchObject({ aql: "SELECT 2" });
     expect(store.error).toBeNull();
+  });
+});
+
+describe("link outcome analytics", () => {
+  const queryLink = "openehr-explorer://open-query?aql=SELECT%201&src=badge";
+
+  it("counts a confirmed link as applied, with only the action and source", async () => {
+    const store = useDeepLinkStore();
+    store.receive(queryLink);
+    await store.apply();
+    expect(track).toHaveBeenCalledWith("deep_link_applied", { action: "open-query", src: "badge" });
+  });
+
+  it("counts a cancelled link as dismissed, not applied", () => {
+    const store = useDeepLinkStore();
+    store.receive(queryLink);
+    store.dismiss();
+    expect(track).toHaveBeenCalledWith("deep_link_dismissed", {
+      action: "open-query",
+      src: "badge",
+    });
+    expect(track).not.toHaveBeenCalledWith("deep_link_applied", expect.anything());
+  });
+
+  it("does not count a dismissal when nothing is pending", () => {
+    useDeepLinkStore().dismiss();
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it("counts an unparseable link as failed without any link content", () => {
+    useDeepLinkStore().receive("openehr-explorer://nope?x=secret");
+    expect(track).toHaveBeenCalledWith("deep_link_failed", { reason: "invalid_link" });
+  });
+
+  it("counts a failed download as failed and keeps it pending for a retry", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("offline"));
+    const store = useDeepLinkStore();
+    store.receive(collectionLink());
+    await expect(store.apply()).rejects.toThrow();
+    expect(track).toHaveBeenCalledWith("deep_link_failed", {
+      action: "open-collection",
+      src: "none",
+      reason: "apply_failed",
+    });
+    expect(track).not.toHaveBeenCalledWith("deep_link_applied", expect.anything());
   });
 });

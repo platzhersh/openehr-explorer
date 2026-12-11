@@ -167,7 +167,7 @@ async function finishHeardAbout(answer: { channel: string; other: string } | nul
   // below must carry the stored consent answer.
   await consentSave.catch(() => undefined);
   const props = answer ? heardAboutProps(answer.channel, answer.other) : null;
-  if (props) void analytics.track("heard_about_us", props);
+  void analytics.track(props ? "heard_about_us" : "heard_about_us_skipped", props ?? undefined);
   try {
     await settingsStore.saveSettings({ ...settingsStore.settings, heard_about_us_asked: true });
   } finally {
