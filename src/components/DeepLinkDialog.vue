@@ -36,8 +36,10 @@ const confirmLabel = computed(() => {
       return "Open query";
     case "add-sandbox":
       return "Continue";
+    case "add-server":
+      return "Add server";
     default:
-      return "Import";
+      return "Download and import";
   }
 });
 
@@ -46,6 +48,17 @@ const sandbox = computed(() => {
   return action?.kind === "add-sandbox"
     ? SANDBOX_PRESETS.find((p) => p.id === action.presetId)
     : undefined;
+});
+
+// The collection's host, shown before anything is downloaded from it.
+const collectionHost = computed(() => {
+  const action = store.pending?.action;
+  if (action?.kind !== "open-collection") return "";
+  try {
+    return new URL(action.url).host;
+  } catch {
+    return action.url;
+  }
 });
 
 const preview = computed(() => {
@@ -114,18 +127,16 @@ function closeNotice() {
       <p class="hint">{{ sandbox.description }} No credentials are included in the link.</p>
     </template>
 
-    <template v-else-if="store.pending.collection">
-      <p class="strong">{{ store.pending.collection.name }}</p>
-      <ul class="names">
-        <li v-for="q in store.pending.collection.queries.slice(0, 8)" :key="q.name + q.query">
-          {{ q.name }}
-        </li>
-      </ul>
-      <p v-if="store.pending.collection.queries.length > 8" class="hint">
-        and {{ store.pending.collection.queries.length - 8 }} more
-      </p>
+    <template v-else-if="store.pending.action.kind === 'open-collection'">
+      <dl class="facts">
+        <dt>From</dt>
+        <dd class="mono">{{ collectionHost }}</dd>
+        <dt>URL</dt>
+        <dd class="mono">{{ store.pending.action.url }}</dd>
+      </dl>
       <p class="hint">
-        {{ store.pending.collection.queries.length }} queries are added to your saved queries.
+        Nothing is downloaded until you continue. Then the queries in the file are added to your
+        saved queries.
       </p>
     </template>
 
@@ -172,10 +183,6 @@ function closeNotice() {
 .mono {
   font-family: var(--font-mono);
   word-break: break-all;
-}
-.names {
-  margin: 4px 0 4px 18px;
-  font-size: 13px;
 }
 .deep-link-notice {
   position: fixed;
