@@ -137,7 +137,13 @@ async function handleConsentDecision(accepted: boolean) {
   // Persist BOTH flags in the same save so we atomically record "we asked"
   // and "here's the answer". If the user accepts, `analytics_enabled` is
   // true before the next `analytics.track()` call sees it.
+  //
+  // Swap straight to the referral question (when it will be asked) in the same
+  // tick that consent closes: the saves and launch events below are awaited,
+  // and a queued link dialog or tour must not slip in during that gap.
+  const askHeardAbout = accepted && !settingsStore.settings.heard_about_us_asked;
   showAnalyticsConsent.value = false;
+  showHeardAbout.value = askHeardAbout;
   await settingsStore.saveSettings({
     ...settingsStore.settings,
     analytics_enabled: accepted,
@@ -147,7 +153,7 @@ async function handleConsentDecision(accepted: boolean) {
   deepLinkStore.flushDeferredAnalytics();
   // The attribution question comes after consent is decided, only when the
   // user opted in, and ahead of What's New / tours so modals never stack.
-  askHeardAboutOrContinue();
+  if (!askHeardAbout) checkWhatsNewAndTours();
 }
 
 // Shown once to people who have analytics on and have neither answered nor
