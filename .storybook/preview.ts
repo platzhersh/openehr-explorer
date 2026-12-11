@@ -20,6 +20,7 @@ const router = createRouter({
     { path: "/dashboard", name: "dashboard", component: { template: "<div />" } },
     { path: "/ehrs", name: "ehrs", component: { template: "<div />" } },
     { path: "/templates", name: "templates", component: { template: "<div />" } },
+    { path: "/terminology", name: "terminology", component: { template: "<div />" } },
     { path: "/aql", name: "aql", component: { template: "<div />" } },
     { path: "/servers", name: "servers", component: { template: "<div />" } },
     { path: "/settings", name: "settings", component: { template: "<div />" } },

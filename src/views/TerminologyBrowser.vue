@@ -367,15 +367,31 @@ function useConceptInLookup(concept: TerminologyConcept) {
           Query the FHIR terminology server configured for this connection: describe a code, expand
           a value set, and test membership or subsumption.
         </p>
-        <p class="scope-note" data-tour="terminology-scope-note">
-          <strong>Not part of openEHR itself</strong> — this talks directly to a
-          <a href="https://www.hl7.org/fhir/terminology-service.html" target="_blank" rel="noopener"
-            >FHIR Terminology Service</a
-          >, a separate HL7 standard for code systems and value sets. openEHR doesn't define
-          terminology operations of its own; the app just calls the FHIR server configured in
-          <router-link to="/settings">Settings</router-link>
-          or on the server profile, independently of your openEHR CDR.
-        </p>
+      </div>
+    </div>
+
+    <div class="info-banner" data-tour="terminology-scope-note">
+      <svg
+        class="info-icon"
+        width="20"
+        height="20"
+        viewBox="0 0 20 20"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+      >
+        <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" />
+        <path d="M10 10V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+        <circle cx="10" cy="7" r="0.75" fill="currentColor" />
+      </svg>
+      <div class="info-content">
+        <strong>Not part of openEHR itself</strong> — this talks directly to a
+        <a href="https://www.hl7.org/fhir/terminology-service.html" target="_blank" rel="noopener"
+          >FHIR Terminology Service</a
+        >, a separate HL7 standard for code systems and value sets. openEHR doesn't define
+        terminology operations of its own; the app just calls the FHIR server configured in
+        <router-link to="/settings">Settings</router-link>
+        or on the server profile, independently of your openEHR CDR.
       </div>
     </div>
 
@@ -687,17 +703,32 @@ function useConceptInLookup(concept: TerminologyConcept) {
   color: var(--color-text-secondary);
 }
 
-.scope-note {
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--color-text-muted);
+.info-banner {
+  display: flex;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  background: rgba(100, 149, 237, 0.08);
+  border: 1px solid rgba(100, 149, 237, 0.2);
+  border-left: 3px solid rgba(100, 149, 237, 0.6);
+  border-radius: var(--radius);
+  font-size: 13px;
   line-height: 1.5;
 }
-.scope-note a {
+.info-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: rgba(100, 149, 237, 0.8);
+}
+.info-content {
+  color: var(--color-text-secondary);
+}
+.info-content a {
   color: var(--color-primary);
   text-decoration: none;
 }
-.scope-note a:hover {
+.info-content a:hover {
   text-decoration: underline;
 }
 
