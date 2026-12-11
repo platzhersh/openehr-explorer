@@ -462,10 +462,25 @@ useEscapeKey(() => props.open, handleClose);
 
       <div class="dialog-body">
         <form @submit.prevent="save">
-          <p v-if="presetInfo" class="form-help preset-info">
-            {{ presetInfo.description }} {{ presetInfo.credentialsHint }}
-            <a :href="presetInfo.helpUrl" @click.prevent="openUrl(presetInfo.helpUrl)">Details</a>
-          </p>
+          <div v-if="presetInfo" class="preset-info" role="note">
+            <svg
+              class="preset-info-icon"
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" />
+              <path d="M10 10V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              <circle cx="10" cy="7" r="0.75" fill="currentColor" />
+            </svg>
+            <p>
+              {{ presetInfo.description }} {{ presetInfo.credentialsHint }}{{ " " }}
+              <a :href="presetInfo.helpUrl" @click.prevent="openUrl(presetInfo.helpUrl)">Details</a>
+            </p>
+          </div>
 
           <div class="form-group">
             <label for="server-name">Name</label>
@@ -786,6 +801,37 @@ useEscapeKey(() => props.open, handleClose);
   font-family: var(--font-mono, monospace);
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
+}
+
+.preset-info {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  background: rgba(100, 149, 237, 0.08);
+  border: 1px solid rgba(100, 149, 237, 0.2);
+  border-left: 3px solid rgba(100, 149, 237, 0.6);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+.preset-info-icon {
+  flex-shrink: 0;
+  color: rgba(100, 149, 237, 0.8);
+}
+.preset-info p {
+  margin: 0;
+}
+/* Underlined at rest so the link does not rely on colour alone (WCAG 1.4.1). */
+.preset-info a {
+  color: var(--color-primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.preset-info a:hover {
+  color: var(--color-text);
 }
 
 .secure-hint {
