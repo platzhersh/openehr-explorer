@@ -62,7 +62,10 @@ defineEmits<{
           <ul class="info-list">
             <li>Server URLs or credentials</li>
             <li>Patient data, EHR IDs, or composition content</li>
-            <li>Query text, template content, or anything you type</li>
+            <li>
+              Query text, template content, or anything you type (the only exception is a one-time
+              optional “How did you hear about us?” question you can skip)
+            </li>
           </ul>
         </div>
 
