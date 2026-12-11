@@ -3,7 +3,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import SplitButton from "./SplitButton.vue";
 
 const items = [
-  { id: "ehrbase_public", label: "EHRbase Sandbox", description: "No account needed" },
+  { id: "ehrbase_public", label: "EHRbase Sandbox", description: "Needs credentials" },
   { id: "ferroehr_public", label: "FerroEHR Sandbox", description: "Needs credentials" },
 ];
 
