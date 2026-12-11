@@ -462,24 +462,10 @@ useEscapeKey(() => props.open, handleClose);
 
       <div class="dialog-body">
         <form @submit.prevent="save">
-          <div v-if="!editingExistingId" class="form-group">
-            <label for="server-preset">Try a sandbox (optional)</label>
-            <select
-              id="server-preset"
-              class="input"
-              :value="selectedPreset"
-              @change="applyPreset(($event.target as HTMLSelectElement).value as SandboxPresetId)"
-            >
-              <option value="">My own server</option>
-              <option v-for="option in SANDBOX_PRESETS" :key="option.id" :value="option.id">
-                {{ option.name }}
-              </option>
-            </select>
-            <p v-if="presetInfo" class="form-help">
-              {{ presetInfo.description }} {{ presetInfo.credentialsHint }}
-              <a :href="presetInfo.helpUrl" @click.prevent="openUrl(presetInfo.helpUrl)">Details</a>
-            </p>
-          </div>
+          <p v-if="presetInfo" class="form-help preset-info">
+            {{ presetInfo.description }} {{ presetInfo.credentialsHint }}
+            <a :href="presetInfo.helpUrl" @click.prevent="openUrl(presetInfo.helpUrl)">Details</a>
+          </p>
 
           <div class="form-group">
             <label for="server-name">Name</label>
