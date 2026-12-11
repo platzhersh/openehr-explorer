@@ -5,6 +5,7 @@ import { useServerStore } from "../stores/server";
 import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stores/query";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
+import { buildShareUrl, SharedQueryTooLargeError } from "../lib/shareLink";
 import { bucketDurationMs, bucketRowCount } from "../lib/analyticsProps";
 import { useVirtualList } from "../composables/useVirtualList";
 import { isMacPlatform } from "../lib/navShortcuts";
@@ -196,6 +197,23 @@ async function runQuery() {
       duration,
     });
   }
+}
+
+const shareState = ref<"idle" | "copied" | "failed" | "toolong">("idle");
+let shareTimer: ReturnType<typeof setTimeout> | undefined;
+
+// The link holds the query text only: no server, credentials or results (OEH-176).
+async function shareQuery() {
+  if (!queryText.value.trim()) return;
+  try {
+    await navigator.clipboard.writeText(await buildShareUrl({ aql: queryText.value }));
+    shareState.value = "copied";
+    void analytics.track("aql_query_shared");
+  } catch (error) {
+    shareState.value = error instanceof SharedQueryTooLargeError ? "toolong" : "failed";
+  }
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(() => (shareState.value = "idle"), 2500);
 }
 
 function formatQuery() {
@@ -459,6 +477,22 @@ const editorStyle = computed(() => ({
               </button>
               <button type="button" class="btn btn-sm" @click="showSaveDialog = !showSaveDialog">
                 Save
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                title="Copy a link to this query (the query text only, no server or results)"
+                @click="shareQuery"
+              >
+                {{
+                  shareState === "copied"
+                    ? "Link copied"
+                    : shareState === "toolong"
+                      ? "Query too long to share"
+                      : shareState === "failed"
+                        ? "Copy failed"
+                        : "Share"
+                }}
               </button>
               <button
                 type="button"
