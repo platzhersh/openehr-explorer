@@ -103,6 +103,19 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
     }
   }
 
+  /** The funnel after `deep_link_opened`: confirmed, cancelled or failed. Same fixed enums, never the content. */
+  function trackOutcome(
+    event: "deep_link_applied" | "deep_link_dismissed" | "deep_link_failed",
+    action: PendingDeepLink["action"],
+    extra?: { reason: string },
+  ) {
+    void useAnalytics().track(event, {
+      action: action.kind,
+      src: normalizeSource(action.src),
+      ...extra,
+    });
+  }
+
   let applying = false;
   // Aborts the download of the link being applied when it is dismissed, or after a timeout.
   let controller: AbortController | null = null;
@@ -117,6 +130,8 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
     error.value = null;
     const parsed = parseDeepLink(raw);
     if (!parsed.ok) {
+      // Broken links in the wild; no action or source is known, and the text is never sent.
+      void useAnalytics().track("deep_link_failed", { reason: "invalid_link" });
       error.value = parsed.error;
       pending.value = null;
       return;
@@ -126,6 +141,7 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
   }
 
   function dismiss() {
+    if (pending.value) trackOutcome("deep_link_dismissed", pending.value.action);
     controller?.abort();
     pending.value = null;
     error.value = null;
@@ -143,11 +159,16 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
     try {
       // Stays pending if applying throws, so the dialog can show the failure and retry.
       const outcome = await applyAction(current, ctrl.signal);
-      if (pending.value === current) pending.value = null;
+      if (pending.value === current) {
+        pending.value = null;
+        // Not counted when dismissed meanwhile: the dismissal already was.
+        if (outcome) trackOutcome("deep_link_applied", current.action);
+      }
       return outcome;
     } catch (e) {
       // Dismissed meanwhile (which aborts the download): nothing to report.
       if (pending.value !== current) return null;
+      trackOutcome("deep_link_failed", current.action, { reason: "apply_failed" });
       throw e;
     } finally {
       clearTimeout(timer);

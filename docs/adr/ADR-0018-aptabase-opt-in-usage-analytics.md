@@ -199,8 +199,11 @@ gated; see the **Session-counter carveout** section above.
 | `server_profile_created` | yes | `server_type`, `auth_method`, `has_api_path_prefix` (`yes`/`no`) | New profile writes by CDR platform; non-standard deployments |
 | `server_profile_updated` | yes | `server_type`, `auth_method`, `has_api_path_prefix` | Profile-edit activity |
 | `server_profile_deleted` | yes | — | Profile churn |
-| `deep_link_opened` | yes | `action` (`open-query`/`add-server`/`open-collection`), `src` (one of `badge`/`share`/`readme`/`docs`/`vendor-docs`/`course`/`hackathon`/`forum`, else `other`, or `none`) | Which growth loops bring people in (OEH-178). Counted when a link is received, before the user confirms; never the link's content. A link that launches the app before consent is answered is counted once consent is given |
+| `deep_link_opened` | yes | `action` (`open-query`/`add-server`/`add-sandbox`/`open-collection`), `src` (one of `badge`/`share`/`readme`/`docs`/`vendor-docs`/`course`/`hackathon`/`forum`, else `other`, or `none`) | Which growth loops bring people in (OEH-178). Counted when a link is received, before the user confirms; never the link's content. A link that launches the app before consent is answered is counted once consent is given |
+| `deep_link_applied` / `deep_link_dismissed` | yes | `action`, `src` (as `deep_link_opened`) | What happens after a link is received: confirmed and done, or cancelled. With `deep_link_opened` this gives the confirm rate per loop (OEH-178). Never the link's content |
+| `deep_link_failed` | yes | `reason` (`invalid_link` / `apply_failed`); `action`, `src` when the link parsed | Broken links in the wild and downloads or imports that fail. An unparseable link sends no action, source or text |
 | `heard_about_us` | yes | `channel` (fixed list), `other` (≤ 80 chars the user typed, only for the "Somewhere else" choice) | One-time optional first-run question, asked after consent and skippable (OEH-178). The single place free text is allowed, because the user writes and sends it knowingly |
+| `heard_about_us_skipped` | yes | — | The first-run question was closed without an answer; with `heard_about_us` this gives the answer rate |
 | `ehr_browsed` | yes | — | Feature adoption |
 | `ehr_created` | yes | `outcome` (`success`/`error`) | Write workflow adoption and failure rate |
 | `ehr_deleted` | yes | `outcome` | Destructive-action signal |

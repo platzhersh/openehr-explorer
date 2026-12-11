@@ -147,11 +147,20 @@ export type AnalyticsEvent =
   // A `openehr-explorer://` link was received (OEH-178). Props: `action`
   // (fixed enum) and `src` (a tag from the fixed `KNOWN_SOURCES` list, else "other").
   | "deep_link_opened"
+  // What happened to that link (OEH-178 funnel): `deep_link_applied` (confirmed
+  // and done), `deep_link_dismissed` (cancelled), both with `action` and `src`
+  // as above; `deep_link_failed` with `reason` (`invalid_link` | `apply_failed`)
+  // plus `action` and `src` when the link parsed. Never the query, URL or name.
+  | "deep_link_applied"
+  | "deep_link_dismissed"
+  | "deep_link_failed"
   // The optional first-run "How did you hear about us?" answer (OEH-178).
   // Props: `channel` (fixed enum); `other` (<= 80 chars the user typed, only
   // for the "other" choice). The one place free text is allowed, and only
   // because the user wrote and sent it knowingly.
   | "heard_about_us"
+  // The question was skipped or closed without an answer. No props.
+  | "heard_about_us_skipped"
   | "inspector_toggled"
   // `language`: curl | oehrpy | requests | fetch (OEH-177).
   | "inspector_snippet_copied"
