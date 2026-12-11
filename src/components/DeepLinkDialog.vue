@@ -14,8 +14,6 @@ const router = useRouter();
 const notice = ref<string | null>(null);
 const failure = ref<string | null>(null);
 
-const MAX_PREVIEW = 600;
-
 const title = computed(() => {
   switch (store.pending?.action.kind) {
     case "open-query":
@@ -49,10 +47,10 @@ const collectionHost = computed(() => {
   }
 });
 
-const preview = computed(() => {
-  const aql = store.pending?.action.kind === "open-query" ? store.pending.action.aql : "";
-  return aql.length > MAX_PREVIEW ? `${aql.slice(0, MAX_PREVIEW)}…` : aql;
-});
+// The whole query is shown (scrollable): what is confirmed is what is applied.
+const preview = computed(() =>
+  store.pending?.action.kind === "open-query" ? store.pending.action.aql : "",
+);
 
 async function confirm() {
   failure.value = null;
@@ -69,7 +67,9 @@ async function confirm() {
 function closeNotice() {
   notice.value = null;
   failure.value = null;
-  store.dismiss();
+  // Closing a "link ignored" notice must not cancel the dialog still waiting.
+  if (store.pending) store.error = null;
+  else store.dismiss();
 }
 </script>
 

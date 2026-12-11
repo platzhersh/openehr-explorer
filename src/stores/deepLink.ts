@@ -51,6 +51,12 @@ export const useDeepLinkStore = defineStore("deepLink", () => {
   let applying = false;
   /** Parse an incoming link and, if valid, queue it for confirmation. Never fetches or applies anything. */
   function receive(raw: string): void {
+    // A dialog is already waiting on the user: a second link must not silently
+    // swap what they are about to confirm. Ignore it and say so.
+    if (pending.value || applying) {
+      error.value = "Another link is waiting for confirmation. Finish or cancel it first.";
+      return;
+    }
     error.value = null;
     const parsed = parseDeepLink(raw);
     if (!parsed.ok) {

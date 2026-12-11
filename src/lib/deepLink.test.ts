@@ -137,3 +137,38 @@ describe("credential parameter names", () => {
     expect(parseDeepLink("openehr-explorer://open-query?aql=SELECT+1&TOKEN=x").ok).toBe(false);
   });
 });
+
+describe("credential-like parameter names", () => {
+  it("catches common variants, not just exact names", () => {
+    for (const name of [
+      "access_token",
+      "api_key",
+      "API-Key",
+      "authorization",
+      "client_secret",
+      "pwd",
+    ]) {
+      const link = `openehr-explorer://open-query?aql=SELECT+1&${name}=x`;
+      expect(parseDeepLink(link).ok, name).toBe(false);
+    }
+  });
+  it("leaves the supported parameters alone", () => {
+    const link =
+      "openehr-explorer://open-query?aql=SELECT+1&title=T&template=Vital+Signs&src=badge";
+    expect(parseDeepLink(link).ok).toBe(true);
+  });
+  it("rejects credentials inside a collection url's query", () => {
+    const inner = encodeURIComponent("https://example.org/c.json?access_token=abc");
+    expect(parseDeepLink(`openehr-explorer://open-collection?url=${inner}`).ok).toBe(false);
+  });
+});
+
+describe("invisible characters", () => {
+  it("are stripped from query text and titles", () => {
+    const aql = "SELECT​ 1‮ FROM EHR e";
+    const link = `openehr-explorer://open-query?aql=${encodeURIComponent(aql)}&title=${encodeURIComponent("A⁦B﻿")}`;
+    const r = parseDeepLink(link);
+    expect(r.ok && r.action.kind === "open-query" && r.action.aql).toBe("SELECT 1 FROM EHR e");
+    expect(r.ok && r.action.kind === "open-query" && r.action.title).toBe("AB");
+  });
+});
