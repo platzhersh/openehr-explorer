@@ -191,8 +191,15 @@ describe("credential-like parameter names", () => {
 
 describe("invisible characters", () => {
   it("are stripped from query text and titles", () => {
-    const aql = "SELECT​ 1‮ FROM EHR e";
-    const link = `openehr-explorer://open-query?aql=${encodeURIComponent(aql)}&title=${encodeURIComponent("A⁦B﻿")}`;
+    const aql = [
+      "SELECT",
+      String.fromCharCode(0x200b),
+      " 1",
+      String.fromCharCode(0x202e),
+      " FROM EHR e",
+    ].join("");
+    const title = ["A", String.fromCharCode(0x2066), "B", String.fromCharCode(0xfeff)].join("");
+    const link = `openehr-explorer://open-query?aql=${encodeURIComponent(aql)}&title=${encodeURIComponent(title)}`;
     const r = parseDeepLink(link);
     expect(r.ok && r.action.kind === "open-query" && r.action.aql).toBe("SELECT 1 FROM EHR e");
     expect(r.ok && r.action.kind === "open-query" && r.action.title).toBe("AB");
