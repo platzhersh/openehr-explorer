@@ -650,11 +650,11 @@ const navGroups = [
           <code>queries/</code>, next to the README that carries the badge. A working example lives in{" "}
           <a href="https://github.com/platzhersh/openehr-explorer/tree/main/examples/team-collection">examples/team-collection</a>.
         </p>
-        <pre><code>my-cdr-project/
-  README.md                   # with the &ldquo;Open in openEHR Explorer&rdquo; badge
+        <pre class="code-block">my-cdr-project/
+  README.md                   <span class="code-comment"># with the &ldquo;Open in openEHR Explorer&rdquo; badge</span>
   queries/
-    openehr-explorer.json     # &#123; "name": "...", "queries": [&#123; "name": "...", "query": "..." &#125;] &#125;
-  .gitignore</code></pre>
+    openehr-explorer.json     <span class="code-comment"># &#123; "name", "queries": [...] &#125;</span>
+  .gitignore</pre>
         <p>
           The badge downloads the file from GitHub without signing in, so the collection must be readable without
           authentication, for example in a public repository. A private repository will not work, even if your
