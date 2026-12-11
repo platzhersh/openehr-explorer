@@ -246,6 +246,21 @@ export interface Collection {
   queries: CollectionQuery[];
 }
 
+/** One `{ name, query }` entry, cleaned like link text; `null` if it is invalid. */
+function parseCollectionQuery(item: unknown): CollectionQuery | null {
+  if (typeof item !== "object" || item === null) return null;
+  const { name, query } = item as { name?: unknown; query?: unknown };
+  if (typeof name !== "string" || typeof query !== "string") return null;
+  // Same cleaning as `open-query`: the confirmation never shows a collection's
+  // query text, so invisible and control characters must not survive into it.
+  if (query.length > MAX_AQL_LENGTH * 2) return null;
+  const cleanQuery = cleanText(query, MAX_AQL_LENGTH + 1);
+  if (!cleanQuery.trim() || cleanQuery.length > MAX_AQL_LENGTH) return null;
+  // Judge the name after cleaning: control characters and truncation can leave it empty.
+  const cleanName = cleanText(name, MAX_NAME_LENGTH).trim();
+  return cleanName ? { name: cleanName, query: cleanQuery } : null;
+}
+
 /** Validate a downloaded `openehr-explorer.json`: `{ name?, queries: [{ name, query }] }`. */
 export function parseCollection(text: string): Collection | null {
   if (text.length > MAX_COLLECTION_BYTES) return null;
@@ -262,18 +277,9 @@ export function parseCollection(text: string): Collection | null {
   }
   const out: CollectionQuery[] = [];
   for (const item of queries) {
-    if (typeof item !== "object" || item === null) return null;
-    const { name: qn, query } = item as { name?: unknown; query?: unknown };
-    if (typeof qn !== "string" || typeof query !== "string") return null;
-    // Same cleaning as `open-query`: the confirmation never shows a collection's
-    // query text, so invisible and control characters must not survive into it.
-    if (query.length > MAX_AQL_LENGTH * 2) return null;
-    const cleanQuery = cleanText(query, MAX_AQL_LENGTH + 1);
-    if (!cleanQuery.trim() || cleanQuery.length > MAX_AQL_LENGTH) return null;
-    // Judge the name after cleaning: control characters and truncation can leave it empty.
-    const cleanName = cleanText(qn, MAX_NAME_LENGTH).trim();
-    if (!cleanName) return null;
-    out.push({ name: cleanName, query: cleanQuery });
+    const parsed = parseCollectionQuery(item);
+    if (!parsed) return null;
+    out.push(parsed);
   }
   return {
     name:
