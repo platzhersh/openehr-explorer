@@ -75,6 +75,45 @@ describe("importing a collection", () => {
     expect(saveQuery).not.toHaveBeenCalled();
   });
 
+  it("aborts the download on dismiss, so a later link is accepted at once", async () => {
+    let signal: AbortSignal | undefined;
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          signal = init?.signal ?? undefined;
+          signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+    );
+    const store = useDeepLinkStore();
+    store.receive(collectionLink());
+    const applying = store.apply();
+    store.dismiss();
+    expect(signal?.aborted).toBe(true);
+    expect(await applying).toBeNull();
+    store.receive("openehr-explorer://open-query?aql=SELECT+1");
+    expect(store.pending?.action.kind).toBe("open-query");
+  });
+
+  it("gives up on a download that never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(globalThis, "fetch").mockImplementation(
+        (_url, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          }),
+      );
+      const store = useDeepLinkStore();
+      store.receive(collectionLink());
+      const applying = store.apply();
+      const settled = expect(applying).rejects.toThrow("Could not download");
+      await vi.advanceTimersByTimeAsync(30_000);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stops saving when the link is dismissed part-way through", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       body([
@@ -133,6 +172,15 @@ describe("adding a server from a link", () => {
     await store.apply();
     expect(serverStore.saveProfile).not.toHaveBeenCalled();
     expect(serverStore.setActiveServer).toHaveBeenCalledWith("p1");
+  });
+
+  it("does not select the profile or navigate if dismissed while it saves", async () => {
+    const store = useDeepLinkStore();
+    serverStore.saveProfile.mockImplementationOnce(async () => store.dismiss());
+    store.receive(link());
+    expect(await store.apply()).toBeNull();
+    expect(serverStore.saveProfile).toHaveBeenCalledOnce();
+    expect(serverStore.setActiveServer).not.toHaveBeenCalled();
   });
 
   it("adds a new profile when the API path prefix differs", async () => {
