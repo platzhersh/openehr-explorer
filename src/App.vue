@@ -325,6 +325,10 @@ watch(
   padding: 0;
 }
 
+html {
+  background: var(--color-bg);
+}
+
 body {
   font-family: var(--font-sans);
   font-size: 14px;

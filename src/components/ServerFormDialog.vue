@@ -2,12 +2,18 @@
 import { ref, computed, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useServerStore, type ServerProfile, type ServerProfileInput } from "../stores/server";
+import {
+  useServerStore,
+  type DetectedServerType,
+  type ServerProfile,
+  type ServerProfileInput,
+} from "../stores/server";
 import { useSettingsStore } from "../stores/settings";
 import { useAnalytics } from "../composables/useAnalytics";
 import { classifyConnectionError } from "../lib/analyticsProps";
 import SearchableSelect, { type SearchableSelectOption } from "./SearchableSelect.vue";
 import LockIcon from "./LockIcon.vue";
+import SparkleIcon from "./SparkleIcon.vue";
 import CollapsibleSection from "./CollapsibleSection.vue";
 import CopyButton from "./CopyButton.vue";
 import TerminologyServerSelect from "./TerminologyServerSelect.vue";
@@ -85,11 +91,19 @@ const urlValidationError = ref<string | null>(null);
 const urlValidationWarning = ref<string | null>(null);
 const saving = ref(false);
 
-const form = ref<ServerProfileInput>({
+type ServerTypeValue = ServerProfileInput["server_type"];
+/** Form state: `server_type` is "" until the user picks one or auto-detects it. */
+type ServerFormState = Omit<ServerProfileInput, "server_type"> & {
+  server_type: ServerTypeValue | "";
+};
+
+const serverTypeError = ref<string | null>(null);
+
+const form = ref<ServerFormState>({
   id: "",
   name: "",
   base_url: "",
-  server_type: "ehrbase",
+  server_type: "",
   auth_method: { type: "none" },
 });
 
@@ -166,7 +180,7 @@ function initNewForm() {
     id: crypto.randomUUID(),
     name: "",
     base_url: "http://localhost:8080/ehrbase",
-    server_type: "ehrbase",
+    server_type: "",
     auth_method: { type: "basic", username: "", password: "" },
     terminology_url: null,
     api_path_prefix: null,
@@ -275,12 +289,16 @@ async function save() {
   if (!validateBaseUrl(form.value.base_url)) {
     return;
   }
+  const serverType = form.value.server_type;
+  if (!serverType) {
+    serverTypeError.value = "Select a server type, or use Auto-detect.";
+    return;
+  }
   // Snapshot before save — editingExistingId is null when creating a brand
   // new profile, so we use it to distinguish created-vs-updated. Updates are
   // deliberately NOT tracked to keep event volume down; only the initial
   // create is recorded.
   const wasCreating = editingExistingId.value === null;
-  const serverType = form.value.server_type;
   // Profile shape (enums only): auth type and whether a custom API path prefix
   // is set — a hint at non-standard CDR deployments. Never the prefix itself.
   const profileProps = {
@@ -295,7 +313,7 @@ async function save() {
   saving.value = true;
   try {
     const preset = presetInfo.value?.id;
-    await serverStore.saveProfile(form.value);
+    await serverStore.saveProfile({ ...form.value, server_type: serverType });
     if (wasCreating) {
       if (preset) await seedSandbox(form.value.id, preset);
       // Platform-distribution signal — server_type is a known enum so it's
@@ -327,16 +345,16 @@ async function testConnection() {
   testError.value = null;
   try {
     // For unsaved profiles (or profiles being edited), use unsaved connection test
-    testResult.value = await serverStore.testUnsavedConnection(form.value);
+    testResult.value = await serverStore.testUnsavedConnection(inputForProbe());
     void analytics.track("server_connection_tested", {
-      server_type: form.value.server_type,
+      server_type: form.value.server_type || "unselected",
       auth_method: form.value.auth_method.type,
       outcome: "success",
     });
   } catch (e) {
     testError.value = String(e);
     void analytics.track("server_connection_tested", {
-      server_type: form.value.server_type,
+      server_type: form.value.server_type || "unselected",
       auth_method: form.value.auth_method.type,
       outcome: "error",
       reason: classifyConnectionError(e),
@@ -370,8 +388,58 @@ const ADMIN_AUTH_TYPE_OPTIONS: SearchableSelectOption[] = [
   { value: "bearer", label: "Bearer Token" },
 ];
 
+/** Connection test and detection don't depend on the type; "generic" fills the required field. */
+function inputForProbe(): ServerProfileInput {
+  return { ...form.value, server_type: form.value.server_type || "generic" };
+}
+
 function setServerType(type: string | null) {
-  if (type) form.value.server_type = type as ServerProfileInput["server_type"];
+  if (type) {
+    form.value.server_type = type as ServerTypeValue;
+    serverTypeError.value = null;
+  }
+  // A deliberate choice supersedes whatever auto-detection last said.
+  detection.value = null;
+  detectionError.value = null;
+}
+
+const detecting = ref(false);
+const detection = ref<DetectedServerType | null>(null);
+const detectionError = ref<string | null>(null);
+
+const detectedTypeLabel = computed(
+  () =>
+    SERVER_TYPE_OPTIONS.find((o) => o.value === detection.value?.server_type)?.label ??
+    detection.value?.server_type ??
+    "",
+);
+
+const detectedSummary = computed(() =>
+  [detectedTypeLabel.value, detection.value?.version].filter(Boolean).join(" "),
+);
+
+/** Probe the server (see ADR-0036) and fill in the Server Type field. */
+async function detectType() {
+  if (detecting.value || !form.value.base_url.trim()) return;
+  const session = formSession;
+  detecting.value = true;
+  detection.value = null;
+  detectionError.value = null;
+  try {
+    const result = await serverStore.detectServerType(inputForProbe());
+    if (session !== formSession) return;
+    form.value.server_type = result.server_type;
+    serverTypeError.value = null;
+    detection.value = result;
+    void analytics.track("server_type_detected", {
+      server_type: result.server_type,
+      confidence: result.confidence,
+    });
+  } catch (e) {
+    if (session === formSession) detectionError.value = String(e).replace(/^Error: /, "");
+  } finally {
+    detecting.value = false;
+  }
 }
 
 function setAuthType(type: string) {
@@ -538,10 +606,56 @@ useEscapeKey(() => props.open, handleClose);
             <SearchableSelect
               label="Server Type"
               :options="SERVER_TYPE_OPTIONS"
-              :model-value="form.server_type"
+              :model-value="form.server_type || null"
+              placeholder="Select a server type…"
               search-placeholder="Filter server types..."
               @update:model-value="setServerType"
             />
+            <p
+              v-if="serverTypeError"
+              class="detect-result detect-error"
+              role="alert"
+              data-testid="server-type-error"
+            >
+              {{ serverTypeError }}
+            </p>
+            <div class="detect-row">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-testid="detect-server-type"
+                :disabled="detecting || !form.base_url.trim()"
+                @click="detectType"
+              >
+                <SparkleIcon />
+                {{ detecting ? "Detecting…" : "Auto-detect" }}
+              </button>
+              <span class="form-help detect-hint">
+                Probes the Base URL (and the credentials above, if set) to identify the server.
+              </span>
+            </div>
+            <output
+              v-if="detection"
+              class="detect-result"
+              :class="`confidence-${detection.confidence}`"
+              data-testid="detect-result"
+            >
+              Detected <strong>{{ detectedSummary }}</strong> ({{
+                detection.confidence
+              }}
+              confidence): {{ detection.evidence }}.
+              <template v-if="detection.confidence === 'low'">
+                Pick the type manually if this is wrong.
+              </template>
+            </output>
+            <p
+              v-if="detectionError"
+              class="detect-result detect-error"
+              data-testid="detect-error"
+              role="alert"
+            >
+              {{ detectionError }}
+            </p>
           </div>
 
           <div class="form-group">
@@ -852,6 +966,37 @@ useEscapeKey(() => props.open, handleClose);
   border: none;
   border-top: 1px solid var(--color-border);
   margin: 16px 0;
+}
+
+.detect-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.detect-row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.detect-hint {
+  margin: 0;
+}
+.detect-result {
+  display: block;
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+}
+.detect-result.confidence-high {
+  border-color: var(--color-success);
+}
+.detect-result.detect-error {
+  color: var(--color-error);
+  border-color: var(--color-error);
 }
 
 .test-result {

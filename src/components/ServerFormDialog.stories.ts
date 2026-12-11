@@ -67,6 +67,12 @@ const meta: Meta<typeof ServerFormDialog> = {
 export default meta;
 type Story = StoryObj<typeof ServerFormDialog>;
 
+/** Pick a server type from the (initially empty) Server Type dropdown. */
+async function chooseServerType(canvas: ReturnType<typeof within>, label: string) {
+  await userEvent.click(await canvas.findByLabelText("Server Type"));
+  await userEvent.click(await canvas.findByText(label, { selector: "li" }));
+}
+
 export const NewProfileAdvancedCollapsed: Story = {
   render: render(null),
   parameters: {
@@ -200,6 +206,7 @@ export const SaveFailedConfigDirError: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(await canvas.findByLabelText("Name"), "Local EHRBase");
+    await chooseServerType(canvas, "EHRBase");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     const error = await canvas.findByText(/Save failed:/);
     await expect(error).toHaveTextContent("cannot write");
@@ -232,8 +239,94 @@ export const SaveFailedKeyMismatchHasNoFolderHint: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.type(await canvas.findByLabelText("Name"), "Local EHRBase");
+    await chooseServerType(canvas, "EHRBase");
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await expect(await canvas.findByText(/restart the app/)).toBeVisible();
     await expect(canvas.queryByTestId("save-failure-hint")).toBeNull();
+  },
+};
+
+export const AutoDetectFerroEhr: Story = {
+  render: render(null, (cmd) => {
+    if (cmd === "detect_server_type") {
+      return {
+        server_type: "ferro_ehr",
+        confidence: "high",
+        evidence: "/rest/status reports server_version and openehr_rest_api_version",
+        version: "0.4.1",
+      };
+    }
+  }),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "**Auto-detect** probes the server and fills in Server Type, showing the evidence and confidence.",
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByTestId("detect-server-type"));
+    const result = await canvas.findByTestId("detect-result");
+    await expect(result).toHaveTextContent("Detected FerroEHR 0.4.1 (high confidence)");
+    await expect(await canvas.findByLabelText("Server Type")).toHaveTextContent("FerroEHR");
+  },
+};
+
+export const AutoDetectLowConfidenceGeneric: Story = {
+  render: render(null, (cmd) => {
+    if (cmd === "detect_server_type") {
+      return {
+        server_type: "generic",
+        confidence: "low",
+        evidence: "openEHR REST API answered (HTTP 401) but no vendor matched",
+        version: null,
+      };
+    }
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByTestId("detect-server-type"));
+    const result = await canvas.findByTestId("detect-result");
+    await expect(result).toHaveTextContent("low confidence");
+    await expect(result).toHaveTextContent("Pick the type manually");
+  },
+};
+
+export const AutoDetectUnreachable: Story = {
+  render: render(null, (cmd) => {
+    if (cmd === "detect_server_type") {
+      throw new Error("Could not reach the server: connection refused");
+    }
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByTestId("detect-server-type"));
+    await expect(await canvas.findByTestId("detect-error")).toHaveTextContent(
+      "Could not reach the server",
+    );
+  },
+};
+
+export const NewProfileHasNoServerTypePreselected: Story = {
+  render: render(null),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A new profile starts with **no** server type: the user must pick one or use Auto-detect before saving.",
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const select = await canvas.findByLabelText("Server Type");
+    await expect(select).toHaveTextContent("Select a server type");
+    await userEvent.type(await canvas.findByLabelText("Name"), "My CDR");
+    await userEvent.click(await canvas.findByRole("button", { name: /^save$/i }));
+    await expect(await canvas.findByTestId("server-type-error")).toHaveTextContent(
+      "Select a server type",
+    );
   },
 };

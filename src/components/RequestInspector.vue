@@ -14,6 +14,7 @@ import { useTourStore } from "../stores/tour";
 import JsonTreeNode from "./JsonTreeNode.vue";
 import JsonViewer from "./JsonViewer.vue";
 import XmlViewer from "./XmlViewer.vue";
+import CodeViewer from "./CodeViewer.vue";
 import BashViewer from "./BashViewer.vue";
 import { generateSnippet, SNIPPET_LANGUAGES, type SnippetLanguage } from "../lib/snippets";
 import { useSettingsStore } from "../stores/settings";
@@ -485,18 +486,15 @@ function doClear() {
                       analytics.track('inspector_snippet_copied', { language: snippetLanguage })
                     "
                   />
-                  <div v-else class="code-snippet">
-                    <CopyButton
-                      :text="snippet"
-                      title="Copy snippet"
-                      size="md"
-                      variant="bordered"
-                      @copied="
-                        analytics.track('inspector_snippet_copied', { language: snippetLanguage })
-                      "
-                    />
-                    <pre>{{ snippet }}</pre>
-                  </div>
+                  <CodeViewer
+                    v-else
+                    :code="snippet"
+                    :language="snippetLanguage === 'fetch' ? 'javascript' : 'python'"
+                    copy-title="Copy snippet"
+                    @copied="
+                      analytics.track('inspector_snippet_copied', { language: snippetLanguage })
+                    "
+                  />
                 </div>
               </div>
             </template>
@@ -1214,22 +1212,6 @@ function doClear() {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-.code-snippet {
-  position: relative;
-}
-.code-snippet pre {
-  margin: 0;
-  padding: 10px 40px 10px 12px;
-  overflow: auto;
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.code-snippet :deep(.copy-icon-wrap) {
-  position: absolute;
-  top: 6px;
-  right: 6px;
 }
 .curl-container {
   border: 1px solid var(--color-border);
