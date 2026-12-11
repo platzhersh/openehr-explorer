@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildShareUrl,
   decodeSharedQuery,
@@ -90,7 +90,14 @@ describe("tokenizeAql", () => {
     let bin = "";
     for (const b of bytes) bin += String.fromCodePoint(b);
     const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    expect(await decodeSharedQuery(`z.${b64}`)).toBeNull();
+    // Decoding must stop reading once the limit is passed, not buffer the whole output.
+    const cancel = vi.spyOn(ReadableStreamDefaultReader.prototype, "cancel");
+    try {
+      expect(await decodeSharedQuery(`z.${b64}`)).toBeNull();
+      expect(cancel).toHaveBeenCalled();
+    } finally {
+      cancel.mockRestore();
+    }
   });
 
   it("round-trips a query whose JSON is far larger than the query", async () => {
