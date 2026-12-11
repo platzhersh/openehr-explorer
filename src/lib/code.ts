@@ -106,39 +106,54 @@ function lineCommentStart(source: string, i: number, language: CodeLanguage): bo
   return language === "python" ? source[i] === "#" : source.startsWith("//", i);
 }
 
+/** End index (exclusive) of the run of characters from `start` that satisfy `test`. */
+function runEnd(source: string, start: number, test: (c: string) => boolean): number {
+  let end = start;
+  while (end < source.length && test(source[end])) end += 1;
+  return end;
+}
+
+function isNumberPart(c: string): boolean {
+  return isDigit(c) || c === "." || c === "_";
+}
+
+function isQuote(c: string, language: CodeLanguage): boolean {
+  return c === '"' || c === "'" || (language === "javascript" && c === "`");
+}
+
+function lineEnd(source: string, start: number): number {
+  const end = source.indexOf("\n", start);
+  return end === -1 ? source.length : end;
+}
+
+/** Reads the token that starts at `i`: its type and exclusive end index. */
+function readToken(
+  source: string,
+  i: number,
+  language: CodeLanguage,
+): { type: CodeTokenType; end: number } {
+  const c = source[i];
+  if (isSpace(c)) return { type: "space", end: runEnd(source, i + 1, isSpace) };
+  if (lineCommentStart(source, i, language)) return { type: "comment", end: lineEnd(source, i) };
+  if (isQuote(c, language)) return { type: "string", end: stringEnd(source, i, language) };
+  if (isDigit(c)) return { type: "number", end: runEnd(source, i + 1, isNumberPart) };
+  if (isIdentStart(c)) {
+    const end = runEnd(source, i + 1, isIdentPart);
+    return { type: KEYWORDS[language].has(source.slice(i, end)) ? "keyword" : "text", end };
+  }
+  return { type: "text", end: i + 1 };
+}
+
 function scan(source: string, language: CodeLanguage): CodeToken[] {
-  const keywords = KEYWORDS[language];
   const tokens: CodeToken[] = [];
-  const push = (type: CodeTokenType, text: string) => {
+  let i = 0;
+  while (i < source.length) {
+    const { type, end } = readToken(source, i, language);
+    const text = source.slice(i, end);
     const last = tokens[tokens.length - 1];
     // Merge runs of plain text (punctuation, identifiers) into one span.
     if (type === "text" && last?.type === "text") last.text += text;
     else tokens.push({ type, text });
-  };
-
-  let i = 0;
-  while (i < source.length) {
-    const c = source[i];
-    let end = i + 1;
-    let type: CodeTokenType = "text";
-    if (isSpace(c)) {
-      while (end < source.length && isSpace(source[end])) end += 1;
-      type = "space";
-    } else if (lineCommentStart(source, i, language)) {
-      end = source.indexOf("\n", i);
-      if (end === -1) end = source.length;
-      type = "comment";
-    } else if (c === '"' || c === "'" || (language === "javascript" && c === "`")) {
-      end = stringEnd(source, i, language);
-      type = "string";
-    } else if (isDigit(c)) {
-      while (end < source.length && /[\d._]/.test(source[end])) end += 1;
-      type = "number";
-    } else if (isIdentStart(c)) {
-      while (end < source.length && isIdentPart(source[end])) end += 1;
-      type = keywords.has(source.slice(i, end)) ? "keyword" : "text";
-    }
-    push(type, source.slice(i, end));
     i = end;
   }
   return tokens;
