@@ -203,25 +203,33 @@ export function buildDeepLink(action: string, params: Record<string, string | nu
 }
 
 /**
- * Where to fetch a collection from. A GitHub repo URL (or a tree/blob URL) maps
- * to `openehr-explorer.json` at the repo root; any other https URL is fetched
+ * Where to fetch a collection from. A GitHub repo URL maps to
+ * `openehr-explorer.json` at the repo root, a `tree/<ref>/<folder>` URL to that
+ * folder, a `blob/<ref>/<file>` URL to that file; any other https URL is fetched
  * as is. Returns `null` for hosts we won't read.
  */
+function githubRawUrl(pathname: string): string | null {
+  const [owner, repo, kind, ref, ...rest] = pathname.split("/").filter(Boolean);
+  if (!owner || !repo) return null;
+  const name = repo.replace(/\.git$/, "");
+  // Branch names containing "/" are not supported.
+  // Segments may be percent-encoded ("team%20queries"), but never as a slash or backslash.
+  const SAFE_SEGMENT = /^(?:[\w.+@=-]|%(?!2[fF]|5[cC])[0-9A-Fa-f]{2})*$/;
+  if (![owner, name, ref ?? "", ...rest].every((s) => SAFE_SEGMENT.test(s))) return null;
+  const base = `https://raw.githubusercontent.com/${owner}/${name}`;
+  // blob/<ref>/<path>: that file.
+  if (kind === "blob" && ref && rest.length > 0) return `${base}/${ref}/${rest.join("/")}`;
+  // tree/<ref>/<folder>: openehr-explorer.json in it; otherwise the repo root.
+  const isTree = kind === "tree" && !!ref;
+  const folder = isTree ? rest.join("/") : "";
+  const prefix = folder ? `${folder}/` : "";
+  return `${base}/${isTree ? ref : "HEAD"}/${prefix}openehr-explorer.json`;
+}
+
 export function resolveCollectionUrl(raw: string): string | null {
   const url = safeHttpUrl(raw);
   if (url?.protocol !== "https:") return null;
-  if (url.hostname === "github.com") {
-    const [owner, repo, kind, ref, ...rest] = url.pathname.split("/").filter(Boolean);
-    if (!owner || !repo) return null;
-    const base = `https://raw.githubusercontent.com/${owner}/${repo.replace(/\.git$/, "")}`;
-    // blob/<ref>/<path>: that exact file. tree/<ref>/<dir>: the collection in that directory.
-    // A ref containing "/" is ambiguous in a tree URL and fails with a clear 404.
-    if (kind === "blob" && ref && rest.length > 0) return `${base}/${ref}/${rest.join("/")}`;
-    if (kind === "tree" && ref)
-      return `${base}/${[ref, ...rest, "openehr-explorer.json"].join("/")}`;
-    return `${base}/HEAD/openehr-explorer.json`;
-  }
-  return url.toString();
+  return url.hostname === "github.com" ? githubRawUrl(url.pathname) : url.toString();
 }
 
 export interface CollectionQuery {
@@ -231,6 +239,15 @@ export interface CollectionQuery {
 export interface Collection {
   name: string;
   queries: CollectionQuery[];
+}
+
+/** The `openehr-explorer.json` text for a set of queries; the inverse of `parseCollection`. */
+export function serializeCollection(name: string, queries: CollectionQuery[]): string {
+  const body: Collection = {
+    name,
+    queries: queries.map((q) => ({ name: q.name, query: q.query })),
+  };
+  return `${JSON.stringify(body, null, 2)}\n`;
 }
 
 /** One `{ name, query }` entry, cleaned like link text; `null` if it is invalid. */

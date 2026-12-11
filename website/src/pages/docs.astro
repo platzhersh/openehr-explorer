@@ -34,6 +34,7 @@ const navGroups = [
     links: [
       { href: "#server-profiles", label: "Server Profiles" },
       { href: "#deep-links", label: "Links & Badge" },
+      { href: "#team-workflow", label: "Working as a Team" },
       { href: "#terminology-servers", label: "Terminology Servers" },
       { href: "#keyboard-shortcuts", label: "Keyboard Shortcuts" },
     ],
@@ -610,7 +611,7 @@ const navGroups = [
           <tbody>
             <tr><td><code>open-query</code></td><td><code>aql</code> (required), <code>title</code>, <code>template</code>, <code>src</code>. Replaces the AQL editor text; nothing is run.</td></tr>
             <tr><td><code>add-server</code></td><td><code>url</code> (required, http/https), <code>name</code>, <code>type</code> (<code>ehrbase</code>, <code>better_platform</code>, <code>ferro_ehr</code>, <code>generic</code>), <code>prefix</code>, <code>src</code>. Adds a profile without credentials.</td></tr>
-            <tr><td><code>open-collection</code></td><td><code>url</code> (required, https), <code>src</code>. A GitHub repository URL loads <code>openehr-explorer.json</code> from its root.</td></tr>
+            <tr><td><code>open-collection</code></td><td><code>url</code> (required, https), <code>src</code>. A GitHub repository URL loads <code>openehr-explorer.json</code> from its root; <code>.../tree/BRANCH/FOLDER</code> loads it from that folder.</td></tr>
           </tbody>
         </table>
         <p>
@@ -634,6 +635,68 @@ const navGroups = [
           <code>action</code>. People without the app land on a page that offers the installer instead of a dead link.
         </p>
         <div class="code-block">[![Open in openEHR Explorer](https://openehr-explorer.dev/badge/open-in-explorer.png)](https://openehr-explorer.dev/open.html?action=open-collection&amp;url=https%3A%2F%2Fgithub.com%2FORG%2FREPO&amp;src=badge)</div>
+      </section>
+
+      <section id="team-workflow">
+        <h2><a class="heading-anchor" href="#team-workflow">Working as a Team</a></h2>
+        <p>
+          The simplest way to share queries is to commit them to the repository your team already uses. A colleague
+          clones the repo, clicks a badge and has the same queries, without asking anyone.
+        </p>
+
+        <h3 id="team-layout"><a class="heading-anchor" href="#team-layout">Folder layout</a></h3>
+        <p>
+          Keep one <code>openehr-explorer.json</code> per collection, at the repository root or in a folder such as{" "}
+          <code>queries/</code>, next to the README that carries the badge. A working example lives in{" "}
+          <a href="https://github.com/platzhersh/openehr-explorer/tree/main/examples/team-collection">examples/team-collection</a>.
+        </p>
+        <pre><code>my-cdr-project/
+  README.md                   # with the &ldquo;Open in openEHR Explorer&rdquo; badge
+  queries/
+    openehr-explorer.json     # &#123; "name": "...", "queries": [&#123; "name": "...", "query": "..." &#125;] &#125;
+  .gitignore</code></pre>
+        <p>
+          The badge downloads the file from GitHub without signing in, so the collection must be readable without
+          authentication, for example in a public repository. A private repository will not work, even if your
+          colleague has cloned it.
+        </p>
+        <p>
+          To create the file, save your queries in the AQL Runner and click <strong>Export</strong> in the Saved Queries
+          panel. Edit the JSON by hand afterwards if you like; it is plain text, so it reviews well in a pull request.
+        </p>
+
+        <h3 id="team-commit"><a class="heading-anchor" href="#team-commit">What to commit, what to keep out</a></h3>
+        <ul>
+          <li><strong>Commit</strong> the collection file and the README badge.</li>
+          <li>
+            <strong>Nothing to ignore from Explorer itself.</strong> Server profiles, credentials (in the OS keychain),
+            settings and your own saved queries live in your user configuration directory, not in the repo. A collection
+            holds no server address and no credentials.
+          </li>
+          <li>
+            <strong>Do ignore</strong> files you create next to it: exported results (<code>*.csv</code>,{" "}
+            <code>aql_results.*</code>), and <code>.env</code> files if you script against a CDR. Results can contain
+            patient data.
+          </li>
+        </ul>
+
+        <h3 id="team-servers"><a class="heading-anchor" href="#team-servers">Different CDRs per person or stage</a></h3>
+        <p>
+          Collections are server-agnostic: each person adds their own server profiles (development, test, production) and
+          runs the same queries against whichever one is selected. Agree on profile names in your README so everyone picks
+          the same one. A link can also pre-fill a profile (<code>add-server</code>, no credentials) so a new colleague
+          only types a password. When you script the same calls outside Explorer, keep the URL and credentials in
+          environment variables (for example <code>CDR_URL</code>, <code>CDR_USER</code>, <code>CDR_PASSWORD</code>) loaded
+          from an ignored <code>.env</code>; Explorer's <strong>Copy as</strong> snippets in the Request Inspector show the
+          shape of the call.
+        </p>
+
+        <h3 id="team-badge"><a class="heading-anchor" href="#team-badge">Add the badge</a></h3>
+        <p>
+          Use the badge from <a href="#deep-links">Links &amp; Badge</a> with{" "}
+          <code>action=open-collection</code> and your repository URL. For a collection in a folder, use{" "}
+          <code>https://github.com/ORG/REPO/tree/BRANCH/queries</code>.
+        </p>
       </section>
 
       <section id="terminology-servers">

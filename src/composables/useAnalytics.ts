@@ -121,6 +121,8 @@ export type AnalyticsEvent =
   | "aql_query_saved"
   // A share link was copied (OEH-176). No props; never the query.
   | "aql_query_shared"
+  // Saved queries exported as a collection file (OEH-179). No props.
+  | "aql_collection_exported"
   | "aql_query_loaded"
   | "aql_query_deleted"
   | "aql_results_exported"

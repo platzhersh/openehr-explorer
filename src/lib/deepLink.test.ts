@@ -4,6 +4,7 @@ import {
   parseCollection,
   parseDeepLink,
   resolveCollectionUrl,
+  serializeCollection,
   MAX_AQL_LENGTH,
 } from "./deepLink";
 
@@ -103,17 +104,38 @@ describe("resolveCollectionUrl", () => {
       "https://raw.githubusercontent.com/o/r/dev/openehr-explorer.json",
     );
   });
-  it("handles tree subdirectories and blob files", () => {
-    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/team/a")).toBe(
-      "https://raw.githubusercontent.com/o/r/main/team/a/openehr-explorer.json",
+  it("supports folders and files in a repo", () => {
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/examples/team")).toBe(
+      "https://raw.githubusercontent.com/o/r/main/examples/team/openehr-explorer.json",
     );
-    expect(resolveCollectionUrl("https://github.com/o/r/blob/main/x/c.json")).toBe(
-      "https://raw.githubusercontent.com/o/r/main/x/c.json",
+    expect(resolveCollectionUrl("https://github.com/o/r/blob/main/q/my.json")).toBe(
+      "https://raw.githubusercontent.com/o/r/main/q/my.json",
     );
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%20b")).toBe(
+      "https://raw.githubusercontent.com/o/r/main/a%20b/openehr-explorer.json",
+    );
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%2Fb")).toBeNull();
+    // Literal + @ = are valid in refs and folder names.
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/feature+x/a@b=c")).toBe(
+      "https://raw.githubusercontent.com/o/r/feature+x/a@b=c/openehr-explorer.json",
+    );
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%5Cb")).toBeNull();
+    expect(resolveCollectionUrl("https://github.com/o/r/tree/main/a%zz")).toBeNull();
   });
   it("passes other https URLs through and refuses http", () => {
     expect(resolveCollectionUrl("https://example.org/c.json")).toBe("https://example.org/c.json");
     expect(resolveCollectionUrl("http://example.org/c.json")).toBeNull();
+  });
+});
+
+describe("serializeCollection", () => {
+  it("round-trips through parseCollection and holds no server or ids", () => {
+    const text = serializeCollection("Team", [{ name: "a", query: "SELECT 1" }]);
+    expect(parseCollection(text)).toEqual({
+      name: "Team",
+      queries: [{ name: "a", query: "SELECT 1" }],
+    });
+    expect(text).not.toContain("server");
   });
 });
 
