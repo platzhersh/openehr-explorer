@@ -73,16 +73,26 @@ async function save() {
       check_updates_on_startup: toSave.check_updates_on_startup ? "yes" : "no",
       tours_enabled: toSave.tours_enabled ? "yes" : "no",
       custom_terminology_server: toSave.terminology_server_url ? "yes" : "no",
+      send_user_agent: toSave.send_user_agent ? "yes" : "no",
+      snippet_attribution: toSave.snippet_attribution ? "yes" : "no",
+      analytics_enabled: toSave.analytics_enabled ? "yes" : "no",
     });
   } catch (e) {
     saveError.value = String(e);
+    void analytics.track("settings_save_failed");
   } finally {
     saving.value = false;
   }
 }
 
+function openTerminologyDocs() {
+  void analytics.track("documentation_opened");
+  void openUrl(TX_DOCS_URL);
+}
+
 async function openConfigDir() {
   if (configDir.value) {
+    void analytics.track("settings_config_dir_opened");
     await revealItemInDir(configDir.value);
   }
 }
@@ -141,7 +151,7 @@ function viewWhatsNew() {
           <p class="form-help">
             Used for resolving external codes (SNOMED CT, LOINC, etc.) unless a server profile
             overrides it. Leave empty to disable code resolution globally.
-            <a href="#" @click.prevent="openUrl(TX_DOCS_URL)">Which server should I use?</a>
+            <a href="#" @click.prevent="openTerminologyDocs">Which server should I use?</a>
           </p>
         </div>
       </div>

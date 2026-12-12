@@ -144,6 +144,10 @@ export type AnalyticsEvent =
   | "terminology_template_link_followed"
   // --- settings / engagement ---
   | "settings_saved"
+  // Saving settings threw. No props (never the error message).
+  | "settings_save_failed"
+  // "Open Directory" for the config folder clicked in Settings. No props.
+  | "settings_config_dir_opened"
   | "documentation_opened"
   // A `openehr-explorer://` link was received (OEH-178). Props: `action`
   // (fixed enum) and `src` (a tag from the fixed `KNOWN_SOURCES` list, else "other").
