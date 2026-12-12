@@ -177,6 +177,16 @@ select.input option {
   background: var(--color-surface);
   color: var(--color-text);
 }
+/* Forced colors (e.g. Windows High Contrast): the custom chevron has a fixed
+   color and the native arrow is gone, so give the native control back. */
+@media (forced-colors: active) {
+  select.input {
+    -webkit-appearance: auto;
+    appearance: auto;
+    background-image: none;
+    padding-right: 10px;
+  }
+}
 
 .badge {
   display: inline-flex;
