@@ -1397,7 +1397,7 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 }
 .sort-select {
   font-size: 12px;
-  padding: 4px 8px;
+  padding: 4px 26px 4px 8px;
   width: auto;
 }
 .sort-dir-btn {
