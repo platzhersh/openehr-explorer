@@ -146,7 +146,7 @@ function render(rawPoints: unknown[]) {
   const first = parsed[0];
   const last = parsed.at(-1) ?? first;
   description.value = `Total downloads grew from ${first.total} on ${formatDate(first.date)} to ${last.total} on ${formatDate(last.date)}.`;
-  caption.value = `downloads since ${formatDate(first.date)}${series.rescaledBefore ? "*" : ""}`;
+  caption.value = `downloads since ${formatDate(first.date)}`;
   rescaledBefore.value = series.rescaledBefore;
   visible.value = true;
 }
@@ -231,7 +231,7 @@ onMounted(() => {
     <div class="downloads-sparkline-text">
       <span class="downloads-sparkline-caption">{{ caption }}</span>
       <span v-if="rescaledBefore" class="downloads-sparkline-note">
-        * Installers only; data before {{ formatDate(rescaledBefore) }} rescaled
+        (Installers only; data before {{ formatDate(rescaledBefore) }} rescaled)
       </span>
     </div>
   </div>
