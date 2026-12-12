@@ -485,10 +485,7 @@ mod tests {
             Some("http://loinc.org")
         );
         for alias in ["LNC", "LNC205", "lnc2.71"] {
-            assert_eq!(
-                terminology_to_fhir_system(alias),
-                Some("http://loinc.org")
-            );
+            assert_eq!(terminology_to_fhir_system(alias), Some("http://loinc.org"));
         }
         assert_eq!(terminology_to_fhir_system("LNCX"), None);
         assert_eq!(terminology_to_fhir_system("local"), None);
