@@ -45,6 +45,13 @@ fn terminology_to_fhir_system(terminology: &str) -> Option<&'static str> {
         "ICD10" => Some("http://hl7.org/fhir/sid/icd-10"),
         "ICD11" => Some("http://id.who.int/icd/release/11/mms"),
         "ATC" => Some("http://www.whocc.no/atc"),
+        // openEHR code-set external ids (Support Terminology spec) and UCUM,
+        // mapped to the FHIR system URIs a terminology server hosts.
+        "UCUM" => Some("http://unitsofmeasure.org"),
+        "ISO31661" => Some("urn:iso:std:iso:3166"),
+        // The openEHR `languages` code set is RFC 5646 language tags.
+        "ISO6391" => Some("urn:ietf:bcp:47"),
+        "IANAMEDIATYPES" => Some("urn:ietf:bcp:13"),
         _ => None,
     }
 }
@@ -515,6 +522,18 @@ mod tests {
             terminology_to_fhir_system("ICD-10"),
             Some("http://hl7.org/fhir/sid/icd-10")
         );
+        let expected = [
+            ("UCUM", "http://unitsofmeasure.org"),
+            ("ISO_3166-1", "urn:iso:std:iso:3166"),
+            ("ISO_639-1", "urn:ietf:bcp:47"),
+            ("IANA_media-types", "urn:ietf:bcp:13"),
+        ];
+        for (name, uri) in expected {
+            assert_eq!(terminology_to_fhir_system(name), Some(uri), "{name}");
+        }
+        // ISO 639-2 and IANA character sets have no verified FHIR system here.
+        assert_eq!(terminology_to_fhir_system("ISO_639-2"), None);
+        assert_eq!(terminology_to_fhir_system("IANA_character-sets"), None);
         // Distinct code systems must not collapse into ICD-10.
         assert_eq!(terminology_to_fhir_system("ICD-10-AM"), None);
         assert_eq!(terminology_to_fhir_system("local"), None);
