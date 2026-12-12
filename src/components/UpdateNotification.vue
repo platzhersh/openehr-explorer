@@ -52,7 +52,9 @@ async function openChangelog() {
       Update failed: {{ updateStore.error }}
     </div>
     <div v-else-if="!updateStore.canSelfUpdate" class="update-actions">
-      <span class="update-progress">Update through your package manager, or reinstall the latest release.</span>
+      <span class="update-progress"
+        >Update through your package manager, or reinstall the latest release.</span
+      >
       <button type="button" class="btn btn-sm" @click="updateStore.dismiss">Later</button>
     </div>
     <div v-else-if="updateStore.downloading" class="update-progress">
