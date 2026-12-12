@@ -211,7 +211,7 @@ function viewWhatsNew() {
             {{
               updateStore.canSelfUpdate
                 ? "See the banner above to download it."
-                : "Update via your package manager."
+                : "Update through your package manager, or reinstall the latest release."
             }}
           </p>
           <p v-else-if="updateStore.status === 'error'" class="form-help update-status error">
