@@ -25,7 +25,7 @@ export const Default: Story = {};
 // MIN_POINTS and show a real upward curve.
 const MOCK_HISTORY = Array.from({ length: 14 }, (_, i) => ({
   date: `2026-08-${String(i + 1).padStart(2, "0")}`,
-  total: 1200 + i * 35 + (i % 3 === 0 ? 15 : 0), // slight wobble, not a perfectly straight line
+  installers: 1200 + i * 35 + (i % 3 === 0 ? 15 : 0), // slight wobble, not a perfectly straight line
 }));
 
 export const Populated: Story = {

@@ -19,7 +19,7 @@ const TOOLTIP_CLEARANCE = 40;
 
 interface Point {
   date: string;
-  total: number;
+  total: number; // installer downloads (mapped from `installers` on load)
 }
 
 interface Coord {
@@ -91,8 +91,17 @@ function isWellFormedPoint(value: unknown): value is Point {
   return typeof point?.date === "string" && Number.isFinite(point?.total);
 }
 
+// Only entries with an `installers` figure are plotted: older snapshots only
+// have the all-assets `total`, which included updater traffic (latest.json,
+// .sig) and is not comparable. The curve reappears once enough installer-only
+// snapshots have accumulated (see MIN_POINTS).
 function render(rawPoints: unknown[]) {
-  const parsed = rawPoints.filter(isWellFormedPoint);
+  const parsed = rawPoints
+    .map((entry) => {
+      const e = entry as { date?: unknown; installers?: unknown } | null;
+      return { date: e?.date, total: e?.installers };
+    })
+    .filter(isWellFormedPoint);
   if (parsed.length < MIN_POINTS) return;
 
   const pointCoords = buildCoords(parsed);
