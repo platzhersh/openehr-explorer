@@ -1,13 +1,13 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:09.484
+00:00:00.000 --> 00:00:09.513
 Add a server profile and test the connection
 
-00:00:09.484 --> 00:00:13.347
+00:00:09.513 --> 00:00:13.358
 Browse EHRs and drill into their compositions
 
-00:00:13.347 --> 00:00:17.291
+00:00:13.358 --> 00:00:17.306
 Inspect Web Templates as a readable tree
 
-00:00:17.291 --> 00:00:35.848
+00:00:17.306 --> 00:00:36.053
 Write AQL queries with template-aware autocomplete
