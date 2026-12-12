@@ -33,7 +33,7 @@ const linePath = ref("");
 const areaPath = ref("");
 const description = ref("");
 const caption = ref("");
-const rescaledNote = ref(false);
+const rescaledBefore = ref(""); // ISO date of the first installers-only snapshot, "" if nothing was rescaled
 const points = ref<Point[]>([]);
 const coords = ref<Coord[]>([]);
 const hoverIndex = ref<number | null>(null);
@@ -109,12 +109,12 @@ interface Entry {
   installers?: unknown;
 }
 
-function toSeries(rawPoints: unknown[]): { points: unknown[]; rescaled: boolean } {
+function toSeries(rawPoints: unknown[]): { points: unknown[]; rescaledBefore: string } {
   const entries = rawPoints as Entry[];
   const switchIndex = entries.findIndex((e) => Number.isFinite(e?.installers));
   // No installer figures recorded yet: plot the old totals unchanged.
   if (switchIndex === -1)
-    return { points: entries.map((e) => ({ date: e?.date, total: e?.total })), rescaled: false };
+    return { points: entries.map((e) => ({ date: e?.date, total: e?.total })), rescaledBefore: "" };
 
   const first = entries[switchIndex];
   const ratio =
@@ -125,7 +125,10 @@ function toSeries(rawPoints: unknown[]): { points: unknown[]; rescaled: boolean 
     date: e?.date,
     total: i < switchIndex ? Math.round((e?.total as number) * ratio) : e?.installers,
   }));
-  return { points, rescaled: switchIndex > 0 };
+  return {
+    points,
+    rescaledBefore: switchIndex > 0 && typeof first.date === "string" ? first.date : "",
+  };
 }
 
 function render(rawPoints: unknown[]) {
@@ -143,8 +146,8 @@ function render(rawPoints: unknown[]) {
   const first = parsed[0];
   const last = parsed.at(-1) ?? first;
   description.value = `Total downloads grew from ${first.total} on ${formatDate(first.date)} to ${last.total} on ${formatDate(last.date)}.`;
-  caption.value = `downloads since ${formatDate(first.date)}${series.rescaled ? "*" : ""}`;
-  rescaledNote.value = series.rescaled;
+  caption.value = `downloads since ${formatDate(first.date)}${series.rescaledBefore ? "*" : ""}`;
+  rescaledBefore.value = series.rescaledBefore;
   visible.value = true;
 }
 
@@ -181,67 +184,67 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="downloads-sparkline-wrap" v-show="visible">
-    <div class="downloads-sparkline">
-      <div class="downloads-sparkline-plot">
-        <svg
-          viewBox="0 0 120 28"
-          preserveAspectRatio="none"
-          role="img"
-          aria-labelledby="downloads-sparkline-desc"
-          @pointermove="onPointerMove"
-          @pointerleave="clearHover"
-          @pointercancel="clearHover"
-        >
-          <desc id="downloads-sparkline-desc">{{ description }}</desc>
-          <path class="downloads-sparkline-area" :d="areaPath"></path>
-          <path class="downloads-sparkline-line" :d="linePath"></path>
-          <g v-if="hovered">
-            <line
-              class="downloads-sparkline-cursor"
-              :x1="hovered.coord.x"
-              :x2="hovered.coord.x"
-              y1="0"
-              :y2="HEIGHT"
-            ></line>
-            <circle
-              class="downloads-sparkline-dot"
-              :cx="hovered.coord.x"
-              :cy="hovered.coord.y"
-              r="2.5"
-            ></circle>
-          </g>
-          <!-- Transparent hit area: the paths alone leave gaps above the
+  <div class="downloads-sparkline" v-show="visible">
+    <div class="downloads-sparkline-plot">
+      <svg
+        viewBox="0 0 120 28"
+        preserveAspectRatio="none"
+        role="img"
+        aria-labelledby="downloads-sparkline-desc"
+        @pointermove="onPointerMove"
+        @pointerleave="clearHover"
+        @pointercancel="clearHover"
+      >
+        <desc id="downloads-sparkline-desc">{{ description }}</desc>
+        <path class="downloads-sparkline-area" :d="areaPath"></path>
+        <path class="downloads-sparkline-line" :d="linePath"></path>
+        <g v-if="hovered">
+          <line
+            class="downloads-sparkline-cursor"
+            :x1="hovered.coord.x"
+            :x2="hovered.coord.x"
+            y1="0"
+            :y2="HEIGHT"
+          ></line>
+          <circle
+            class="downloads-sparkline-dot"
+            :cx="hovered.coord.x"
+            :cy="hovered.coord.y"
+            r="2.5"
+          ></circle>
+        </g>
+        <!-- Transparent hit area: the paths alone leave gaps above the
              curve where pointermove would never fire. -->
-          <rect class="downloads-sparkline-hit" x="0" y="0" :width="WIDTH" :height="HEIGHT"></rect>
-        </svg>
-        <output
-          v-if="hovered"
-          class="downloads-sparkline-tooltip"
-          :class="{ 'is-below': tooltipBelow }"
-          :style="{ left: `${(hovered.coord.x / WIDTH) * 100}%` }"
-        >
-          <strong>{{ hovered.point.total.toLocaleString() }}</strong>
-          <span aria-hidden="true">·</span>
-          <span>{{ formatDate(hovered.point.date) }}</span>
-        </output>
-      </div>
-      <span class="downloads-sparkline-caption">{{ caption }}</span>
+        <rect class="downloads-sparkline-hit" x="0" y="0" :width="WIDTH" :height="HEIGHT"></rect>
+      </svg>
+      <output
+        v-if="hovered"
+        class="downloads-sparkline-tooltip"
+        :class="{ 'is-below': tooltipBelow }"
+        :style="{ left: `${(hovered.coord.x / WIDTH) * 100}%` }"
+      >
+        <strong>{{ hovered.point.total.toLocaleString() }}</strong>
+        <span aria-hidden="true">·</span>
+        <span>{{ formatDate(hovered.point.date) }}</span>
+      </output>
     </div>
-    <p v-if="rescaledNote" class="downloads-sparkline-note">
-      * Installers only; earlier data rescaled
-    </p>
+    <div class="downloads-sparkline-text">
+      <span class="downloads-sparkline-caption">{{ caption }}</span>
+      <span v-if="rescaledBefore" class="downloads-sparkline-note">
+        * Installers only; data before {{ formatDate(rescaledBefore) }} rescaled
+      </span>
+    </div>
   </div>
 </template>
 
 <style>
-.downloads-sparkline-wrap {
+.downloads-sparkline-text {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
+  gap: 2px;
 }
 .downloads-sparkline-note {
-  margin: 2px 0 0;
   color: var(--text-muted);
   font-size: 0.58rem;
   letter-spacing: 0.01em;
