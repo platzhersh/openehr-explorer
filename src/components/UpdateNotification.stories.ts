@@ -14,6 +14,7 @@ interface StoryUpdateState {
   downloadedBytes?: number;
   totalBytes?: number;
   error?: string | null;
+  canSelfUpdate?: boolean;
 }
 
 // UpdateNotification reads its state from the `settings` and `update` Pinia
@@ -70,6 +71,7 @@ function withStores(state: StoryUpdateState) {
       updateStore.downloadedBytes = state.downloadedBytes ?? 0;
       updateStore.totalBytes = state.totalBytes ?? 0;
       updateStore.error = state.error ?? null;
+      updateStore.canSelfUpdate = state.canSelfUpdate ?? true;
 
       return {};
     },
@@ -93,6 +95,18 @@ const meta: Meta<typeof UpdateNotification> = {
 
 export default meta;
 type Story = StoryObj<typeof UpdateNotification>;
+
+export const PackageManagerOnly: Story = {
+  render: withStores({ version: "1.4.0", currentVersion: "1.3.2", canSelfUpdate: false }),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "Linux without `dpkg` (e.g. Omarchy/Arch via the AUR package): the in-app installer can't work, so the banner points to the package manager instead of offering Download & Install.",
+      },
+    },
+  },
+};
 
 export const Available: Story = {
   render: withStores({ version: "1.4.0", currentVersion: "1.3.2" }),
