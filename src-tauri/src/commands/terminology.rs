@@ -21,7 +21,15 @@ impl Default for TerminologyCache {
 
 /// Maps common terminology identifiers to their FHIR CodeSystem URIs
 fn terminology_to_fhir_system(terminology: &str) -> Option<&'static str> {
-    match terminology.to_uppercase().as_str() {
+    let upper = terminology.trim().to_uppercase();
+    // openEHR templates tag LOINC as `LNC` or `LNC<version>` (e.g. `LNC205` =
+    // LOINC 2.05); the FHIR CodeSystem is always `http://loinc.org`.
+    if let Some(rest) = upper.strip_prefix("LNC") {
+        if rest.chars().all(|c| c.is_ascii_digit() || c == '.') {
+            return Some("http://loinc.org");
+        }
+    }
+    match upper.as_str() {
         "SNOMED-CT" | "SNOMED" | "SCT" => Some("http://snomed.info/sct"),
         "LOINC" => Some("http://loinc.org"),
         "ICD-10" | "ICD10" => Some("http://hl7.org/fhir/sid/icd-10"),
@@ -476,6 +484,13 @@ mod tests {
             terminology_to_fhir_system("loinc"),
             Some("http://loinc.org")
         );
+        for alias in ["LNC", "LNC205", "lnc2.71"] {
+            assert_eq!(
+                terminology_to_fhir_system(alias),
+                Some("http://loinc.org")
+            );
+        }
+        assert_eq!(terminology_to_fhir_system("LNCX"), None);
         assert_eq!(terminology_to_fhir_system("local"), None);
     }
 
