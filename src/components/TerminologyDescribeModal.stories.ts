@@ -93,3 +93,31 @@ export const CloseButtonCloses: Story = {
     await expect(args.onClose).toHaveBeenCalled();
   },
 };
+
+/** A parent/child code in the properties table can be followed, and Back returns. */
+export const FollowParentCode: Story = {
+  render: (args) => ({
+    components: { TerminologyDescribeModal },
+    setup() {
+      mockLookup(() => ({
+        ...DESCRIPTION,
+        properties: [
+          { code: "inactive", value: "false" },
+          { code: "parent", value: "75367002" },
+        ],
+      }));
+      return { args };
+    },
+    template: `<TerminologyDescribeModal v-bind="args" @close="args.onClose" />`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("Body temperature");
+    // Only the code-valued row gets a lookup button, not `inactive: false`.
+    await expect(canvas.getAllByRole("button", { name: /^look up/i })).toHaveLength(1);
+    await userEvent.click(canvas.getByRole("button", { name: /look up parent 75367002/i }));
+    await expect(await canvas.findByText("75367002", { selector: ".term-code" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /back/i }));
+    await expect(await canvas.findByText("386725007", { selector: ".term-code" })).toBeVisible();
+  },
+};
