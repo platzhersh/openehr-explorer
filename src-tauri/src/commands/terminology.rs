@@ -43,7 +43,11 @@ fn terminology_to_fhir_system(terminology: &str) -> Option<&'static str> {
         "SNOMEDCT" | "SNOMED" | "SCT" => Some("http://snomed.info/sct"),
         "LOINC" => Some("http://loinc.org"),
         "ICD10" => Some("http://hl7.org/fhir/sid/icd-10"),
+        "ICD9CM" => Some("http://hl7.org/fhir/sid/icd-9-cm"),
+        "ICD10CM" => Some("http://hl7.org/fhir/sid/icd-10-cm"),
         "ICD11" => Some("http://id.who.int/icd/release/11/mms"),
+        "ICPC2" => Some("http://hl7.org/fhir/sid/icpc-2"),
+        "RXNORM" => Some("http://www.nlm.nih.gov/research/umls/rxnorm"),
         "ATC" => Some("http://www.whocc.no/atc"),
         // openEHR code-set external ids (Support Terminology spec) and UCUM,
         // mapped to the FHIR system URIs a terminology server hosts.
@@ -530,6 +534,20 @@ mod tests {
         ];
         for (name, uri) in expected {
             assert_eq!(terminology_to_fhir_system(name), Some(uri), "{name}");
+        }
+        let clinical = [
+            ("ICD-9-CM", "http://hl7.org/fhir/sid/icd-9-cm"),
+            ("ICD10CM", "http://hl7.org/fhir/sid/icd-10-cm"),
+            ("ICPC-2", "http://hl7.org/fhir/sid/icpc-2"),
+            ("RxNorm", "http://www.nlm.nih.gov/research/umls/rxnorm"),
+        ];
+        for (name, uri) in clinical {
+            assert_eq!(terminology_to_fhir_system(name), Some(uri), "{name}");
+        }
+        // Bare `ICPC` is ambiguous (ICPC-1 vs ICPC-2); the other systems have
+        // no canonical URI in the HL7 FHIR spec.
+        for name in ["ICPC", "ICD-10-AM", "ICNP", "MedDRA", "MeSH"] {
+            assert_eq!(terminology_to_fhir_system(name), None, "{name}");
         }
         // ISO 639-2 and IANA character sets have no verified FHIR system here.
         assert_eq!(terminology_to_fhir_system("ISO_639-2"), None);
