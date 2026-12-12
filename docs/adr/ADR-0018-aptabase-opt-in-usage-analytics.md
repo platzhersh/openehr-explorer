@@ -232,7 +232,7 @@ gated; see the **Session-counter carveout** section above.
 | `template_example_shown` | yes | `format` (`json`/`xml`/`flat`/`structured`) | Example tab usage; preferred example format |
 | `template_list_sorted` | yes | `field` (`created_timestamp`/`template_id`/`concept`) | Template list sorting adoption |
 | `compose_started_from_template` | yes | — | Start of the template → composition funnel |
-| `terminology_query_run` | yes | `operation` (`lookup`/`expand`/`validate`/`subsumes`), `source` (`manual`/`example`/`deep_link`/`from_expansion`/`preset`), `outcome` (`success`/`error`), `system` (a known shortcut such as `snomed-ct`, else `other`; omitted for `expand`) | Terminology Browser usage, entry points, and failure rate |
+| `terminology_query_run` | yes | `operation` (`lookup`/`expand`/`validate`/`subsumes`), `source` (`manual`/`example`/`deep_link`/`from_expansion`/`preset`/`property`), `outcome` (`success`/`error`), `system` (a known shortcut such as `snomed-ct`, else `other`; omitted for `expand`) | Terminology Browser usage, entry points, and failure rate |
 | `terminology_server_tested` | yes | `outcome` | Terminology server configuration |
 | `terminology_template_link_followed` | yes | — | Template Bound Concepts → Terminology Browser link |
 | `template_uploaded` | yes | `outcome` | Template-management writes and failure rate |
