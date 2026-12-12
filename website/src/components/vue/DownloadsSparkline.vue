@@ -143,7 +143,7 @@ function render(rawPoints: unknown[]) {
   const first = parsed[0];
   const last = parsed.at(-1) ?? first;
   description.value = `Total downloads grew from ${first.total} on ${formatDate(first.date)} to ${last.total} on ${formatDate(last.date)}.`;
-  caption.value = `downloads since ${formatDate(first.date)}`;
+  caption.value = `downloads since ${formatDate(first.date)}${series.rescaled ? "*" : ""}`;
   rescaledNote.value = series.rescaled;
   visible.value = true;
 }
@@ -229,7 +229,7 @@ onMounted(() => {
       <span class="downloads-sparkline-caption">{{ caption }}</span>
     </div>
     <p v-if="rescaledNote" class="downloads-sparkline-note">
-      Installer downloads only; earlier history rescaled.
+      * Installers only; earlier data rescaled
     </p>
   </div>
 </template>
@@ -241,9 +241,10 @@ onMounted(() => {
   align-items: center;
 }
 .downloads-sparkline-note {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   color: var(--text-muted);
-  font-size: 0.65rem;
+  font-size: 0.58rem;
+  letter-spacing: 0.01em;
 }
 .downloads-sparkline {
   margin-top: 10px;
