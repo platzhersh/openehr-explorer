@@ -147,12 +147,12 @@ const navGroups = [
         <p><strong>Debian/Ubuntu (.deb, manual download):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.14.1_amd64.deb" }]}
+          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.14.2_amd64.deb" }]}
         />
         <p><strong>AppImage (any distro):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ cmd: "chmod +x openEHR.Explorer_0.14.1_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.14.1_amd64.AppImage" }]}
+          segments={[{ cmd: "chmod +x openEHR.Explorer_0.14.2_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.14.2_amd64.AppImage" }]}
         />
         <p>
           Both <code>.deb</code> (<code>amd64</code>, <code>arm64</code>) and <code>.AppImage</code> (<code>amd64</code>, <code>aarch64</code>) are published
@@ -186,8 +186,8 @@ const navGroups = [
           segments={[
             { cmd: "sudo pacman -S --needed webkit2gtk-4.1 gtk3 libarchive" },
             { cmd: "mkdir deb && cd deb" },
-            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.14.1/openEHR.Explorer_0.14.1_amd64.deb" },
-            { cmd: "bsdtar -xf openEHR.Explorer_0.14.1_amd64.deb" },
+            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.14.2/openEHR.Explorer_0.14.2_amd64.deb" },
+            { cmd: "bsdtar -xf openEHR.Explorer_0.14.2_amd64.deb" },
             { cmd: "sudo tar -xf data.tar.* -C /" },
           ]}
         />
@@ -205,7 +205,7 @@ const navGroups = [
           <strong>Blank window or EGL errors (Wayland / VMs such as UTM on Apple Silicon):</strong> WebKitGTK's DMA-BUF renderer can fail under Hyprland or in
           virtual machines. Disable it with:
         </p>
-        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.14.1_aarch64.AppImage" }]} />
+        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.14.2_aarch64.AppImage" }]} />
       </section>
 
       <section id="first-connection">
@@ -816,6 +816,16 @@ const navGroups = [
 
       <section id="changelog">
         <h2><a class="heading-anchor" href="#changelog">Changelog</a></h2>
+
+        <h3 id="v0-14-2"><a class="heading-anchor" href="#v0-14-2">v0.14.2 &mdash; Terminology Relations &amp; Linux Fixes</a></h3>
+        <ul>
+          <li><strong>Terminology:</strong> The concept description modal now shows parent and child codes from the terminology&rsquo;s properties table, in both the Template Browser and the Terminology Browser</li>
+          <li><strong>Terminology:</strong> UCUM and openEHR code-set ids, and LNC tags such as <code>LNC205</code>, now resolve to the right FHIR code system, so more lookups succeed</li>
+          <li><strong>Updates:</strong> On Linux systems without <code>dpkg</code>, the app no longer offers an in-app install it cannot perform</li>
+          <li><strong>Linux:</strong> Native dropdown menus in the EHR Browser and Template Browser are now styled to match the app</li>
+          <li><strong>Settings:</strong> More Settings changes are covered by the opt-in usage statistics</li>
+          <li><strong>Links:</strong> The website&rsquo;s link page previews what a deep link will open before you launch it</li>
+        </ul>
 
         <h3 id="v0-14-1"><a class="heading-anchor" href="#v0-14-1">v0.14.1 &mdash; Toolbar Icons &amp; Concept Descriptions</a></h3>
         <ul>

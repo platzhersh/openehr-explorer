@@ -27,6 +27,29 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.14.2",
+    date: "2026-12-12",
+    highlights: [
+      {
+        title: "Parent and child codes",
+        description:
+          "The concept description modal now lists a code's parent and child codes, so you can see where it sits in the terminology.",
+        tourId: "terminology",
+        routePath: "/terminology",
+      },
+      {
+        title: "More terminology lookups succeed",
+        description:
+          "UCUM units, openEHR code sets and LOINC (LNC) tags now map to the right FHIR code system.",
+      },
+      {
+        title: "Linux polish",
+        description:
+          "Dropdown menus match the app's styling, and the updater no longer offers an in-app install on systems without dpkg.",
+      },
+    ],
+  },
+  {
     version: "0.14.1",
     date: "2026-12-11",
     highlights: [
