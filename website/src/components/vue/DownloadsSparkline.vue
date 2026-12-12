@@ -7,7 +7,8 @@
 // vanilla-JS IIFE that used to live at the bottom of index.html.
 import { computed, onMounted, ref } from "vue";
 
-const HISTORY_URL = "https://raw.githubusercontent.com/platzhersh/openehr-explorer/data/docs/downloads-history.json";
+const HISTORY_URL =
+  "https://raw.githubusercontent.com/platzhersh/openehr-explorer/data/docs/downloads-history.json";
 // A couple of days of noisy, near-flat snapshots isn't a curve worth
 // showing — wait for more than 3 days of history before the sparkline
 // appears.
@@ -32,6 +33,7 @@ const linePath = ref("");
 const areaPath = ref("");
 const description = ref("");
 const caption = ref("");
+const rescaledNote = ref(false);
 const points = ref<Point[]>([]);
 const coords = ref<Coord[]>([]);
 const hoverIndex = ref<number | null>(null);
@@ -73,7 +75,12 @@ function buildPaths(pts: Coord[]) {
 // can't be misread as DD/MM vs MM/DD. Parsed and formatted in UTC so the
 // day never shifts with the visitor's timezone; falls back to the raw
 // string if it isn't a valid date.
-const dateFormat = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
 function formatDate(iso: string): string {
   const date = new Date(`${iso}T00:00:00Z`);
   // JS rolls impossible dates over (2026-02-30 becomes 2 March), so also
@@ -91,17 +98,39 @@ function isWellFormedPoint(value: unknown): value is Point {
   return typeof point?.date === "string" && Number.isFinite(point?.total);
 }
 
-// Only entries with an `installers` figure are plotted: older snapshots only
-// have the all-assets `total`, which included updater traffic (latest.json,
-// .sig) and is not comparable. The curve reappears once enough installer-only
-// snapshots have accumulated (see MIN_POINTS).
+// Snapshots from before the installers-only count only have `total`, which
+// also counted updater traffic (latest.json, .sig) and CI downloads. To keep
+// the long history, those entries are rescaled by the installers/total ratio
+// of the first snapshot that has both, so the curve joins up at the switch.
+// It is an estimate (flagged by the footnote), not a recorded figure.
+interface Entry {
+  date?: unknown;
+  total?: unknown;
+  installers?: unknown;
+}
+
+function toSeries(rawPoints: unknown[]): { points: unknown[]; rescaled: boolean } {
+  const entries = rawPoints as Entry[];
+  const switchIndex = entries.findIndex((e) => Number.isFinite(e?.installers));
+  // No installer figures recorded yet: plot the old totals unchanged.
+  if (switchIndex === -1)
+    return { points: entries.map((e) => ({ date: e?.date, total: e?.total })), rescaled: false };
+
+  const first = entries[switchIndex];
+  const ratio =
+    Number.isFinite(first.total) && (first.total as number) > 0
+      ? (first.installers as number) / (first.total as number)
+      : 1;
+  const points = entries.map((e, i) => ({
+    date: e?.date,
+    total: i < switchIndex ? Math.round((e?.total as number) * ratio) : e?.installers,
+  }));
+  return { points, rescaled: switchIndex > 0 };
+}
+
 function render(rawPoints: unknown[]) {
-  const parsed = rawPoints
-    .map((entry) => {
-      const e = entry as { date?: unknown; installers?: unknown } | null;
-      return { date: e?.date, total: e?.installers };
-    })
-    .filter(isWellFormedPoint);
+  const series = toSeries(rawPoints);
+  const parsed = series.points.filter(isWellFormedPoint);
   if (parsed.length < MIN_POINTS) return;
 
   const pointCoords = buildCoords(parsed);
@@ -115,6 +144,7 @@ function render(rawPoints: unknown[]) {
   const last = parsed.at(-1) ?? first;
   description.value = `Total downloads grew from ${first.total} on ${formatDate(first.date)} to ${last.total} on ${formatDate(last.date)}.`;
   caption.value = `downloads since ${formatDate(first.date)}`;
+  rescaledNote.value = series.rescaled;
   visible.value = true;
 }
 
@@ -151,50 +181,70 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="downloads-sparkline" v-show="visible">
-    <div class="downloads-sparkline-plot">
-      <svg
-        viewBox="0 0 120 28"
-        preserveAspectRatio="none"
-        role="img"
-        aria-labelledby="downloads-sparkline-desc"
-        @pointermove="onPointerMove"
-        @pointerleave="clearHover"
-        @pointercancel="clearHover"
-      >
-        <desc id="downloads-sparkline-desc">{{ description }}</desc>
-        <path class="downloads-sparkline-area" :d="areaPath"></path>
-        <path class="downloads-sparkline-line" :d="linePath"></path>
-        <g v-if="hovered">
-          <line
-            class="downloads-sparkline-cursor"
-            :x1="hovered.coord.x"
-            :x2="hovered.coord.x"
-            y1="0"
-            :y2="HEIGHT"
-          ></line>
-          <circle class="downloads-sparkline-dot" :cx="hovered.coord.x" :cy="hovered.coord.y" r="2.5"></circle>
-        </g>
-        <!-- Transparent hit area: the paths alone leave gaps above the
+  <div class="downloads-sparkline-wrap" v-show="visible">
+    <div class="downloads-sparkline">
+      <div class="downloads-sparkline-plot">
+        <svg
+          viewBox="0 0 120 28"
+          preserveAspectRatio="none"
+          role="img"
+          aria-labelledby="downloads-sparkline-desc"
+          @pointermove="onPointerMove"
+          @pointerleave="clearHover"
+          @pointercancel="clearHover"
+        >
+          <desc id="downloads-sparkline-desc">{{ description }}</desc>
+          <path class="downloads-sparkline-area" :d="areaPath"></path>
+          <path class="downloads-sparkline-line" :d="linePath"></path>
+          <g v-if="hovered">
+            <line
+              class="downloads-sparkline-cursor"
+              :x1="hovered.coord.x"
+              :x2="hovered.coord.x"
+              y1="0"
+              :y2="HEIGHT"
+            ></line>
+            <circle
+              class="downloads-sparkline-dot"
+              :cx="hovered.coord.x"
+              :cy="hovered.coord.y"
+              r="2.5"
+            ></circle>
+          </g>
+          <!-- Transparent hit area: the paths alone leave gaps above the
              curve where pointermove would never fire. -->
-        <rect class="downloads-sparkline-hit" x="0" y="0" :width="WIDTH" :height="HEIGHT"></rect>
-      </svg>
-      <output
-        v-if="hovered"
-        class="downloads-sparkline-tooltip"
-        :class="{ 'is-below': tooltipBelow }"
-        :style="{ left: `${(hovered.coord.x / WIDTH) * 100}%` }"
-      >
-        <strong>{{ hovered.point.total.toLocaleString() }}</strong>
-        <span aria-hidden="true">·</span>
-        <span>{{ formatDate(hovered.point.date) }}</span>
-      </output>
+          <rect class="downloads-sparkline-hit" x="0" y="0" :width="WIDTH" :height="HEIGHT"></rect>
+        </svg>
+        <output
+          v-if="hovered"
+          class="downloads-sparkline-tooltip"
+          :class="{ 'is-below': tooltipBelow }"
+          :style="{ left: `${(hovered.coord.x / WIDTH) * 100}%` }"
+        >
+          <strong>{{ hovered.point.total.toLocaleString() }}</strong>
+          <span aria-hidden="true">·</span>
+          <span>{{ formatDate(hovered.point.date) }}</span>
+        </output>
+      </div>
+      <span class="downloads-sparkline-caption">{{ caption }}</span>
     </div>
-    <span class="downloads-sparkline-caption">{{ caption }}</span>
+    <p v-if="rescaledNote" class="downloads-sparkline-note">
+      Installer downloads only; earlier history rescaled.
+    </p>
   </div>
 </template>
 
 <style>
+.downloads-sparkline-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.downloads-sparkline-note {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.65rem;
+}
 .downloads-sparkline {
   margin-top: 10px;
   display: inline-flex;
