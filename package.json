@@ -51,7 +51,7 @@
     "@axe-core/playwright": "4.14.0",
     "@storybook/addon-a11y": "10.6.6",
     "@storybook/addon-docs": "10.6.6",
-    "@storybook/addon-vitest": "10.6.6",
+    "@storybook/addon-vitest": "11.0.2",
     "@storybook/vue3-vite": "10.6.6",
     "@tauri-apps/cli": "2.13.0",
     "@vitejs/plugin-vue": "6.1.1",
