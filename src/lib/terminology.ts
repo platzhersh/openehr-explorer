@@ -76,6 +76,21 @@ export interface TerminologyProperty {
   value: string;
 }
 
+/** `$lookup` properties whose value is always another concept's code, whatever the system. */
+const CODE_VALUED_PROPERTIES = new Set(["parent", "child", "subsumedBy", "subsumes"]);
+
+/**
+ * Whether a `$lookup` property value can be followed with another `$lookup`.
+ * The backend flattens values to strings, so a code is recognised by property
+ * name (parent/child/...) or by being purely numeric (SNOMED CT attribute
+ * values); booleans and free text such as `normalForm` stay plain text.
+ */
+export function isLookupableProperty(prop: TerminologyProperty): boolean {
+  const value = prop.value.trim();
+  if (!value || /\s/.test(value)) return false;
+  return CODE_VALUED_PROPERTIES.has(prop.code) || /^\d+$/.test(value);
+}
+
 export interface CodeDescription {
   system: string;
   code: string;
