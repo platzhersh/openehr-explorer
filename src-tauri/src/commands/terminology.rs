@@ -19,16 +19,41 @@ impl Default for TerminologyCache {
     }
 }
 
-/// Maps common terminology identifiers to their FHIR CodeSystem URIs
+/// Maps common terminology identifiers to their FHIR CodeSystem URIs.
+///
+/// Identifiers come from openEHR `TERMINOLOGY_ID`s, which may carry a version
+/// (`SNOMED-CT(2003)`, `LNC205`) and are spelled inconsistently across
+/// templates. Matching ignores the `(version)` suffix, case, and `-`/`_`/space
+/// separators, so `SNOMED-CT(2003)`, `snomed_ct` and `SNOMED CT` all resolve.
 fn terminology_to_fhir_system(terminology: &str) -> Option<&'static str> {
-    match terminology.to_uppercase().as_str() {
-        "SNOMED-CT" | "SNOMED" | "SCT" => Some("http://snomed.info/sct"),
+    let unversioned = terminology.split('(').next().unwrap_or(terminology);
+    let key: String = unversioned
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '.')
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    // openEHR templates tag LOINC as `LNC` or `LNC<version>` (e.g. `LNC205` =
+    // LOINC 2.05); the FHIR CodeSystem is always `http://loinc.org`.
+    if let Some(rest) = key.strip_prefix("LNC") {
+        if rest.chars().all(|c| c.is_ascii_digit() || c == '.') {
+            return Some("http://loinc.org");
+        }
+    }
+    match key.as_str() {
+        "SNOMEDCT" | "SNOMED" | "SCT" => Some("http://snomed.info/sct"),
         "LOINC" => Some("http://loinc.org"),
-        "ICD-10" | "ICD10" => Some("http://hl7.org/fhir/sid/icd-10"),
-        "ICD-11" | "ICD11" => Some("http://id.who.int/icd/release/11/mms"),
+        "ICD10" => Some("http://hl7.org/fhir/sid/icd-10"),
+        "ICD11" => Some("http://id.who.int/icd/release/11/mms"),
         "ATC" => Some("http://www.whocc.no/atc"),
         _ => None,
     }
+}
+
+/// Error text for a non-success terminology response. Names the CodeSystem URI
+/// (or ValueSet) that was actually requested, so "CodeSystem not found" is traceable to the
+/// identifier the app sent (and to whether it was mapped).
+fn terminology_http_error(status: u16, requested_system: &str, body: &str) -> String {
+    format!("Terminology server returned HTTP {status} for `{requested_system}`: {body}")
 }
 
 /// A single `Parameters.parameter` entry from a FHIR terminology response.
@@ -246,9 +271,10 @@ pub async fn describe_code(
     let client = terminology_client();
     let resp = send_instrumented(&app, &client, client.get(&url)).await?;
     if !resp.is_success {
-        return Err(format!(
-            "Terminology server returned HTTP {}: {}",
-            resp.status, resp.body
+        return Err(terminology_http_error(
+            resp.status,
+            &fhir_system,
+            &resp.body,
         ));
     }
 
@@ -338,10 +364,7 @@ pub async fn expand_valueset(
     let client = terminology_client();
     let resp = send_instrumented(&app, &client, client.get(&url)).await?;
     if !resp.is_success {
-        return Err(format!(
-            "Terminology server returned HTTP {}: {}",
-            resp.status, resp.body
-        ));
+        return Err(terminology_http_error(resp.status, &value_set, &resp.body));
     }
 
     parse_expansion(&resp.body)
@@ -402,9 +425,10 @@ pub async fn validate_code(
     let client = terminology_client();
     let resp = send_instrumented(&app, &client, client.get(&url)).await?;
     if !resp.is_success {
-        return Err(format!(
-            "Terminology server returned HTTP {}: {}",
-            resp.status, resp.body
+        return Err(terminology_http_error(
+            resp.status,
+            &fhir_system,
+            &resp.body,
         ));
     }
 
@@ -453,9 +477,10 @@ pub async fn test_subsumption(
     let client = terminology_client();
     let resp = send_instrumented(&app, &client, client.get(&url)).await?;
     if !resp.is_success {
-        return Err(format!(
-            "Terminology server returned HTTP {}: {}",
-            resp.status, resp.body
+        return Err(terminology_http_error(
+            resp.status,
+            &fhir_system,
+            &resp.body,
         ));
     }
 
@@ -476,7 +501,31 @@ mod tests {
             terminology_to_fhir_system("loinc"),
             Some("http://loinc.org")
         );
+        for alias in ["LNC", "LNC205", "lnc2.71", "LNC205(2.05)"] {
+            assert_eq!(terminology_to_fhir_system(alias), Some("http://loinc.org"));
+        }
+        assert_eq!(terminology_to_fhir_system("LNCX"), None);
+        for alias in ["SNOMED-CT(2003)", "SNOMED_CT", "snomed ct", "SNOMEDCT"] {
+            assert_eq!(
+                terminology_to_fhir_system(alias),
+                Some("http://snomed.info/sct")
+            );
+        }
+        assert_eq!(
+            terminology_to_fhir_system("ICD-10"),
+            Some("http://hl7.org/fhir/sid/icd-10")
+        );
+        // Distinct code systems must not collapse into ICD-10.
+        assert_eq!(terminology_to_fhir_system("ICD-10-AM"), None);
         assert_eq!(terminology_to_fhir_system("local"), None);
+    }
+
+    #[test]
+    fn http_error_names_requested_system() {
+        let msg = terminology_http_error(422, "LNC205", "CodeSystem not found");
+        assert!(msg.contains("HTTP 422"));
+        assert!(msg.contains("`LNC205`"));
+        assert!(msg.contains("CodeSystem not found"));
     }
 
     #[test]
