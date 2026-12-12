@@ -204,6 +204,7 @@ flowchart TB
 |---|---|
 | **Frontend (webview)** | Presentation, navigation, client state; no direct CDR access |
 | **Rust core** | CDR communication, persistence, secrets, native integration, instrumentation |
+| **Web demo** (`VITE_TARGET=web`) | The same Vue app built for the browser and served at `/try`; `src/lib/demo-ipc.ts` replaces the Tauri backend with the synthetic dataset in `src/lib/demo-fixtures.ts`, shared with Storybook ([ADR-0036](../adr/ADR-0036-browser-only-web-demo.md)) |
 | **Website** (`website/`) | Static marketing + documentation site; shares the Storybook bundle ([ADR-0026](../adr/ADR-0026-shared-storybook-app-and-website.md)); not part of the shipped app |
 | **CI/CD & packaging** (`.github/workflows`, `packaging/`, `scripts/`) | Build, sign, publish, and update-manifest pipelines |
 

@@ -28,6 +28,8 @@ import { useDeepLinkStore } from "./stores/deepLink";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import FeatureTourOverlay from "./components/FeatureTourOverlay.vue";
 import WhatsNewModal from "./components/WhatsNewModal.vue";
+import DemoBanner from "./components/DemoBanner.vue";
+import { IS_DEMO } from "./lib/demo";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { reportFailure } from "./lib/failureReport";
 
@@ -384,7 +386,8 @@ watch(
       <AppSidebar />
     </aside>
     <div class="app-content-area">
-      <UpdateNotification />
+      <DemoBanner v-if="IS_DEMO" />
+      <UpdateNotification v-if="!IS_DEMO" />
       <main class="app-main">
         <router-view />
       </main>
