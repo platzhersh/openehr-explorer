@@ -177,7 +177,8 @@ const navGroups = [
         />
         <p>
           <strong>Interim: install the release <code>.deb</code> directly.</strong> This unpacks the same files the AUR package will install. It is not tracked
-          by <code>pacman</code>, so updates are manual (repeat with the new version) and removal is manual too. Use <code>amd64</code> on x86_64 or{" "}
+          by <code>pacman</code>, so updates are manual (repeat with the new version) and removal is manual too. Because there is no <code>dpkg</code> on Arch, the in-app
+          updater can&rsquo;t install updates there: the update banner tells you to update through your package manager instead. Use <code>amd64</code> on x86_64 or{" "}
           <code>arm64</code> on aarch64 (<code>uname -m</code>); arm64 packages exist from the first release that ships ARM64 builds.
         </p>
         <CodeBlock

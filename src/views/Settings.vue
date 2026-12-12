@@ -207,7 +207,12 @@ function viewWhatsNew() {
           >
             Update available: v{{ updateStore.update.version }} (current: v{{
               updateStore.update.currentVersion
-            }}). See the banner above to download it.
+            }}).
+            {{
+              updateStore.canSelfUpdate
+                ? "See the banner above to download it."
+                : "Update through your package manager, or reinstall the latest release."
+            }}
           </p>
           <p v-else-if="updateStore.status === 'error'" class="form-help update-status error">
             Update check failed: {{ updateStore.error }}

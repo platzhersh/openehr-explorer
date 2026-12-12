@@ -169,6 +169,31 @@ fn get_linux_distro() -> Option<String> {
     parse_os_release_id(&content)
 }
 
+/// Whether `dpkg` is on `PATH` (an executable file in any `PATH` entry).
+fn dpkg_on_path(path: &std::ffi::OsStr) -> bool {
+    std::env::split_paths(path).any(|dir| dir.join("dpkg").is_file())
+}
+
+/// Decide if the in-app updater can install an update on this system.
+/// On Linux the updater's `.deb` flow shells out to `dpkg` (via pkexec), so a
+/// `.deb`-built binary on a non-Debian system (e.g. Omarchy/Arch via the AUR
+/// package) would fail. AppImages self-replace and never need dpkg.
+fn self_update_supported(is_linux: bool, is_appimage: bool, has_dpkg: bool) -> bool {
+    !is_linux || is_appimage || has_dpkg
+}
+
+/// Whether the in-app "Download & Install" can work here; when `false` the UI
+/// tells the user to update through their package manager instead.
+#[tauri::command]
+fn can_self_update() -> bool {
+    let has_dpkg = std::env::var_os("PATH").is_some_and(|p| dpkg_on_path(&p));
+    self_update_supported(
+        cfg!(target_os = "linux"),
+        std::env::var_os("APPIMAGE").is_some(),
+        has_dpkg,
+    )
+}
+
 /// Initialize and run the desktop app, migrating stored credentials and loading
 /// panic-reporting consent from settings. Flush pending analytics events on exit.
 /// The caller must enter a Tokio runtime for the Aptabase plugin's background work.
@@ -247,6 +272,7 @@ pub fn run() {
             // App
             get_app_version,
             get_linux_distro,
+            can_self_update,
             // Server
             server::list_server_profiles,
             server::save_server_profile,
@@ -347,6 +373,14 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn self_update_needs_dpkg_only_on_non_appimage_linux() {
+        assert!(self_update_supported(false, false, false)); // macOS/Windows
+        assert!(self_update_supported(true, true, false)); // AppImage
+        assert!(self_update_supported(true, false, true)); // Debian/Ubuntu
+        assert!(!self_update_supported(true, false, false)); // Arch/Omarchy .deb binary
+    }
 
     /// `about_metadata` decodes the bundled PNG into an `Image` at runtime
     /// (via the `image-png` feature); this guards against the icon file
