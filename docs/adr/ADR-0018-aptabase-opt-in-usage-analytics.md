@@ -237,12 +237,14 @@ gated; see the **Session-counter carveout** section above.
 | `terminology_template_link_followed` | yes | — | Template Bound Concepts → Terminology Browser link |
 | `template_uploaded` | yes | `outcome` | Template-management writes and failure rate |
 | `template_lifecycle_changed` | yes | `action` (`delete`/`retire`/`unretire`), `outcome` | Template lifecycle management |
-| `settings_saved` | yes | `check_updates_on_startup`, `tours_enabled`, `custom_terminology_server` (each `yes`/`no`; resulting state, never the URL) | Which settings people run with |
+| `settings_saved` | yes | `check_updates_on_startup`, `tours_enabled`, `custom_terminology_server`, `send_user_agent`, `snippet_attribution`, `analytics_enabled` (each `yes`/`no`; resulting state, never the URL) | Which settings people run with |
+| `settings_save_failed` | yes | none | Whether saving settings fails |
+| `settings_config_dir_opened` | yes | none | Whether people open the config folder |
 | `update_check_completed` | yes | `source`, `result` (`available`/`up_to_date`/`error`/`unknown`) | Manual update-check outcome |
 | `update_install_clicked` | yes | `from_version`, `to_version` (version strings) | Update funnel: Download & Install clicked (fired before the download starts) |
 | `app_updated` | yes | `from_version`, `to_version` (version strings) | Update funnel: first launch after a version change; not sent on fresh install or same-version relaunch |
 | `tour_started` | yes | `tour_id` | Tour completion-rate denominator |
-| `documentation_opened` | yes | — | Docs engagement (shortcut + sidebar) |
+| `documentation_opened` | yes | — | Docs engagement (shortcut + sidebar + Settings terminology link) |
 | `inspector_toggled` | yes | `state` (`collapsed`/`half`/`expanded`) | Request-inspector usage |
 | `sandbox_preset_used` | yes | `preset`: fixed preset id; `via`: `link`/`menu`/`welcome` | Which sandboxes get used, and whether people arrive by a deep link, the Add Server menu or the empty-state card (OEH-175) |
 | `inspector_snippet_copied` | yes | `language`: curl \| oehrpy \| requests \| fetch | "Copy as code" usage |
