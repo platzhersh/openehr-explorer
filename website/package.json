@@ -18,6 +18,7 @@
   "dependencies": {
     "@astrojs/vue": "7.1.6",
     "astro": "7.4.14",
+    "openehr-aql-editor": "file:../packages/aql-editor",
     "turndown": "7.2.5",
     "vue": "3.5.47"
   },

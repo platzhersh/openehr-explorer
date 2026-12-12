@@ -7,7 +7,7 @@ import Logo from "./Logo.astro";
 import GithubIcon from "./GithubIcon.astro";
 
 interface Props {
-  current: "home" | "docs" | "compare" | "brand-kit" | "privacy" | "open" | "q";
+  current: "home" | "docs" | "compare" | "brand-kit" | "privacy" | "open" | "q" | "editor";
 }
 
 const { current } = Astro.props;
@@ -38,6 +38,7 @@ const homeHref = current === "home" ? "" : `${BASE}index.html`;
       <a href={`${homeHref}#features`}>Features</a>
       <a href={`${homeHref}#quickstart`}>Quick Start</a>
       <a href={`${BASE}docs.html`} class:list={[isActive("docs")]}>Docs</a>
+      <a href={`${BASE}editor.html`} class:list={[isActive("editor")]}>AQL Editor</a>
       <a href={`${BASE}compare.html`} class:list={[isActive("compare")]}>Compare</a>
       <a href={`${BASE}brand-kit.html`} class:list={[isActive("brand-kit")]}>Brand Kit</a>
       <a href="https://github.com/platzhersh/openehr-explorer" class="github-pill" target="_blank" rel="noopener noreferrer">

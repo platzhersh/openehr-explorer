@@ -1,0 +1,274 @@
+---
+import Layout from "../layouts/Layout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import SimpleFooter from "../components/SimpleFooter.astro";
+
+// See SiteHeader.astro for why the base prefix is needed.
+const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
+---
+
+<Layout
+  title="Online AQL editor for openEHR - openEHR Explorer"
+  description="Write and format openEHR AQL queries in the browser, with syntax highlighting and archetype path completion. Open the query in openEHR Explorer to run it."
+  path="editor.html"
+  keywords="AQL editor, openEHR, Archetype Query Language, online, format AQL"
+>
+  <SiteHeader current="editor" />
+
+  <div class="container">
+    <div class="page-title">
+      <h1>Online AQL editor</h1>
+      <p>
+        Write openEHR AQL with syntax highlighting and completion, then open it in openEHR Explorer to run it
+        against your CDR. Nothing you type leaves your browser. This page can't run queries.
+      </p>
+    </div>
+
+    <section>
+      <div class="toolbar" role="toolbar" aria-label="Editor actions">
+        <a id="open-app" class="btn-link primary" href="openehr-explorer://">Open in openEHR Explorer</a>
+        <button id="format" type="button" class="btn-link">Format</button>
+        <button id="copy-link" type="button" class="btn-link">Copy share link</button>
+        <button id="copy" type="button" class="btn-link">Copy query</button>
+        <label class="btn-link file">
+          Add Web Template…
+          <input id="templates" type="file" accept="application/json,.json" multiple hidden />
+        </label>
+      </div>
+
+      <div id="editor" class="editor" aria-label="AQL query"></div>
+      <p id="status" class="hint" role="status"></p>
+
+      <p class="hint">
+        <kbd>Shift</kbd>+<kbd>Alt</kbd>+<kbd>F</kbd> formats. Type <code>e/</code> after an alias for path
+        suggestions; add a Web Template (JSON, as served by your CDR) to complete archetype paths. “Open in
+        openEHR Explorer” needs the <a href={`${BASE}docs.html#installation`}>desktop app</a>; it asks before
+        it replaces the editor text and never runs the query. <a href={`${BASE}docs.html#deep-links`}>How links work</a>
+      </p>
+      <p class="hint">
+        The editor is also an npm package:{" "}
+        <code>npm install openehr-aql-editor</code>.{" "}
+        <a href="https://github.com/platzhersh/openehr-explorer/tree/main/packages/aql-editor">Documentation</a>
+      </p>
+    </section>
+  </div>
+
+  <SimpleFooter />
+</Layout>
+
+<script>
+  import { createAqlEditor } from "openehr-aql-editor";
+  import { buildOpenQueryLink, buildShareUrl, decodeSharedQuery, payloadFromHash } from "../../../src/lib/shareLink";
+
+  const EXAMPLE = [
+    "SELECT",
+    "  e/ehr_id/value AS ehr_id,",
+    "  c/uid/value AS composition_id,",
+    "  c/name/value AS name",
+    "FROM EHR e",
+    "  CONTAINS COMPOSITION c",
+    "ORDER BY c/name/value ASC",
+    "LIMIT 10",
+  ].join("\n");
+
+  const $ = (id: string) => document.getElementById(id)!;
+  const status = $("status");
+  const openApp = $("open-app") as HTMLAnchorElement;
+  const DRAFT_KEY = "openehr-explorer.editor-draft";
+
+  function say(text: string) {
+    status.textContent = text;
+  }
+
+  function refreshOpenLink() {
+    const link = buildOpenQueryLink({ aql: editor.getValue() }, "editor");
+    // A too-long query can't travel in a link; the share link / copy still work.
+    openApp.toggleAttribute("aria-disabled", !link);
+    openApp.href = link ?? "#";
+    openApp.title = link ? "" : "The query is too long for an app link. Copy it instead.";
+  }
+
+  let saveTimer: number | undefined;
+  const editor = createAqlEditor($("editor"), {
+    value: "",
+    onChange(value) {
+      refreshOpenLink();
+      window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(() => {
+        try {
+          localStorage.setItem(DRAFT_KEY, value);
+        } catch {
+          // Storage can be blocked; the draft is a convenience only.
+        }
+      }, 400);
+    },
+  });
+
+  async function loadInitial() {
+    const shared = await decodeSharedQuery(payloadFromHash(window.location.hash));
+    if (shared) {
+      editor.setValue(shared.aql);
+      return;
+    }
+    let draft: string | null = null;
+    try {
+      draft = localStorage.getItem(DRAFT_KEY);
+    } catch {
+      draft = null;
+    }
+    editor.setValue(draft?.trim() ? draft : EXAMPLE);
+    refreshOpenLink();
+  }
+  void loadInitial();
+
+  openApp.addEventListener("click", (event) => {
+    if (openApp.hasAttribute("aria-disabled")) {
+      event.preventDefault();
+      say("The query is too long for an app link. Use “Copy query” and paste it into the app.");
+      return;
+    }
+    say("If nothing happens, openEHR Explorer isn't installed yet. See the install link below.");
+  });
+
+  $("format").addEventListener("click", () => {
+    editor.format();
+    editor.focus();
+  });
+
+  async function copy(text: string, done: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      say(done);
+    } catch {
+      say("Copy failed. Select the text and copy it manually.");
+    }
+  }
+  $("copy").addEventListener("click", () => void copy(editor.getValue(), "Query copied."));
+  $("copy-link").addEventListener("click", async () => {
+    try {
+      const url = await buildShareUrl({ aql: editor.getValue() });
+      await copy(url, "Share link copied. The query is in the link, not on a server.");
+    } catch {
+      say("This query is too long for a share link. Use “Copy query”.");
+    }
+  });
+
+  const templates: Record<string, unknown>[] = [];
+  $("templates").addEventListener("change", async (event) => {
+    const input = event.target as HTMLInputElement;
+    let added = 0;
+    for (const file of Array.from(input.files ?? [])) {
+      try {
+        const json = JSON.parse(await file.text());
+        if (json && typeof json === "object") {
+          templates.push(json as Record<string, unknown>);
+          added++;
+        }
+      } catch {
+        // Reported below.
+      }
+    }
+    input.value = "";
+    editor.setWebTemplates(templates);
+    say(
+      added > 0
+        ? `${templates.length} Web Template(s) loaded for path completion. They stay in your browser.`
+        : "That file isn't a Web Template (JSON).",
+    );
+  });
+
+  window.addEventListener("hashchange", () => void loadInitial());
+</script>
+
+<style>
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 0 24px 64px;
+  }
+  .page-title {
+    padding: 56px 0 16px;
+  }
+  .page-title h1 {
+    font-size: 32px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+  .page-title p,
+  .hint {
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+  .hint {
+    margin-top: 12px;
+  }
+  .toolbar {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 0 0 16px;
+  }
+  .editor {
+    /* Same palette names as the app, so the editor theme picks them up. */
+    --color-bg: var(--code-bg);
+    --color-bg-secondary: var(--bg-secondary);
+    --color-text: var(--text);
+    --color-text-secondary: var(--text-secondary);
+    --color-text-muted: var(--text-muted);
+    --color-primary: var(--primary);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
+    --color-error: var(--error);
+    height: 380px;
+    min-height: 160px;
+    resize: vertical;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--code-bg);
+  }
+  .editor :global(.cm-editor) {
+    height: 100%;
+  }
+  .editor :global(.cm-scroller) {
+    overflow: auto;
+  }
+  .btn-link {
+    display: inline-block;
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    text-decoration: none;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-link:hover {
+    border-color: var(--primary-dim);
+  }
+  .btn-link.primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #000;
+  }
+  .btn-link[aria-disabled] {
+    opacity: 1;
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text-secondary);
+    cursor: not-allowed;
+  }
+  .file:focus-within {
+    outline: 2px solid var(--primary);
+  }
+  kbd {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+</style>

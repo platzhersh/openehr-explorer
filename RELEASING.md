@@ -248,6 +248,20 @@ the release notes. For a flagged file, submit a false-positive report to that
 vendor with the SHA-256 and the VirusTotal report link, and record the vendor,
 date and reply in the tracking issue (OEH-129), then re-scan after a few days.
 
+## The `openehr-aql-editor` npm package
+
+Versioned independently of the app (ADR-0038). To release: bump `version` in `packages/aql-editor/package.json`,
+merge to `main`, then tag and push:
+
+```bash
+git tag aql-editor-v0.1.0
+git push origin aql-editor-v0.1.0
+```
+
+`aql-editor-publish.yml` checks that the tag matches the package version, builds, and runs
+`npm publish --provenance`. The site at `/editor.html` always uses the package source from the same commit, so it
+needs no release.
+
 ## Required secrets
 
 Most of the pipeline degrades gracefully (skips the optional step) if a
@@ -262,6 +276,7 @@ secret isn't configured, rather than failing the release:
 | `HOMEBREW_TAP_TOKEN` | Publishing the Homebrew Cask | `publish-homebrew-cask` skips with a notice |
 | `SCOOP_BUCKET_TOKEN` | Publishing the Scoop manifest | `publish-scoop-bucket` skips with a notice |
 | `WINGET_TOKEN` | Publishing the WinGet manifest | `winget.yml` job condition is false; nothing runs |
+| `NPM_TOKEN` | Publishing the `openehr-aql-editor` npm package ([ADR-0038](docs/adr/ADR-0038-aql-editor-npm-package-and-online-editor.md)) | `aql-editor-publish.yml` fails at the publish step; the app release is unaffected |
 | `VT_API_KEY` | VirusTotal scan of Windows installers | Scan step is skipped (only runs on tag pushes anyway) |
 
 None of these being unset blocks a release from happening — they only widen

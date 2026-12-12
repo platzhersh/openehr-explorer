@@ -56,6 +56,11 @@ jobs:
       - run: npm run test
       - run: npm run build
 
+      # The standalone editor package (ADR-0038): build it and check what would be published.
+      - run: npm run build:aql-editor
+      - run: npm pack --dry-run
+        working-directory: packages/aql-editor
+
       # Storybook (see ADR-0026) also renders website/'s Vue components
       # directly off disk via this project's own Vite/Vue plugin — it
       # never imports Astro itself. But Vite's TS transform still resolves

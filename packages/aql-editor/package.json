@@ -1,0 +1,41 @@
+{
+  "name": "openehr-aql-editor",
+  "version": "0.1.0",
+  "description": "AQL (openEHR Archetype Query Language) editor for the browser: CodeMirror 6 with syntax highlighting, keyword and archetype-path completion, and a formatter. Extracted from openEHR Explorer.",
+  "keywords": ["openehr", "aql", "editor", "codemirror", "codemirror6"],
+  "license": "Apache-2.0",
+  "homepage": "https://openehr-explorer.dev/editor.html",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/platzhersh/openehr-explorer",
+    "directory": "packages/aql-editor"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/types/packages/aql-editor/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/packages/aql-editor/src/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-sql": "6.10.0",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "@lezer/highlight": "1.2.5"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
