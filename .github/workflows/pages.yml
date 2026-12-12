@@ -50,27 +50,59 @@ jobs:
       # version listed in website/store-versions.txt is copied from its
       # release into the site and served directly from
       # https://openehr-explorer.dev/downloads/<version>/. See RELEASING.md.
+      #
+      # Every `gh release download` increments the asset's public
+      # download_count (the README/website badge and the downloads sparkline),
+      # so this step must not download on every run: it is skipped on PRs
+      # (nothing is deployed there) and the installers are cached in
+      # website/.store-installers, so each file is fetched once per version.
+      - name: Restore Microsoft Store installers cache
+        if: github.event_name != 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: website/.store-installers
+          key: store-installers-${{ github.run_id }}
+          restore-keys: store-installers-
+
       - name: Add Microsoft Store installers
+        id: store
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          echo "downloaded=false" >> "$GITHUB_OUTPUT"
           grep -vE '^\s*(#|$)' store-versions.txt | while read -r version; do
+            cache="${PWD}/.store-installers/${version}"
             dir="dist/downloads/${version}"
             mkdir -p "$dir"
-            # The version is listed in the release-prep PR, before the tag's
-            # release exists. Skip it (with a warning) until then, so that PR
-            # and the deploy after merging it don't fail; re-run this workflow
-            # once the release is published.
-            if ! gh release download "v${version}" --pattern '*_x64_en-US.msi' --pattern '*_x64-setup.exe' --dir "$dir"; then
-              echo "::warning::v${version} has no published release with an MSI and setup.exe yet; skipped. Re-run this workflow after the release is published."
-              rmdir "$dir" 2>/dev/null || true
-              continue
+            if ! ls "$cache"/*.msi "$cache"/*-setup.exe > /dev/null 2>&1; then
+              mkdir -p "$cache"
+              # The version is listed in the release-prep PR, before the tag's
+              # release exists. Skip it (with a warning) until then, so that PR
+              # and the deploy after merging it don't fail; re-run this workflow
+              # once the release is published.
+              if ! gh release download "v${version}" --pattern '*_x64_en-US.msi' --pattern '*_x64-setup.exe' --dir "$cache"; then
+                echo "::warning::v${version} has no published release with an MSI and setup.exe yet; skipped. Re-run this workflow after the release is published."
+                rm -rf "$cache" "$dir"
+                continue
+              fi
+              echo "downloaded=true" >> "$GITHUB_OUTPUT"
             fi
-            ls "$dir"/*.msi "$dir"/*-setup.exe > /dev/null
+            ls "$cache"/*.msi "$cache"/*-setup.exe > /dev/null
+            cp "$cache"/*.msi "$cache"/*-setup.exe "$dir"/
             sha256sum "$dir"/*.msi "$dir"/*-setup.exe
           done
+
+      # Only save when something new was downloaded; the unique key lets a
+      # newly published version be added to an existing cache.
+      - name: Save Microsoft Store installers cache
+        if: github.event_name != 'pull_request' && steps.store.outputs.downloaded == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: website/.store-installers
+          key: store-installers-${{ github.run_id }}
 
       - name: Upload Pages artifact
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
