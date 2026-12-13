@@ -3,24 +3,40 @@
 //! Request Inspector. No tool writes to a CDR or returns credentials.
 
 use rmcp::{
-    handler::server::{router::tool::ToolRouter, wrapper::Parameters},
-    model::{CallToolResult, ContentBlock, ServerCapabilities, ServerConfig},
-    schemars, tool, tool_handler, tool_router, ServerHandler,
+    handler::server::{
+        router::{prompt::PromptRouter, tool::ToolRouter},
+        wrapper::Parameters,
+    },
+    model::{
+        CallToolResult, ContentBlock, ErrorData, ListResourcesResult, PaginatedRequestParams,
+        PromptMessage, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult,
+        Resource, ResourceContents, Role, ServerCapabilities, ServerConfig,
+    },
+    prompt, prompt_handler, prompt_router, schemars,
+    service::RequestContext,
+    tool, tool_handler, tool_router, RoleServer, ServerHandler,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::commands::{composition, ehr, server, template};
+use super::aql;
+use crate::commands::{composition, ehr, query, server, template};
 
 /// Longest text a tool returns. Compositions and Web Templates can be several
 /// MB; past this the output is cut and says so, to protect the model's context.
 const MAX_OUTPUT_CHARS: usize = 60_000;
 const DEFAULT_PAGE: usize = 25;
 const MAX_PAGE: usize = 100;
+const DEFAULT_AQL_ROWS: usize = 100;
+const MAX_AQL_ROWS: usize = 500;
+const DEFAULT_PATHS: usize = 100;
+const MAX_PATHS: usize = 300;
+const CHEATSHEET_URI: &str = "aql://cheatsheet";
 
 #[derive(Clone)]
 pub struct OehrMcp {
     app: tauri::AppHandle,
     tool_router: ToolRouter<Self>,
+    prompt_router: PromptRouter<Self>,
 }
 
 impl OehrMcp {
@@ -28,6 +44,7 @@ impl OehrMcp {
         Self {
             app,
             tool_router: Self::tool_router(),
+            prompt_router: Self::prompt_router(),
         }
     }
 }
@@ -45,6 +62,14 @@ pub(crate) fn truncate_output(text: String) -> String {
 fn ok_json<T: Serialize>(value: &T) -> CallToolResult {
     match serde_json::to_string(value) {
         Ok(s) => CallToolResult::success(vec![ContentBlock::text(truncate_output(s))]),
+        Err(e) => fail(format!("Could not serialize result: {e}")),
+    }
+}
+
+/// A tool error whose text is the JSON of `value` (so the model can read it).
+fn ok_json_error<T: Serialize>(value: &T) -> CallToolResult {
+    match serde_json::to_string(value) {
+        Ok(s) => fail(s),
         Err(e) => fail(format!("Could not serialize result: {e}")),
     }
 }
@@ -134,6 +159,46 @@ pub struct GetWebTemplateArgs {
     pub server: String,
     #[schemars(description = "Template id, as returned by list_templates")]
     pub template_id: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct AqlArgs {
+    #[schemars(description = "Server profile name or id, as returned by list_servers")]
+    pub server: String,
+    #[schemars(description = "The AQL query (SELECT only). Include a LIMIT.")]
+    pub query: String,
+    #[schemars(description = "Most rows to return, 1-500 (default 100)")]
+    pub max_rows: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ValidateAqlArgs {
+    #[schemars(description = "The AQL query to check")]
+    pub query: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct AqlPathsArgs {
+    #[schemars(description = "Server profile name or id, as returned by list_servers")]
+    pub server: String,
+    #[schemars(description = "Template id, as returned by list_templates")]
+    pub template_id: String,
+    #[schemars(
+        description = "Only entries whose name, path or archetype id contains this text (case-insensitive)"
+    )]
+    pub search: Option<String>,
+    #[schemars(description = "Most entries to return, 1-300 (default 100)")]
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct WriteAqlArgs {
+    #[schemars(description = "What the query should find, in plain words")]
+    pub goal: String,
+    #[schemars(description = "Server profile name or id, if known")]
+    pub server: Option<String>,
+    #[schemars(description = "Template id, if known")]
+    pub template_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -313,16 +378,194 @@ impl OehrMcp {
             Err(e) => fail(e),
         }
     }
+
+    #[tool(
+        description = "Run a read-only AQL SELECT query on a server and return columns and rows (capped at max_rows). Rejects anything that is not a SELECT. Use get_aql_paths for exact paths and validate_aql first; always include a LIMIT. Results can contain patient data."
+    )]
+    async fn execute_aql(&self, Parameters(args): Parameters<AqlArgs>) -> CallToolResult {
+        let lint = aql::lint_aql(&args.query);
+        if !lint.valid {
+            return ok_json_error(&lint);
+        }
+        let id = match resolve_server(&args.server).await {
+            Ok(id) => id,
+            Err(e) => return fail(e),
+        };
+        let cap = args
+            .max_rows
+            .unwrap_or(DEFAULT_AQL_ROWS)
+            .clamp(1, MAX_AQL_ROWS);
+        match query::execute_aql(self.app.clone(), id, args.query).await {
+            Ok(result) => {
+                let returned = result.rows.len();
+                let shown: Vec<_> = result.rows.into_iter().take(cap).collect();
+                let mut out = serde_json::json!({
+                    "columns": result.columns,
+                    "rows": shown,
+                    "rows_returned_by_server": returned,
+                    "rows_shown": shown.len(),
+                    "rows_cut": returned > shown.len(),
+                    "execution_time_ms": result.execution_time_ms,
+                    "warnings": lint.warnings,
+                });
+                if returned == 0 {
+                    out["note"] = "Empty result. It can mean no matching data, a wrong template id or path, or a CDR limit (see aql://cheatsheet).".into();
+                }
+                ok_json(&out)
+            }
+            Err(e) => match aql::error_hint(&e) {
+                Some(hint) => fail(format!("{e}\n\nHint: {hint}")),
+                None => fail(e),
+            },
+        }
+    }
+
+    #[tool(
+        description = "Check an AQL query without running it: it must be a single SELECT with a FROM clause, balanced brackets and quotes. Also warns about a missing LIMIT and about patterns known to fail on EHRBase. A passing check does not guarantee the CDR accepts the query."
+    )]
+    fn validate_aql(&self, Parameters(args): Parameters<ValidateAqlArgs>) -> CallToolResult {
+        ok_json(&aql::lint_aql(&args.query))
+    }
+
+    #[tool(
+        description = "List the AQL paths of a template, from its Web Template: archetypes you can bind with CONTAINS, and value elements you can SELECT (with the attributes to append, such as magnitude and units). Use `search` to narrow it. Paths start at the composition: write `c` before them for `COMPOSITION c`, or use path_in_archetype with the alias of the archetype."
+    )]
+    async fn get_aql_paths(&self, Parameters(args): Parameters<AqlPathsArgs>) -> CallToolResult {
+        let id = match resolve_server(&args.server).await {
+            Ok(id) => id,
+            Err(e) => return fail(e),
+        };
+        let web_template = match template::get_web_template(
+            self.app.clone(),
+            id,
+            args.template_id.clone(),
+        )
+        .await
+        {
+            Ok(v) => v,
+            Err(e) => return fail(e),
+        };
+        let paths = aql::extract_aql_paths(&web_template);
+        let needle = args.search.as_deref().map(str::to_lowercase);
+        let matching: Vec<_> = paths
+            .entries
+            .into_iter()
+            .filter(|e| match &needle {
+                None => true,
+                Some(n) => {
+                    e.name.to_lowercase().contains(n)
+                        || e.aql_path.to_lowercase().contains(n)
+                        || e.archetype_id
+                            .as_deref()
+                            .is_some_and(|a| a.to_lowercase().contains(n))
+                }
+            })
+            .collect();
+        let total = matching.len();
+        let limit = args.limit.unwrap_or(DEFAULT_PATHS).clamp(1, MAX_PATHS);
+        let shown: Vec<_> = matching.into_iter().take(limit).collect();
+        let from_example = match &paths.composition_archetype_id {
+            Some(a) => format!(
+                "FROM EHR e CONTAINS COMPOSITION c [{a}] WHERE c/archetype_details/template_id/value = '{}'",
+                args.template_id.replace('\'', "")
+            ),
+            None => format!(
+                "FROM EHR e CONTAINS COMPOSITION c WHERE c/archetype_details/template_id/value = '{}'",
+                args.template_id.replace('\'', "")
+            ),
+        };
+        ok_json(&serde_json::json!({
+            "template_id": args.template_id,
+            "from_example": from_example,
+            "total_matches": total,
+            "shown": shown.len(),
+            "entries": shown,
+        }))
+    }
+}
+
+#[prompt_router]
+impl OehrMcp {
+    #[prompt(
+        name = "write_aql",
+        description = "Help write and run an AQL query against an openEHR server for a stated goal."
+    )]
+    async fn write_aql(&self, Parameters(args): Parameters<WriteAqlArgs>) -> Vec<PromptMessage> {
+        let mut ask = format!("Write an AQL query for this goal: {}\n", args.goal);
+        if let Some(s) = &args.server {
+            ask.push_str(&format!("Server: {s}\n"));
+        }
+        if let Some(t) = &args.template_id {
+            ask.push_str(&format!("Template: {t}\n"));
+        }
+        vec![
+            PromptMessage::new_text(Role::User, ask),
+            PromptMessage::new_text(
+                Role::Assistant,
+                "I will work in this order: read the aql://cheatsheet resource; \
+                 list_servers and list_templates to find the server and template; \
+                 get_aql_paths with a search term for exact paths (I will not guess at-codes); \
+                 write the query with a LIMIT; validate_aql; then execute_aql. \
+                 If the result is empty I will check the template id, the paths and the known CDR limits \
+                 before concluding there is no data.",
+            ),
+        ]
+    }
 }
 
 #[tool_handler(router = self.tool_router)]
+#[prompt_handler(router = self.prompt_router)]
 impl ServerHandler for OehrMcp {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build()).with_instructions(
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_prompts()
+                .enable_resources()
+                .build(),
+        )
+        .with_instructions(
             "Read-only access to the openEHR CDRs configured in openEHR Explorer. \
              Start with list_servers, then pass a profile name as `server`. \
+             For AQL, read the aql://cheatsheet resource or use the write_aql prompt, \
+             then get_aql_paths, validate_aql and execute_aql. \
              Tool results can contain patient data.",
         )
+    }
+
+    async fn list_resources(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourcesResult, ErrorData> {
+        Ok(ListResourcesResult::with_all_items(vec![Resource::new(
+            CHEATSHEET_URI,
+            "aql-cheatsheet",
+        )
+        .with_title("AQL cheat sheet")
+        .with_description(
+            "AQL syntax, value attributes by data type, known CDR limits, and a working method.",
+        )
+        .with_mime_type("text/markdown")]))
+    }
+
+    async fn read_resource(
+        &self,
+        request: ReadResourceRequestParams,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ReadResourceResponse, ErrorData> {
+        if request.uri == CHEATSHEET_URI {
+            Ok(
+                ReadResourceResult::new(vec![ResourceContents::text(aql::CHEATSHEET, request.uri)
+                    .with_mime_type("text/markdown")])
+                .into(),
+            )
+        } else {
+            Err(ErrorData::resource_not_found(
+                format!("no resource at {}", request.uri),
+                None,
+            ))
+        }
     }
 }
 

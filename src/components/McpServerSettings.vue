@@ -73,7 +73,8 @@ watch(() => props.refreshKey, refresh, { immediate: true });
       <ToggleSwitch v-model="enabled" label="Enable local MCP server (read-only)" />
       <p class="form-help">
         Lets AI tools on this computer (Claude Code, Cursor, …) list EHRs, compositions and
-        templates from your configured servers. The server listens on
+        templates from your configured servers, and run read-only AQL queries on them. The server
+        listens on
         <code>127.0.0.1</code> only and requires an access token. Nothing is written to your
         servers, and credentials are never shared.
       </p>

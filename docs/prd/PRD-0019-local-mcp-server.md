@@ -2,7 +2,7 @@
 
 Version: 1.0
 Date: 2026-12-13
-Status: In progress (phase 1)
+Status: In progress (phases 1 and 2)
 Owner: openEHR Explorer
 Linear: OEH-189
 Related: ADR-0039
@@ -31,7 +31,7 @@ Users who build or debug against a CDR want an AI assistant to help with templat
 ## Phases
 
 1. **(this PRD's first delivery)** Server, token, Settings UI. Tools: `list_servers`, `list_ehrs`, `get_ehr`, `list_compositions`, `get_composition`, `list_templates`, `get_web_template`.
-2. AQL: `execute_aql`, `get_aql_paths` (paths and archetype ids from a Web Template), `validate_aql`, an AQL-writing prompt and a cheat-sheet resource.
+2. **(delivered)** AQL: `execute_aql` (read-only, row-capped), `get_aql_paths` (paths and archetype ids from a Web Template), `validate_aql` (local lint), a `write_aql` prompt and an `aql://cheatsheet` resource.
 3. Terminology lookups, versions and contributions, MCP resources.
 4. Write tools, only if wanted: separate toggle, off by default, in-app confirmation for destructive calls.
 

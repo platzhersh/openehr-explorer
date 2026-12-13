@@ -12,6 +12,7 @@
 //!   and browser cross-origin protection);
 //! - tools never return credentials and never write to a CDR.
 
+mod aql;
 mod tools;
 
 use std::net::{Ipv4Addr, SocketAddr};
