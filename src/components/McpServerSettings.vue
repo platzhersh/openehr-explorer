@@ -105,8 +105,8 @@ watch(() => props.refreshKey, refresh, { immediate: true });
     <template v-if="showConnection && token">
       <p class="form-help update-status success">Running at <code>{{ status?.url }}</code></p>
 
-      <div class="form-group">
-        <label>Access token</label>
+      <div class="form-group" role="group" aria-labelledby="mcp-token-label">
+        <span id="mcp-token-label" class="field-label">Access token</span>
         <div class="token-row">
           <code class="token">{{ maskedToken }}</code>
           <button type="button" class="btn btn-sm" @click="tokenVisible = !tokenVisible">
@@ -123,8 +123,8 @@ watch(() => props.refreshKey, refresh, { immediate: true });
         </p>
       </div>
 
-      <div class="form-group">
-        <label>Claude Code</label>
+      <div class="form-group" role="group" aria-labelledby="mcp-claude-code-label">
+        <span id="mcp-claude-code-label" class="field-label">Claude Code</span>
         <div class="snippet-row">
           <code class="snippet">{{ claudeCodeCommand(livePort, "YOUR_TOKEN") }}</code>
           <CopyButton
@@ -136,8 +136,10 @@ watch(() => props.refreshKey, refresh, { immediate: true });
         </div>
       </div>
 
-      <div class="form-group">
-        <label>Cursor and other clients with <code>url</code> + <code>headers</code></label>
+      <div class="form-group" role="group" aria-labelledby="mcp-url-client-label">
+        <span id="mcp-url-client-label" class="field-label">
+          Cursor and other clients with <code>url</code> + <code>headers</code>
+        </span>
         <div class="snippet-row">
           <pre class="snippet">{{ urlClientJson(livePort, "YOUR_TOKEN") }}</pre>
           <CopyButton
@@ -189,7 +191,8 @@ watch(() => props.refreshKey, refresh, { immediate: true });
 .form-group {
   margin-bottom: 16px;
 }
-.form-group label:not(.toggle) {
+.form-group label:not(.toggle),
+.field-label {
   display: block;
   font-size: 13px;
   font-weight: 600;
