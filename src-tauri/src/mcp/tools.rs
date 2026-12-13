@@ -8,9 +8,10 @@ use rmcp::{
         wrapper::Parameters,
     },
     model::{
-        CallToolResult, ContentBlock, ErrorData, ListResourcesResult, PaginatedRequestParams,
-        PromptMessage, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult,
-        Resource, ResourceContents, Role, ServerCapabilities, ServerConfig,
+        CallToolResult, ContentBlock, ErrorData, ListResourceTemplatesResult, ListResourcesResult,
+        PaginatedRequestParams, PromptMessage, ReadResourceRequestParams, ReadResourceResponse,
+        ReadResourceResult, Resource, ResourceContents, ResourceTemplate, Role, ServerCapabilities,
+        ServerConfig,
     },
     prompt, prompt_handler, prompt_router, schemars,
     service::RequestContext,
@@ -18,8 +19,8 @@ use rmcp::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::aql;
-use crate::commands::{composition, ehr, query, server, template};
+use super::{aql, resources};
+use crate::commands::{composition, contribution, ehr, query, server, template, terminology};
 
 /// Longest text a tool returns. Compositions and Web Templates can be several
 /// MB; past this the output is cut and says so, to protect the model's context.
@@ -199,6 +200,90 @@ pub struct WriteAqlArgs {
     pub server: Option<String>,
     #[schemars(description = "Template id, if known")]
     pub template_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct CodeArgs {
+    #[schemars(description = "Server profile name or id (its terminology server is used)")]
+    pub server: String,
+    #[schemars(
+        description = "Code system: an openEHR terminology id such as 'SNOMED-CT', 'LOINC' or 'ICD10', or a FHIR system URL"
+    )]
+    pub system: String,
+    #[schemars(description = "The code")]
+    pub code: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ValidateCodeArgs {
+    #[schemars(description = "Server profile name or id (its terminology server is used)")]
+    pub server: String,
+    #[schemars(description = "Code system, as for terminology_lookup")]
+    pub system: String,
+    #[schemars(description = "The code to check")]
+    pub code: String,
+    #[schemars(
+        description = "Value set URL: check membership in it, not just that the code exists"
+    )]
+    pub value_set: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ExpandArgs {
+    #[schemars(description = "Server profile name or id (its terminology server is used)")]
+    pub server: String,
+    #[schemars(description = "Value set URL")]
+    pub value_set: String,
+    #[schemars(description = "Text filter on display, e.g. 'diabetes'")]
+    pub filter: Option<String>,
+    #[schemars(description = "Most codes to return, 1-100 (default 20)")]
+    pub count: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct SubsumesArgs {
+    #[schemars(description = "Server profile name or id (its terminology server is used)")]
+    pub server: String,
+    #[schemars(description = "Code system, as for terminology_lookup")]
+    pub system: String,
+    #[schemars(description = "First code")]
+    pub code_a: String,
+    #[schemars(description = "Second code")]
+    pub code_b: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct CompositionVersionsArgs {
+    #[schemars(description = "Server profile name or id, as returned by list_servers")]
+    pub server: String,
+    #[schemars(description = "EHR id (UUID)")]
+    pub ehr_id: String,
+    #[schemars(
+        description = "Versioned object uid: the composition uid without its '::system::version' suffix"
+    )]
+    pub versioned_object_uid: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct VersionContributionArgs {
+    #[schemars(description = "Server profile name or id, as returned by list_servers")]
+    pub server: String,
+    #[schemars(description = "EHR id (UUID)")]
+    pub ehr_id: String,
+    #[schemars(description = "Versioned object uid of the composition")]
+    pub versioned_object_uid: String,
+    #[schemars(description = "Full version uid, e.g. '<uuid>::<system>::2'")]
+    pub version_uid: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ContributionArgs {
+    #[schemars(description = "Server profile name or id, as returned by list_servers")]
+    pub server: String,
+    #[schemars(description = "EHR id (UUID)")]
+    pub ehr_id: String,
+    #[schemars(description = "Contribution uid, e.g. from get_composition_version_contribution")]
+    pub contribution_uid: String,
 }
 
 #[derive(Serialize)]
@@ -482,6 +567,186 @@ impl OehrMcp {
             "entries": shown,
         }))
     }
+
+    #[tool(
+        description = "Describe a code from a terminology server (display, definition, properties, designations). Uses the terminology server set on the profile, else the global one in Settings. The code and system are sent to that server."
+    )]
+    async fn terminology_lookup(&self, Parameters(args): Parameters<CodeArgs>) -> CallToolResult {
+        let id = match resolve_server(&args.server).await {
+            Ok(id) => id,
+            Err(e) => return fail(e),
+        };
+        match terminology::describe_code(self.app.clone(), id, args.system, args.code).await {
+            Ok(d) => ok_json(&d),
+            Err(e) => fail(e),
+        }
+    }
+
+    #[tool(
+        description = "Check that a code exists in a code system, and optionally that it belongs to a value set."
+    )]
+    async fn terminology_validate(
+        &self,
+        Parameters(args): Parameters<ValidateCodeArgs>,
+    ) -> CallToolResult {
+        let id = match resolve_server(&args.server).await {
+            Ok(id) => id,
+            Err(e) => return fail(e),
+        };
+        match terminology::validate_code(
+            self.app.clone(),
+            id,
+            args.system,
+            args.code,
+            args.value_set,
+        )
+        .await
+        {
+            Ok(v) => ok_json(&v),
+            Err(e) => fail(e),
+        }
+    }
+
+    #[tool(
+        description = "List the codes of a value set, optionally filtered by text. Use it to find a code for a display term."
+    )]
+    async fn terminology_expand_valueset(
+        &self,
+        Parameters(args): Parameters<ExpandArgs>,
+    ) -> CallToolResult {
+        let id = match resolve_server(&args.server).await {
+            Ok(id) => id,
+            Err(e) => return fail(e),
+        };
+        let count = args.count.unwrap_or(20).clamp(1, 100);
+        match terminology::expand_valueset(
+            self.app.clone(),
+            id,
+            args.value_set,
+            args.filter,
+            Some(count),
+        )
+        .await
+        {
+            Ok(v) => ok_json(&v),
+            Err(e) => fail(e),
+        }
+    }
+
+    #[tool(
+        description = "Test whether one code subsumes the other in a code system (is-a hierarchy), e.g. whether a SNOMED CT concept is a kind of another."
+    )]
+    async fn terminology_subsumes(
+        &self,
+        Parameters(args): Parameters<SubsumesArgs>,
+    ) -> CallToolResult {
+        let id = match resolve_server(&args.server).await {
+            Ok(id) => id,
+            Err(e) => return fail(e),
+        };
+        match terminology::test_subsumption(
+            self.app.clone(),
+            id,
+            args.system,
+            args.code_a,
+            args.code_b,
+        )
+        .await
+        {
+            Ok(v) => ok_json(&v),
+            Err(e) => fail(e),
+        }
+    }
+
+    #[tool(
+        description = "List the versions of a composition (version id, preceding version, lifecycle state, commit audit: who, when, change type)."
+    )]
+    async fn get_composition_versions(
+        &self,
+        Parameters(args): Parameters<CompositionVersionsArgs>,
+    ) -> CallToolResult {
+        let id = match resolve_server(&args.server).await {
+            Ok(id) => id,
+            Err(e) => return fail(e),
+        };
+        match composition::get_composition_versions(
+            self.app.clone(),
+            id,
+            args.ehr_id,
+            args.versioned_object_uid,
+        )
+        .await
+        {
+            Ok(v) => ok_json(&v),
+            Err(e) => fail(e),
+        }
+    }
+
+    #[tool(
+        description = "List the revision history of an EHR's EHR_STATUS (who changed the subject, queryable or modifiable flags, and when)."
+    )]
+    async fn get_ehr_status_versions(
+        &self,
+        Parameters(args): Parameters<EhrArgs>,
+    ) -> CallToolResult {
+        let id = match resolve_server(&args.server).await {
+            Ok(id) => id,
+            Err(e) => return fail(e),
+        };
+        match ehr::get_ehr_status_versions(self.app.clone(), id, args.ehr_id).await {
+            Ok(v) => ok_json(&v),
+            Err(e) => fail(e),
+        }
+    }
+
+    #[tool(
+        description = "Find the contribution (commit) a composition version belongs to. Returns its uid, or null if the server does not link it. Pass the uid to get_contribution."
+    )]
+    async fn get_composition_version_contribution(
+        &self,
+        Parameters(args): Parameters<VersionContributionArgs>,
+    ) -> CallToolResult {
+        let id = match resolve_server(&args.server).await {
+            Ok(id) => id,
+            Err(e) => return fail(e),
+        };
+        match composition::get_composition_version_contribution(
+            self.app.clone(),
+            id,
+            args.ehr_id,
+            args.versioned_object_uid,
+            args.version_uid,
+        )
+        .await
+        {
+            Ok(uid) => ok_json(&serde_json::json!({ "contribution_uid": uid })),
+            Err(e) => fail(e),
+        }
+    }
+
+    #[tool(
+        description = "Get a contribution: the audit record of one commit (who, when, change type, description) and the versions it contains."
+    )]
+    async fn get_contribution(
+        &self,
+        Parameters(args): Parameters<ContributionArgs>,
+    ) -> CallToolResult {
+        let id = match resolve_server(&args.server).await {
+            Ok(id) => id,
+            Err(e) => return fail(e),
+        };
+        match contribution::get_contribution(
+            self.app.clone(),
+            id,
+            args.ehr_id,
+            args.contribution_uid,
+        )
+        .await
+        {
+            Ok(v) => ok_json(&v),
+            Err(e) => fail(e),
+        }
+    }
 }
 
 #[prompt_router]
@@ -529,6 +794,9 @@ impl ServerHandler for OehrMcp {
              Start with list_servers, then pass a profile name as `server`. \
              For AQL, read the aql://cheatsheet resource or use the write_aql prompt, \
              then get_aql_paths, validate_aql and execute_aql. \
+             terminology_* tools query the profile's terminology server (codes are sent there); \
+             get_*_versions and get_contribution show version history. \
+             Templates and compositions are also readable as openehr:// resources. \
              Tool results can contain patient data.",
         )
     }
@@ -549,23 +817,70 @@ impl ServerHandler for OehrMcp {
         .with_mime_type("text/markdown")]))
     }
 
+    async fn list_resource_templates(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _context: RequestContext<RoleServer>,
+    ) -> Result<ListResourceTemplatesResult, ErrorData> {
+        Ok(ListResourceTemplatesResult::with_all_items(vec![
+            ResourceTemplate::new(resources::TEMPLATE_URI_TEMPLATE, "web-template")
+                .with_title("Web Template")
+                .with_description(
+                    "A template's Web Template (JSON). `server` is a profile name or id.",
+                )
+                .with_mime_type("application/json"),
+            ResourceTemplate::new(resources::COMPOSITION_URI_TEMPLATE, "composition")
+                .with_title("Composition")
+                .with_description("A composition in canonical JSON. Contains patient data.")
+                .with_mime_type("application/json"),
+        ]))
+    }
+
     async fn read_resource(
         &self,
         request: ReadResourceRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, ErrorData> {
         if request.uri == CHEATSHEET_URI {
-            Ok(
-                ReadResourceResult::new(vec![ResourceContents::text(aql::CHEATSHEET, request.uri)
-                    .with_mime_type("text/markdown")])
-                .into(),
+            return Ok(ReadResourceResult::new(vec![ResourceContents::text(
+                aql::CHEATSHEET,
+                request.uri,
             )
-        } else {
-            Err(ErrorData::resource_not_found(
-                format!("no resource at {}", request.uri),
-                None,
-            ))
+            .with_mime_type("text/markdown")])
+            .into());
         }
+        let reference = resources::parse(&request.uri).ok_or_else(|| {
+            ErrorData::resource_not_found(format!("no resource at {}", request.uri), None)
+        })?;
+        let internal = |e: String| ErrorData::internal_error(e, None);
+        let value = match reference {
+            resources::ResourceRef::Template {
+                server,
+                template_id,
+            } => {
+                let id = resolve_server(&server).await.map_err(internal)?;
+                template::get_web_template(self.app.clone(), id, template_id)
+                    .await
+                    .map_err(internal)?
+            }
+            resources::ResourceRef::Composition {
+                server,
+                ehr_id,
+                composition_uid,
+            } => {
+                let id = resolve_server(&server).await.map_err(internal)?;
+                composition::get_composition(self.app.clone(), id, ehr_id, composition_uid)
+                    .await
+                    .map_err(internal)?
+            }
+        };
+        let text = serde_json::to_string(&value).map_err(|e| internal(e.to_string()))?;
+        Ok(ReadResourceResult::new(vec![ResourceContents::text(
+            truncate_output(text),
+            request.uri,
+        )
+        .with_mime_type("application/json")])
+        .into())
     }
 }
 

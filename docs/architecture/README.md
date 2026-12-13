@@ -224,7 +224,7 @@ flowchart TB
 | `inspector.rs` | `send_instrumented()`: capture, redact, cap (2 MB), emit `cdr-inspector-entry` |
 | `credentials.rs` | `CredentialStore`: keychain primary, AES-GCM encrypted file fallback, file-permission hardening, zeroization |
 | `settings.rs` | Persisted app settings (analytics consent, MCP toggle and port, etc.) |
-| `mcp/` | Optional local MCP server: `mod.rs` (lifecycle, token, auth layer, `Host`/`Origin` checks), `tools.rs` (read-only tools, `write_aql` prompt and `aql://cheatsheet` resource, calling the `commands::*` functions), `aql.rs` (AQL lint, Web Template path extraction, cheat sheet) |
+| `mcp/` | Optional local MCP server: `mod.rs` (lifecycle, token, auth layer, `Host`/`Origin` checks), `tools.rs` (read-only tools, `write_aql` prompt and `aql://cheatsheet` resource, calling the `commands::*` functions), `aql.rs` (AQL lint, Web Template path extraction, cheat sheet), `resources.rs` (parsing of `openehr://` resource URIs for templates and compositions) |
 | `crash_report.rs` | Consent-gated panic hook |
 
 **Interface to the frontend:** `#[tauri::command] async fn(...) -> Result<T, String>`.

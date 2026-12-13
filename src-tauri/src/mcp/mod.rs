@@ -13,6 +13,7 @@
 //! - tools never return credentials and never write to a CDR.
 
 mod aql;
+mod resources;
 mod tools;
 
 use std::net::{Ipv4Addr, SocketAddr};

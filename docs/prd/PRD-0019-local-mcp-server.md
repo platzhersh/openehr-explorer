@@ -2,7 +2,7 @@
 
 Version: 1.0
 Date: 2026-12-13
-Status: In progress (phases 1 and 2)
+Status: In progress (phases 1, 2 and 3)
 Owner: openEHR Explorer
 Linear: OEH-189
 Related: ADR-0039
