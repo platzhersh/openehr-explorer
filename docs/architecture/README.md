@@ -142,6 +142,7 @@ flowchart LR
 |---|---|---|
 | Webview ⇄ Rust | Tauri IPC (`invoke`) and Tauri events | Typed command signatures; `cdr-inspector-entry`, `check-for-updates-requested` events |
 | Rust → CDR | HTTP(S) via `reqwest`; Basic/Bearer/none auth | Base path from `profile.api_root()`; vendor admin endpoints off `base_url` |
+| MCP client → Rust | MCP over Streamable HTTP, `127.0.0.1` only, bearer token | Optional, off by default, read-only ([ADR-0039](../adr/ADR-0039-local-read-only-mcp-server.md)) |
 | Rust → OS | Keychain (`keyring`), config dir files, native menu, dialogs | Encrypted-file fallback where no keychain exists |
 | Webview → CDN | HTTPS (unpkg, jsDelivr) | medblocks-ui and a few assets, with SRI ([ADR-0008](../adr/ADR-0008-cdn-based-medblocks-ui.md), [ADR-0016](../adr/ADR-0016-csp-and-subresource-integrity.md)) |
 | App → GitHub | HTTPS | Tauri updater, minisign-verified |
@@ -222,7 +223,8 @@ flowchart TB
 | `commands/dashboard.rs` | Aggregated counts and server info for the landing dashboard |
 | `inspector.rs` | `send_instrumented()`: capture, redact, cap (2 MB), emit `cdr-inspector-entry` |
 | `credentials.rs` | `CredentialStore`: keychain primary, AES-GCM encrypted file fallback, file-permission hardening, zeroization |
-| `settings.rs` | Persisted app settings (analytics consent, etc.) |
+| `settings.rs` | Persisted app settings (analytics consent, MCP toggle and port, etc.) |
+| `mcp/` | Optional local MCP server: `mod.rs` (lifecycle, token, auth layer, `Host`/`Origin` checks), `tools.rs` (read-only tools calling the `commands::*` functions) |
 | `crash_report.rs` | Consent-gated panic hook |
 
 **Interface to the frontend:** `#[tauri::command] async fn(...) -> Result<T, String>`.
@@ -380,6 +382,7 @@ Details: [`RELEASING.md`](../../RELEASING.md).
 - **Hostile server data:** treat CDR responses as untrusted; escape on render; validate user input ([ADR-0014](../adr/ADR-0014-xss-hardening-and-input-validation.md)).
 - **CSP + SRI:** CSP in `tauri.conf.json` limits script/style sources; CDN assets pinned with SRI ([ADR-0016](../adr/ADR-0016-csp-and-subresource-integrity.md)). `connect-src` permits arbitrary `http(s)` because users add arbitrary CDR URLs. CDR traffic is made from Rust, but the broad directive leaves a residual risk that compromised webview code could send requests to arbitrary destinations (see R3).
 - **Deep links:** `openehr-explorer://` links are parsed against a whitelist, never carry credentials, and apply only after the user confirms ([ADR-0036](../adr/ADR-0036-deep-link-url-scheme.md)). Shared query links keep their payload in the URL fragment and carry the query text only ([ADR-0037](../adr/ADR-0037-shareable-query-links.md)).
+- **Local MCP server:** off by default; binds `127.0.0.1` only; bearer token kept in the credential store; `Host` allow-list and rejection of any `Origin`; read-only tools; credentials never returned; tool output size-bounded ([ADR-0039](../adr/ADR-0039-local-read-only-mcp-server.md)). Tool results may contain patient data and go to the connected client's model provider.
 - **Supply chain:** pinned dependencies + committed lockfiles, signed updater artifacts, code-signed Windows installer.
 - **Privacy:** analytics and crash reporting are opt-in, contain no PII ([ADR-0018](../adr/ADR-0018-aptabase-opt-in-usage-analytics.md)).
 
@@ -454,7 +457,7 @@ All decisions live in [`docs/adr/`](../adr/). Grouped by concern:
 | Governance | 0001 PRD/ADR docs, 0007 pinned versions |
 | Frontend structure | 0002 medblocks-ui forms, 0003 dialog pattern for CRUD, 0004 store per domain, 0008 CDN medblocks-ui, 0012 CodeMirror AQL editor, 0021 JSON viewer (`ADR-0021-harmonized-json-viewer-component`), 0022 XML viewer, 0023 virtualized lists, 0025 codeblock copy |
 | Backend / integration | 0005 error handling, 0006 end-to-end types, 0009 Location-header parsing, 0010 AQL-based listing, 0011 request instrumentation, 0013 OPT term-binding normalisation, 0020 contribution audit trail, 0027 EHR attribute AQL limits, 0030 vendor-specific API handling |
-| Security & privacy | 0014 XSS hardening, 0015 credential storage, 0016 CSP + SRI, 0018 opt-in analytics |
+| Security & privacy | 0014 XSS hardening, 0015 credential storage, 0016 CSP + SRI, 0018 opt-in analytics, 0039 local read-only MCP server |
 | Delivery | 0017 Tauri updater, 0019 VirusTotal, 0029 SignPath signing (rejected), 0033 Certum SimplySign signing, 0034 macOS Developer ID signing and notarization |
 | Quality tooling | 0021 Storybook (`ADR-0021-storybook-for-component-development`), 0028 contrast gate |
 | Website | 0024 Astro + Vue site, 0026 shared Storybook/website |
@@ -519,6 +522,7 @@ mindmap
 | R7 | **Duplicate ADR number 0021** (JSON viewer and Storybook) | Ambiguous references | Renumber or disambiguate in a follow-up; references in this document name the topic |
 | R8 | **Small maintainer team**, many release channels | Release toil, signing-service dependency | Automated tag-driven pipelines; `RELEASING.md` |
 | R9 | **Write operations against real CDRs** | Accidental data modification | Explicit confirmation dialogs ([ADR-0003](../adr/ADR-0003-dialog-component-pattern-for-crud.md)); consider a per-profile read-only mode |
+| R10 | **Local MCP server** exposes all configured profiles once enabled ([ADR-0039](../adr/ADR-0039-local-read-only-mcp-server.md)) | Patient data reaches a model provider; prompt injection through free text | Off by default, loopback + token, read-only; consider a per-profile exposure flag |
 
 ---
 

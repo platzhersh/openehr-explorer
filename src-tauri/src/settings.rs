@@ -64,6 +64,19 @@ pub struct GlobalSettings {
     /// (OEH-178) has been shown. Only ever asked after analytics consent.
     #[serde(default)]
     pub heard_about_us_asked: bool,
+    /// Run the optional local MCP server (OEH-189). Off by default; it exposes
+    /// read-only access to the configured CDRs to MCP clients on this machine.
+    #[serde(default)]
+    pub mcp_enabled: bool,
+    /// TCP port of the MCP server, bound to 127.0.0.1 only.
+    #[serde(default = "default_mcp_port")]
+    pub mcp_port: u16,
+}
+
+pub const DEFAULT_MCP_PORT: u16 = 7399;
+
+fn default_mcp_port() -> u16 {
+    DEFAULT_MCP_PORT
 }
 
 fn default_snippet_attribution() -> bool {
@@ -109,6 +122,8 @@ impl Default for GlobalSettings {
             send_user_agent: true,
             snippet_attribution: true,
             heard_about_us_asked: false,
+            mcp_enabled: false,
+            mcp_port: DEFAULT_MCP_PORT,
         }
     }
 }
@@ -175,9 +190,15 @@ pub async fn get_settings() -> Result<GlobalSettings, String> {
 /// Returns serialization or file-write errors as strings. On failure, the
 /// panic-reporting consent mirror is left unchanged.
 #[tauri::command]
-pub async fn save_settings(settings: GlobalSettings) -> Result<GlobalSettings, String> {
+pub async fn save_settings(
+    app: tauri::AppHandle,
+    settings: GlobalSettings,
+) -> Result<GlobalSettings, String> {
     save_settings_to_disk(&settings)?;
     SEND_USER_AGENT.store(settings.send_user_agent, Ordering::Relaxed);
     crate::crash_report::set_enabled(settings.analytics_enabled);
+    // Start/stop/rebind the MCP server. A failure (e.g. port in use) is kept
+    // in the server state and surfaced by `get_mcp_status`, not as a save error.
+    crate::mcp::apply(&app, settings.mcp_enabled, settings.mcp_port).await;
     Ok(settings)
 }

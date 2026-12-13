@@ -11,6 +11,8 @@ import { useAnalytics } from "../composables/useAnalytics";
 import { updateCheckResult } from "../lib/analyticsProps";
 import ToggleSwitch from "../components/ToggleSwitch.vue";
 import TerminologyServerSelect from "../components/TerminologyServerSelect.vue";
+import McpServerSettings from "../components/McpServerSettings.vue";
+import { isValidMcpPort } from "../lib/mcpConfig";
 
 const TX_DOCS_URL = "https://openehr-explorer.dev/docs.html#terminology-servers";
 
@@ -34,7 +36,11 @@ const form = ref<GlobalSettings>({
   send_user_agent: true,
   snippet_attribution: true,
   heard_about_us_asked: false,
+  mcp_enabled: false,
+  mcp_port: 7399,
 });
+// Bumped after each save so the MCP section re-reads the live server status.
+const mcpRefreshKey = ref(0);
 const saving = ref(false);
 const saveResult = ref<string | null>(null);
 const saveError = ref<string | null>(null);
@@ -56,6 +62,11 @@ async function save() {
   saving.value = true;
   saveResult.value = null;
   saveError.value = null;
+  if (form.value.mcp_enabled && !isValidMcpPort(form.value.mcp_port)) {
+    saveError.value = "The MCP server port must be between 1024 and 65535.";
+    saving.value = false;
+    return;
+  }
   try {
     // Convert empty string to null
     const toSave = {
@@ -66,6 +77,7 @@ async function save() {
       heard_about_us_asked: settingsStore.settings.heard_about_us_asked,
     };
     await settingsStore.saveSettings(toSave);
+    mcpRefreshKey.value++;
     saveResult.value = "Settings saved successfully.";
     // Resulting state of the boolean settings (yes/no) — not which one
     // changed, and never the terminology URL itself.
@@ -182,6 +194,12 @@ function viewWhatsNew() {
           </p>
         </div>
       </div>
+
+      <McpServerSettings
+        v-model:enabled="form.mcp_enabled"
+        v-model:port="form.mcp_port"
+        :refresh-key="mcpRefreshKey"
+      />
 
       <div class="settings-section">
         <h3>Updates</h3>
