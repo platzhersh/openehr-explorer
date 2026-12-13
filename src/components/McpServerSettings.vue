@@ -105,8 +105,8 @@ watch(() => props.refreshKey, refresh, { immediate: true });
     <template v-if="showConnection && token">
       <p class="form-help update-status success">Running at <code>{{ status?.url }}</code></p>
 
-      <div class="form-group" role="group" aria-labelledby="mcp-token-label">
-        <span id="mcp-token-label" class="field-label">Access token</span>
+      <fieldset class="form-group field-group">
+        <legend class="field-label">Access token</legend>
         <div class="token-row">
           <code class="token">{{ maskedToken }}</code>
           <button type="button" class="btn btn-sm" @click="tokenVisible = !tokenVisible">
@@ -121,10 +121,10 @@ watch(() => props.refreshKey, refresh, { immediate: true });
           Regenerating disconnects every client using the old token. Changing the port also needs a
           new connection string.
         </p>
-      </div>
+      </fieldset>
 
-      <div class="form-group" role="group" aria-labelledby="mcp-claude-code-label">
-        <span id="mcp-claude-code-label" class="field-label">Claude Code</span>
+      <fieldset class="form-group field-group">
+        <legend class="field-label">Claude Code</legend>
         <div class="snippet-row">
           <code class="snippet">{{ claudeCodeCommand(livePort, "YOUR_TOKEN") }}</code>
           <CopyButton
@@ -134,12 +134,12 @@ watch(() => props.refreshKey, refresh, { immediate: true });
             size="md"
           />
         </div>
-      </div>
+      </fieldset>
 
-      <div class="form-group" role="group" aria-labelledby="mcp-url-client-label">
-        <span id="mcp-url-client-label" class="field-label">
+      <fieldset class="form-group field-group">
+        <legend class="field-label">
           Cursor and other clients with <code>url</code> + <code>headers</code>
-        </span>
+        </legend>
         <div class="snippet-row">
           <pre class="snippet">{{ urlClientJson(livePort, "YOUR_TOKEN") }}</pre>
           <CopyButton
@@ -150,7 +150,7 @@ watch(() => props.refreshKey, refresh, { immediate: true });
           />
         </div>
         <p class="form-help">Endpoint: {{ mcpUrl(livePort) }}</p>
-      </div>
+      </fieldset>
     </template>
   </div>
 </template>
@@ -191,9 +191,15 @@ watch(() => props.refreshKey, refresh, { immediate: true });
 .form-group {
   margin-bottom: 16px;
 }
+.field-group {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
 .form-group label:not(.toggle),
 .field-label {
   display: block;
+  padding: 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--color-text-secondary);
