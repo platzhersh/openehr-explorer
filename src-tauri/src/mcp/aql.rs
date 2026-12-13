@@ -95,6 +95,103 @@ fn mentions_alias_path(segment: &str, alias: &str) -> bool {
         .any(|t| t.trim_start_matches(['(', ',']).starts_with(&prefix))
 }
 
+/// Net count of `open`/`close` in `masked` (string contents already blanked).
+fn bracket_balance(masked: &str, open: char, close: char) -> i32 {
+    masked.chars().fold(0, |n, c| {
+        if c == open {
+            n + 1
+        } else if c == close {
+            n - 1
+        } else {
+            n
+        }
+    })
+}
+
+/// Errors that make the query certain to fail or not a read. `masked` has
+/// string contents blanked; `up` is the whitespace-collapsed upper-case form.
+fn structural_errors(masked: &str, up: &str) -> Vec<String> {
+    let mut errors = Vec::new();
+    if masked.trim_end_matches(';').contains(';') {
+        errors.push("Only one statement is allowed; remove the extra ';'.".to_string());
+    }
+    if !up.starts_with("SELECT ") {
+        errors.push("An AQL query must start with SELECT.".to_string());
+    }
+    for kw in WRITE_KEYWORDS {
+        if find_word(up, kw, 0).is_some() {
+            errors.push(format!(
+                "'{kw}' is not allowed: AQL is read-only and this server only runs reads."
+            ));
+        }
+    }
+    if find_word(up, "FROM", 0).is_none() {
+        errors.push(
+            "Missing FROM clause (for example FROM EHR e CONTAINS COMPOSITION c).".to_string(),
+        );
+    }
+    if up.starts_with("SELECT *") || up.starts_with("SELECT DISTINCT *") {
+        errors.push(
+            "AQL has no 'SELECT *'. Select explicit paths, e.g. SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c."
+                .to_string(),
+        );
+    }
+    if bracket_balance(masked, '(', ')') != 0 {
+        errors.push("Unbalanced parentheses.".to_string());
+    }
+    if bracket_balance(masked, '[', ']') != 0 {
+        errors.push("Unbalanced square brackets (archetype or node predicates).".to_string());
+    }
+    errors
+}
+
+/// Alias bound to the EHR in `FROM EHR <alias>`, if there is one.
+fn ehr_alias(norm: &str, from_at: usize) -> Option<String> {
+    const CLAUSE_WORDS: [&str; 5] = ["CONTAINS", "WHERE", "ORDER", "LIMIT", "OFFSET"];
+    norm[from_at..]
+        .split_whitespace()
+        .skip_while(|t| !t.eq_ignore_ascii_case("EHR"))
+        .nth(1)
+        .filter(|a| !CLAUSE_WORDS.contains(&a.to_ascii_uppercase().as_str()))
+        .map(str::to_string)
+}
+
+/// Offset of the first of `stops` found after `from`, or the end of `up`.
+fn clause_end(up: &str, from: usize, stops: &[&str]) -> usize {
+    stops
+        .iter()
+        .filter_map(|s| find_word(up, s, from))
+        .min()
+        .unwrap_or(up.len())
+}
+
+/// ADR-0027: EHR-level attributes in WHERE / ORDER BY are unreliable on EHRBase.
+fn ehr_level_warnings(norm: &str, up: &str, from_at: usize) -> Vec<String> {
+    let mut warnings = Vec::new();
+    let Some(alias) = ehr_alias(norm, from_at) else {
+        return warnings;
+    };
+    if let Some(w) = find_word(up, "WHERE", from_at) {
+        let end = clause_end(up, w + 5, &["ORDER", "LIMIT", "OFFSET"]);
+        let (seg, seg_up) = (&norm[w..end], &up[w..end]);
+        let risky = seg_up.contains(" LIKE ") || seg.contains(&format!("{alias}/time_created"));
+        if risky && mentions_alias_path(seg, &alias) {
+            warnings.push(format!(
+                "WHERE on EHR-level '{alias}/…' with LIKE or time_created is unreliable on EHRBase (error, or silently empty). Equality on {alias}/ehr_id/value is fine. See aql://cheatsheet."
+            ));
+        }
+    }
+    if let Some(o) = find_word(up, "ORDER", from_at) {
+        let seg = &norm[o..clause_end(up, o + 5, &["LIMIT", "OFFSET"])];
+        if mentions_alias_path(seg, &alias) {
+            warnings.push(format!(
+                "ORDER BY on EHR-level '{alias}/…' is rejected by EHRBase. Order by a composition path instead."
+            ));
+        }
+    }
+    warnings
+}
+
 /// Structural checks that need no CDR. Catches what is certain to fail or is
 /// not a read, and warns about patterns known to misbehave (ADR-0027).
 pub fn lint_aql(query: &str) -> AqlLint {
@@ -104,7 +201,6 @@ pub fn lint_aql(query: &str) -> AqlLint {
         lint.errors.push("The query is empty.".into());
         return lint;
     }
-
     let masked = match mask_strings(trimmed) {
         Ok(m) => m,
         Err(e) => {
@@ -115,50 +211,7 @@ pub fn lint_aql(query: &str) -> AqlLint {
     let norm = collapse_ws(masked.trim_end_matches(';').trim_end());
     let up = norm.to_ascii_uppercase();
 
-    if masked.trim_end_matches(';').contains(';') {
-        lint.errors
-            .push("Only one statement is allowed; remove the extra ';'.".into());
-    }
-    if !up.starts_with("SELECT ") {
-        lint.errors
-            .push("An AQL query must start with SELECT.".into());
-    }
-    for kw in WRITE_KEYWORDS {
-        if find_word(&up, kw, 0).is_some() {
-            lint.errors.push(format!(
-                "'{kw}' is not allowed: AQL is read-only and this server only runs reads."
-            ));
-        }
-    }
-    let from_at = find_word(&up, "FROM", 0);
-    if from_at.is_none() {
-        lint.errors
-            .push("Missing FROM clause (for example FROM EHR e CONTAINS COMPOSITION c).".into());
-    }
-    if up.starts_with("SELECT *") || up.starts_with("SELECT DISTINCT *") {
-        lint.errors.push(
-            "AQL has no 'SELECT *'. Select explicit paths, e.g. SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c."
-                .into(),
-        );
-    }
-    let (mut paren, mut bracket) = (0i32, 0i32);
-    for c in masked.chars() {
-        match c {
-            '(' => paren += 1,
-            ')' => paren -= 1,
-            '[' => bracket += 1,
-            ']' => bracket -= 1,
-            _ => {}
-        }
-    }
-    if paren != 0 {
-        lint.errors.push("Unbalanced parentheses.".into());
-    }
-    if bracket != 0 {
-        lint.errors
-            .push("Unbalanced square brackets (archetype or node predicates).".into());
-    }
-
+    lint.errors = structural_errors(&masked, &up);
     if !lint.errors.is_empty() {
         return lint;
     }
@@ -168,46 +221,9 @@ pub fn lint_aql(query: &str) -> AqlLint {
         lint.warnings
             .push("No LIMIT: the CDR may return a very large result. Add e.g. LIMIT 20.".into());
     }
-
-    // ADR-0027: EHR-level attributes in WHERE / ORDER BY are unreliable on EHRBase.
-    if let Some(from_at) = from_at {
-        let alias = norm[from_at..]
-            .split_whitespace()
-            .skip_while(|t| !t.eq_ignore_ascii_case("EHR"))
-            .nth(1)
-            .filter(|a| {
-                !["CONTAINS", "WHERE", "ORDER", "LIMIT", "OFFSET"]
-                    .contains(&a.to_ascii_uppercase().as_str())
-            })
-            .map(str::to_string);
-        if let Some(alias) = alias {
-            let end_of = |from: usize, stops: &[&str]| -> usize {
-                stops
-                    .iter()
-                    .filter_map(|s| find_word(&up, s, from))
-                    .min()
-                    .unwrap_or(up.len())
-            };
-            if let Some(w) = find_word(&up, "WHERE", from_at) {
-                let seg = &norm[w..end_of(w + 5, &["ORDER", "LIMIT", "OFFSET"])];
-                let seg_up = &up[w..end_of(w + 5, &["ORDER", "LIMIT", "OFFSET"])];
-                if mentions_alias_path(seg, &alias)
-                    && (seg_up.contains(" LIKE ") || seg.contains(&format!("{alias}/time_created")))
-                {
-                    lint.warnings.push(format!(
-                        "WHERE on EHR-level '{alias}/…' with LIKE or time_created is unreliable on EHRBase (error, or silently empty). Equality on {alias}/ehr_id/value is fine. See aql://cheatsheet."
-                    ));
-                }
-            }
-            if let Some(o) = find_word(&up, "ORDER", from_at) {
-                let seg = &norm[o..end_of(o + 5, &["LIMIT", "OFFSET"])];
-                if mentions_alias_path(seg, &alias) {
-                    lint.warnings.push(format!(
-                        "ORDER BY on EHR-level '{alias}/…' is rejected by EHRBase. Order by a composition path instead."
-                    ));
-                }
-            }
-        }
+    if let Some(from_at) = find_word(&up, "FROM", 0) {
+        lint.warnings
+            .extend(ehr_level_warnings(&norm, &up, from_at));
     }
     lint
 }
