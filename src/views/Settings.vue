@@ -11,6 +11,7 @@ import { useWhatsNewStore } from "../stores/whatsNew";
 import { useAnalytics } from "../composables/useAnalytics";
 import { updateCheckResult } from "../lib/analyticsProps";
 import ToggleSwitch from "../components/ToggleSwitch.vue";
+import DownloadIcon from "../components/DownloadIcon.vue";
 import TerminologyServerSelect from "../components/TerminologyServerSelect.vue";
 
 const TX_DOCS_URL = "https://openehr-explorer.dev/docs.html#terminology-servers";
@@ -222,10 +223,11 @@ function viewWhatsNew() {
         <div class="form-group">
           <button
             type="button"
-            class="btn btn-sm"
+            class="btn btn-sm btn-primary"
             @click="checkForUpdatesNow()"
             :disabled="updateStore.status === 'checking'"
           >
+            <DownloadIcon />
             {{ updateStore.status === "checking" ? "Checking…" : "Check for Updates" }}
           </button>
           <p v-if="updateStore.status === 'up-to-date'" class="form-help update-status success">
