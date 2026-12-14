@@ -22,6 +22,7 @@ import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
 import LockIcon from "../components/LockIcon.vue";
 import KeyIcon from "../components/KeyIcon.vue";
+import ServerTypeBadge from "../components/ServerTypeBadge.vue";
 import PlugIcon from "../components/PlugIcon.vue";
 import CheckIcon from "../components/CheckIcon.vue";
 import StarIcon from "../components/StarIcon.vue";
@@ -310,9 +311,7 @@ async function openApiRoot(profile: ServerProfile) {
             <div class="profile-name">{{ profile.name }}</div>
             <div class="profile-url">{{ profile.base_url }}</div>
             <div class="profile-meta">
-              <span class="badge server-type-badge" :data-server-type="profile.server_type">{{
-                profile.server_type
-              }}</span>
+              <ServerTypeBadge :server-type="profile.server_type" />
               <span class="badge auth-badge" :data-tooltip="authTooltip(profile)">
                 <KeyIcon />
                 {{ profile.auth_method.type }}
@@ -524,31 +523,6 @@ async function openApiRoot(profile: ServerProfile) {
 .profile-meta .badge {
   user-select: none;
   cursor: default;
-}
-/* Vendor-tinted server type badges (approximate brand colors). Text colors are
-   light enough for WCAG AA on the dark card surface. */
-.server-type-badge {
-  --vendor: var(--color-text-secondary);
-  --vendor-text: var(--color-text-secondary);
-  color: var(--vendor-text);
-  border-color: color-mix(in srgb, var(--vendor) 60%, transparent);
-  background: color-mix(in srgb, var(--vendor) 16%, var(--color-surface));
-}
-.server-type-badge[data-server-type="ehrbase"] {
-  --vendor: #e5384a;
-  --vendor-text: #ff9aa5;
-}
-.server-type-badge[data-server-type="better_platform"] {
-  --vendor: #1a73e8;
-  --vendor-text: #8dbcff;
-}
-.server-type-badge[data-server-type="ferro_ehr"] {
-  --vendor: #b5763c;
-  --vendor-text: #e3b98e;
-}
-.server-type-badge[data-server-type="generic"] {
-  --vendor: #ff8a1f;
-  --vendor-text: #ffbf80;
 }
 .profile-meta .prefix-badge {
   cursor: pointer;
