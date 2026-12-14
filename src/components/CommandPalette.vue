@@ -8,15 +8,18 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   filterChoices,
   filterCommands,
+  type PaletteAction,
   type PaletteChoice,
   type PaletteCommand,
 } from "../lib/commandPalette";
 import { isMacPlatform } from "../lib/navShortcuts";
 import { useServerStore } from "../stores/server";
 import { useQueryStore } from "../stores/query";
+import { useInspectorStore } from "../stores/inspector";
 import { useAnalytics } from "../composables/useAnalytics";
 
 const emit = defineEmits<{ close: [] }>();
@@ -24,6 +27,7 @@ const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
 const serverStore = useServerStore();
 const queryStore = useQueryStore();
+const inspectorStore = useInspectorStore();
 const analytics = useAnalytics();
 
 const input = ref<HTMLInputElement | null>(null);
@@ -38,7 +42,7 @@ interface Row {
   label: string;
   detail?: string;
   hint?: string;
-  shortcutKey?: string;
+  shortcut?: string;
   current?: boolean;
 }
 
@@ -77,7 +81,7 @@ const rows = computed<Row[]>(() => {
     key: c.id,
     label: c.label,
     hint: c.prompt || c.pick ? "…" : undefined,
-    shortcutKey: c.shortcutKey,
+    shortcut: c.shortcutKey ? shortcutLabel(c.shortcutKey, c.shortcutShift) : undefined,
   }));
 });
 
@@ -92,7 +96,11 @@ const stepPlaceholder = computed(
   () => pending.value?.prompt?.placeholder ?? pending.value?.pick?.placeholder,
 );
 
-const modifier = isMacPlatform() ? "⌘" : "Ctrl+";
+const isMac = isMacPlatform();
+function shortcutLabel(key: string, shift?: boolean): string {
+  if (isMac) return `⌘${shift ? "⇧" : ""}${key}`;
+  return `Ctrl+${shift ? "Shift+" : ""}${key}`;
+}
 const listId = "command-palette-list";
 
 watch(text, () => (active.value = 0));
@@ -104,10 +112,29 @@ function trackRun(command: PaletteCommand) {
   void analytics.track("command_palette_command_run", { command: command.id });
 }
 
+const DOCS_URL = "https://openehr-explorer.dev/docs.html";
+
+async function perform(action: PaletteAction) {
+  switch (action) {
+    case "open-docs":
+      await openUrl(DOCS_URL);
+      void analytics.track("documentation_opened");
+      break;
+    case "toggle-inspector":
+      inspectorStore.cycleDrawer();
+      break;
+    case "clear-inspector":
+      // The inspector asks for confirmation, like its own Clear button.
+      inspectorStore.requestClear();
+      break;
+  }
+}
+
 async function run(command: PaletteCommand, value = "") {
   emit("close");
   trackRun(command);
-  await router.push(command.to(value));
+  if (command.action) await perform(command.action);
+  if (command.to) await router.push(command.to(value));
 }
 
 async function runChoice(command: PaletteCommand, choice: PaletteChoice) {
@@ -124,7 +151,7 @@ async function runChoice(command: PaletteCommand, choice: PaletteChoice) {
   const saved = queryStore.savedQueries.find((q) => q.id === choice.id);
   if (!saved) return;
   queryStore.queryText = saved.query;
-  await router.push(command.to(""));
+  if (command.to) await router.push(command.to(""));
 }
 
 async function choose(command: PaletteCommand) {
@@ -229,9 +256,7 @@ function onKeydown(e: KeyboardEvent) {
               <span class="palette-label">{{ row.label }}</span>
               <span v-if="row.detail" class="palette-detail">{{ row.detail }}</span>
               <span v-if="row.hint" class="palette-hint">{{ row.hint }}</span>
-              <kbd v-if="row.shortcutKey" class="palette-kbd">
-                {{ modifier }}{{ row.shortcutKey }}
-              </kbd>
+              <kbd v-if="row.shortcut" class="palette-kbd">{{ row.shortcut }}</kbd>
             </button>
           </li>
           <li v-if="rows.length === 0" class="palette-empty">{{ emptyText }}</li>

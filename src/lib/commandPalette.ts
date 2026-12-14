@@ -12,13 +12,20 @@ export interface PaletteCommand {
   keywords: string[];
   /** Shown right-aligned, e.g. the Ctrl/Cmd+N tab shortcut ("2"). */
   shortcutKey?: string;
+  /** The shortcut also needs Shift (Ctrl/Cmd+Shift+I). */
+  shortcutShift?: boolean;
   /** Present when the command first asks for a value (e.g. a search term). */
   prompt?: { label: string; placeholder: string; optional?: boolean };
   /** Present when the command first asks you to pick one of a dynamic list (saved queries, servers). */
   pick?: { label: string; placeholder: string; empty: string };
-  /** Where to go; receives the entered value for prompting commands. */
-  to: (value: string) => RouteLocationRaw;
+  /** Where to go; receives the entered value for prompting commands. Absent for pure actions. */
+  to?: (value: string) => RouteLocationRaw;
+  /** Something to do instead of (or as well as) navigating; performed by the palette component. */
+  action?: PaletteAction;
 }
+
+/** Side effects the palette can trigger directly. */
+export type PaletteAction = "open-docs" | "toggle-inspector" | "clear-inspector";
 
 /** One selectable entry of a `pick` command's list. */
 export interface PaletteChoice {
@@ -94,6 +101,36 @@ export const paletteCommands: readonly PaletteCommand[] = [
     },
     // Switching only changes the active profile; the current page stays open.
     to: () => ({}),
+  },
+  {
+    id: "app:docs",
+    label: "Open documentation",
+    keywords: ["docs", "help", "manual", "guide"],
+    shortcutKey: "D",
+    shortcutShift: true,
+    action: "open-docs",
+  },
+  {
+    id: "app:update",
+    label: "Check for updates",
+    keywords: ["update", "upgrade", "version", "release"],
+    // Settings runs the check and shows the result (up to date / available / failed).
+    to: () => ({ path: "/settings", query: { checkUpdates: "1" } }),
+  },
+  {
+    id: "inspector:toggle",
+    label: "Toggle Request Inspector",
+    keywords: ["inspector", "requests", "http", "log", "debug", "show", "hide"],
+    shortcutKey: "I",
+    shortcutShift: true,
+    action: "toggle-inspector",
+  },
+  {
+    id: "inspector:clear",
+    label: "Clear Request Inspector history",
+    keywords: ["inspector", "requests", "log", "history", "clear", "delete"],
+    // Asks for confirmation in the inspector, like its own Clear button.
+    action: "clear-inspector",
   },
 ];
 

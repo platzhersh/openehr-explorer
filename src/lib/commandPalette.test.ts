@@ -39,13 +39,16 @@ describe("commandPalette", () => {
 
   it("builds search targets with the term as a query param", () => {
     const search = paletteCommands.find((c) => c.id === "ehr:search")!;
-    expect(search.to(" subject:abc ")).toEqual({ path: "/ehrs", query: { search: "subject:abc" } });
-    expect(search.to("")).toEqual({ path: "/ehrs", query: {} });
+    expect(search.to!(" subject:abc ")).toEqual({
+      path: "/ehrs",
+      query: { search: "subject:abc" },
+    });
+    expect(search.to!("")).toEqual({ path: "/ehrs", query: {} });
   });
 
   it("encodes ids in open-by-id targets", () => {
     const open = paletteCommands.find((c) => c.id === "ehr:open")!;
-    expect(open.to(" a/b ")).toBe("/ehrs/a%2Fb");
+    expect(open.to!(" a/b ")).toBe("/ehrs/a%2Fb");
   });
 
   it("finds Run saved query and Switch server", () => {
@@ -63,5 +66,23 @@ describe("commandPalette", () => {
     expect(filterChoices("sand", choices).map((c) => c.id)).toEqual(["2"]);
     expect(filterChoices("localhost", choices).map((c) => c.id)).toEqual(["1"]);
     expect(filterChoices("zzz", choices)).toEqual([]);
+  });
+
+  it("finds the app and inspector commands", () => {
+    expect(ids("docs")[0]).toBe("app:docs");
+    expect(ids("update")[0]).toBe("app:update");
+    expect(ids("inspector")).toEqual(
+      expect.arrayContaining(["inspector:toggle", "inspector:clear"]),
+    );
+    expect(ids("clear")[0]).toBe("inspector:clear");
+  });
+
+  it("gives every command a target or an action", () => {
+    for (const cmd of paletteCommands) expect(cmd.to ?? cmd.action).toBeDefined();
+  });
+
+  it("sends the update check to settings", () => {
+    const update = paletteCommands.find((c) => c.id === "app:update")!;
+    expect(update.to!("")).toEqual({ path: "/settings", query: { checkUpdates: "1" } });
   });
 });

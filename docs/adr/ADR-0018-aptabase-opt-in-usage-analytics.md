@@ -240,7 +240,7 @@ gated; see the **Session-counter carveout** section above.
 | `settings_saved` | yes | `check_updates_on_startup`, `tours_enabled`, `custom_terminology_server`, `send_user_agent`, `snippet_attribution`, `analytics_enabled` (each `yes`/`no`; resulting state, never the URL) | Which settings people run with |
 | `settings_save_failed` | yes | none | Whether saving settings fails |
 | `settings_config_dir_opened` | yes | none | Whether people open the config folder |
-| `update_check_completed` | yes | `source`, `result` (`available`/`up_to_date`/`error`/`unknown`) | Manual update-check outcome |
+| `update_check_completed` | yes | `source` (`menu`/`settings`/`palette`), `result` (`available`/`up_to_date`/`error`/`unknown`) | Manual update-check outcome |
 | `update_install_clicked` | yes | `from_version`, `to_version` (version strings) | Update funnel: Download & Install clicked (fired before the download starts) |
 | `app_updated` | yes | `from_version`, `to_version` (version strings) | Update funnel: first launch after a version change; not sent on fresh install or same-version relaunch |
 | `tour_started` | yes | `tour_id` | Tour completion-rate denominator |
