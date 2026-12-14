@@ -34,7 +34,11 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
+p {
+  margin: 0 0 10px;
+}
 .hint {
+  margin-bottom: 0;
   color: var(--color-text-secondary);
   font-size: 13px;
 }
