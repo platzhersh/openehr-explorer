@@ -99,13 +99,20 @@ watch(text, () => (active.value = 0));
 
 onMounted(() => input.value?.focus());
 
+// The fixed command id only — never the typed value or the picked query/server.
+function trackRun(command: PaletteCommand) {
+  void analytics.track("command_palette_command_run", { command: command.id });
+}
+
 async function run(command: PaletteCommand, value = "") {
   emit("close");
+  trackRun(command);
   await router.push(command.to(value));
 }
 
 async function runChoice(command: PaletteCommand, choice: PaletteChoice) {
   emit("close");
+  trackRun(command);
   if (command.id === "server:switch") {
     if (choice.id === serverStore.activeServerId) return;
     serverStore.setActiveServer(choice.id);

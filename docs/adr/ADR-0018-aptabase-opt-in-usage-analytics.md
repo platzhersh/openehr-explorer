@@ -251,6 +251,8 @@ gated; see the **Session-counter carveout** section above.
 | `inspector_cleared` | yes | — | Request-log clearing |
 | `server_switched` | yes | `server_type` | Multi-server usage |
 | `panel_search_used` | yes | `view` (`template`/`composition`), `tab` (the open tab, e.g. `tree`/`opt`/`json`/`flat` or `pretty`/`json`/`flat`/`versions`) | In-panel search (Ctrl/Cmd+F) adoption, per view tab |
+| `command_palette_opened` | yes | `source`: `shortcut` \| `sidebar` | Command palette (Ctrl/Cmd+K) discoverability: keyboard vs. the sidebar button |
+| `command_palette_command_run` | yes | `command`: fixed command id (`go:/aql`, `ehr:search`, `query:run`, `server:switch`, …); never the typed search term, ID, or the picked query/server | Which palette commands are worth keeping or adding |
 
 ### Crash and error reports (OEH-101)
 

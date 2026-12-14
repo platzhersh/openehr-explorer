@@ -41,6 +41,12 @@ const showHeardAbout = ref(false);
 // Ctrl/Cmd+K quick-actions palette.
 const showPalette = ref(false);
 
+function openPalette(source: "shortcut" | "sidebar") {
+  showPalette.value = true;
+  // Which entry point only — never anything typed into the palette.
+  void analytics.track("command_palette_opened", { source });
+}
+
 // App version, fetched once on launch — feeds both the What's New gate and
 // the modal's "dismiss up to this version" call.
 const appVersion = ref<string | null>(null);
@@ -69,7 +75,8 @@ function handleKeydown(e: KeyboardEvent) {
     // Ctrl/Cmd + K: toggle the command palette
     if (!e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
-      showPalette.value = !showPalette.value;
+      if (showPalette.value) showPalette.value = false;
+      else openPalette("shortcut");
     }
     // Ctrl/Cmd + Shift + D: Open Documentation
     else if (e.shiftKey && (e.key === "D" || e.key === "d")) {
@@ -389,7 +396,7 @@ watch(
       <div class="app-logo">
         <h1>openEHR Explorer</h1>
       </div>
-      <CommandPaletteButton @open="showPalette = true" />
+      <CommandPaletteButton @open="openPalette('sidebar')" />
       <ServerSwitcher />
       <AppSidebar />
     </aside>

@@ -171,6 +171,11 @@ export type AnalyticsEvent =
   | "inspector_snippet_copied"
   | "inspector_cleared"
   | "server_switched"
+  // Command palette (Ctrl/Cmd+K). `command_palette_opened { source }`:
+  // `shortcut` | `sidebar`. `command_palette_command_run { command }`: the fixed
+  // command id (e.g. `go:/aql`, `ehr:search`); never what was typed or picked.
+  | "command_palette_opened"
+  | "command_palette_command_run"
   | "panel_search_used"
   | "update_check_triggered"
   | "update_check_completed"
