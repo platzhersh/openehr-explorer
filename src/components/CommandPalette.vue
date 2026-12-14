@@ -12,6 +12,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   filterChoices,
   filterCommands,
+  paletteCommands,
   type PaletteAction,
   type PaletteChoice,
   type PaletteCommand,
@@ -24,6 +25,7 @@ import { useTourStore } from "../stores/tour";
 import { TOURS } from "../lib/tours";
 import { useInspectorStore } from "../stores/inspector";
 import { useWhatsNewStore } from "../stores/whatsNew";
+import { contextCommands } from "../composables/usePaletteCommands";
 import { useAnalytics } from "../composables/useAnalytics";
 
 const emit = defineEmits<{ close: [] }>();
@@ -95,7 +97,10 @@ const choices = computed<PaletteChoice[]>(() => {
 });
 
 const matchedChoices = computed(() => filterChoices(text.value, choices.value));
-const matchedCommands = computed(() => filterCommands(text.value));
+// The current view's own commands come first, then the global ones.
+const matchedCommands = computed(() =>
+  filterCommands(text.value, [...contextCommands(), ...paletteCommands]),
+);
 
 const rows = computed<Row[]>(() => {
   if (pending.value?.pick) {
@@ -143,7 +148,23 @@ function shortcutLabel(key: string, shift?: boolean): string {
 }
 const listId = "command-palette-list";
 
-watch(text, () => (active.value = 0));
+// Typing starts the list over at the top. When the list itself changes under an
+// unchanged query (a view's commands come and go), keep the same command selected,
+// or fall back to the top if it vanished, so Enter never runs a different one.
+let lastText = text.value;
+watch(
+  () => rows.value.map((r) => r.key),
+  (keys, previous) => {
+    if (text.value !== lastText) {
+      lastText = text.value;
+      active.value = 0;
+      return;
+    }
+    const selected = previous?.[active.value];
+    const index = selected === undefined ? -1 : keys.indexOf(selected);
+    active.value = index === -1 ? 0 : index;
+  },
+);
 
 onMounted(() => input.value?.focus());
 
@@ -180,6 +201,7 @@ async function perform(action: PaletteAction) {
 async function run(command: PaletteCommand, value = "") {
   emit("close");
   trackRun(command);
+  if (command.run) await command.run();
   if (command.action) await perform(command.action);
   if (command.to) await router.push(command.to(value));
 }

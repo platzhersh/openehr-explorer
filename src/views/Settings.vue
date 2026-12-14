@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, nextTick, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import type { PaletteCommand } from "../lib/commandPalette";
+import { usePaletteCommands } from "../composables/usePaletteCommands";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useSettingsStore, type GlobalSettings } from "../stores/settings";
@@ -162,6 +164,60 @@ function viewWhatsNew() {
     source: "manual",
   });
 }
+
+// Ctrl/Cmd+K quick actions for this page: jump to a section, or flip a setting
+// and save it. Analytics consent is deliberately jump-only — it is changed by
+// hand next to its explanation (ADR-0018).
+const SETTINGS_SECTIONS = [
+  { id: "terminology", label: "Terminology server", keywords: ["tx", "snomed", "loinc"] },
+  { id: "updates", label: "Updates", keywords: ["version", "upgrade"] },
+  { id: "network", label: "Network", keywords: ["user agent", "http"] },
+  { id: "tours", label: "Product tours", keywords: ["tutorial", "onboarding"] },
+  { id: "analytics", label: "Analytics", keywords: ["usage", "telemetry", "privacy", "consent"] },
+] as const;
+
+type ToggleKey =
+  | "check_updates_on_startup"
+  | "tours_enabled"
+  | "send_user_agent"
+  | "snippet_attribution";
+const SETTINGS_TOGGLES: { key: ToggleKey; label: string; keywords: string[] }[] = [
+  { key: "check_updates_on_startup", label: "Check for updates on startup", keywords: ["update"] },
+  { key: "tours_enabled", label: "Product tours", keywords: ["tutorial", "onboarding"] },
+  { key: "send_user_agent", label: "Send User-Agent to servers", keywords: ["header", "http"] },
+  {
+    key: "snippet_attribution",
+    label: "Attribution in copied code",
+    keywords: ["snippet", "comment"],
+  },
+];
+
+usePaletteCommands(() => [
+  ...SETTINGS_SECTIONS.map((section): PaletteCommand => ({
+    id: `settings:jump-${section.id}`,
+    label: `Settings: Go to ${section.label}`,
+    keywords: ["section", "scroll", "settings", ...section.keywords],
+    run: () =>
+      document.getElementById(`settings-${section.id}`)?.scrollIntoView({ behavior: "smooth" }),
+  })),
+  ...SETTINGS_TOGGLES.map((toggle): PaletteCommand => ({
+    id: `settings:toggle-${toggle.key}`,
+    label: `Settings: ${settingsStore.settings[toggle.key] ? "Disable" : "Enable"} ${toggle.label}`,
+    keywords: ["toggle", "switch", "settings", ...toggle.keywords],
+    run: async () => {
+      // Save only this setting, from what is stored, so unsaved edits in the form
+      // (terminology URL, analytics consent) are not committed along with it.
+      const next = !settingsStore.settings[toggle.key];
+      try {
+        await settingsStore.saveSettings({ ...settingsStore.settings, [toggle.key]: next });
+        form.value[toggle.key] = next;
+        saveError.value = null;
+      } catch (e) {
+        saveError.value = String(e);
+      }
+    },
+  })),
+]);
 </script>
 
 <template>
@@ -171,7 +227,7 @@ function viewWhatsNew() {
     </div>
 
     <div class="settings-form">
-      <div class="settings-section">
+      <div id="settings-terminology" class="settings-section">
         <h3>Terminology</h3>
         <div class="section-divider"></div>
 
@@ -189,7 +245,7 @@ function viewWhatsNew() {
         </div>
       </div>
 
-      <div class="settings-section">
+      <div id="settings-network" class="settings-section">
         <h3>Network</h3>
         <div class="section-divider"></div>
 
@@ -222,7 +278,7 @@ function viewWhatsNew() {
         :refresh-key="mcpRefreshKey"
       />
 
-      <div ref="updatesSection" class="settings-section">
+      <div id="settings-updates" ref="updatesSection" class="settings-section">
         <h3>Updates</h3>
         <div class="section-divider"></div>
 
@@ -270,7 +326,7 @@ function viewWhatsNew() {
         </div>
       </div>
 
-      <div class="settings-section">
+      <div id="settings-tours" class="settings-section">
         <h3>Product Tours</h3>
         <div class="section-divider"></div>
 
@@ -298,7 +354,7 @@ function viewWhatsNew() {
         </p>
       </div>
 
-      <div class="settings-section">
+      <div id="settings-analytics" class="settings-section">
         <h3>Analytics</h3>
         <div class="section-divider"></div>
 
