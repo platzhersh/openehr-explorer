@@ -235,20 +235,36 @@ function maybeAutoStartRoute(name: string | null | undefined) {
   tourStore.maybeAutoStart(name);
 }
 
-const toursPreferenceError = ref<string | null>(null);
+// Set when the answer could not be saved: the choice made, and the folder the
+// app tried to write to (only for write failures, so the user can fix it by hand).
+const toursPreferenceFailure = ref<{ enabled: boolean; dir: string | null } | null>(null);
 
 async function answerToursPreference(enabled: boolean) {
-  toursPreferenceError.value = null;
+  toursPreferenceFailure.value = null;
   try {
     await tourStore.answerPreference(enabled);
   } catch (e) {
-    // Keep the question open so the choice is not silently lost.
     console.error("Failed to save tours preference:", e);
-    toursPreferenceError.value = "Could not save your choice. Please try again.";
+    // Only the numeric OS error code is reported, never the message (it holds paths).
+    const osError = Number(/os error (\d+)/i.exec(String(e))?.[1] ?? 0);
+    void analytics.track("storage_error", { operation: "save_settings", os_error: osError });
+    const dir = /cannot (create config dir|write) /.test(String(e))
+      ? await invoke<string>("get_config_dir").catch(() => null)
+      : null;
+    toursPreferenceFailure.value = { enabled, dir };
     return;
   }
   void analytics.track("tours_preference", { enabled: enabled ? "yes" : "no" });
   if (enabled) offerNextTour();
+}
+
+/** The settings file can't be written: never block the app on the question. */
+function continueWithoutSavingToursPreference() {
+  const failure = toursPreferenceFailure.value;
+  if (!failure) return;
+  toursPreferenceFailure.value = null;
+  tourStore.answerPreferenceForSession(failure.enabled);
+  if (failure.enabled) offerNextTour();
 }
 
 /**
@@ -437,9 +453,11 @@ watch(
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
     <ToursPreferenceDialog
       v-if="tourStore.preferencePending && !deepLinkStore.pending"
-      :error="toursPreferenceError"
+      :failure="toursPreferenceFailure"
       @accept="answerToursPreference(true)"
       @decline="answerToursPreference(false)"
+      @retry="answerToursPreference(toursPreferenceFailure?.enabled ?? true)"
+      @continue="continueWithoutSavingToursPreference"
     />
     <FeatureTourOverlay />
     <CommandPalette v-if="showPalette" @close="showPalette = false" />

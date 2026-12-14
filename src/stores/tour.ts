@@ -61,6 +61,17 @@ export const useTourStore = defineStore("tour", () => {
     return enabled;
   }
 
+  /**
+   * Apply the answer for this session only, when it can't be saved (e.g. the
+   * settings file isn't writable). Keeps the user from being blocked by the
+   * question; it is asked again on the next launch because nothing was stored.
+   */
+  function answerPreferenceForSession(enabled: boolean) {
+    settingsStore.settings.tours_enabled = enabled;
+    settingsStore.settings.tours_preference_asked = true;
+    preferencePending.value = false;
+  }
+
   /** Auto-start entry point — called on navigation. Respects user preferences. */
   function maybeAutoStart(routeName: string | null | undefined) {
     if (activeTourId.value) return; // never interrupt an in-progress tour
@@ -159,6 +170,7 @@ export const useTourStore = defineStore("tour", () => {
     stepIndex,
     preferencePending,
     answerPreference,
+    answerPreferenceForSession,
     isFirstStep,
     isLastStep,
     isCompleted,

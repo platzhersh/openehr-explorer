@@ -58,3 +58,18 @@ describe("tour store preference save failure", () => {
     expect(useSettingsStore().settings.tours_preference_asked).toBe(false);
   });
 });
+
+describe("tour store answerPreferenceForSession", () => {
+  it("applies the choice in memory without saving, so the app is never blocked", () => {
+    setActivePinia(createPinia());
+    invokeMock.mockReset();
+    const tours = useTourStore();
+    tours.maybeAutoStartIntro();
+    tours.answerPreferenceForSession(false);
+    expect(tours.preferencePending).toBe(false);
+    expect(useSettingsStore().settings.tours_enabled).toBe(false);
+    expect(invokeMock).not.toHaveBeenCalled();
+    expect(tours.maybeAutoStartIntro()).toBe(false);
+    expect(tours.preferencePending).toBe(false);
+  });
+});

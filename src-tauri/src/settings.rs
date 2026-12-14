@@ -145,7 +145,8 @@ pub fn load_settings() -> GlobalSettings {
 fn save_settings_to_disk(settings: &GlobalSettings) -> Result<(), String> {
     let path = get_settings_path();
     let data = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    fs::write(&path, data).map_err(|e| e.to_string())
+    // Same message shape as profile saves, so the UI can recognise a write failure.
+    fs::write(&path, data).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
 /// Resolve the effective terminology server URL using the two-level hierarchy:
