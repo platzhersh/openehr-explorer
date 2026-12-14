@@ -31,7 +31,9 @@ export const Decline: Story = {
 };
 
 export const SaveFailed: Story = {
-  args: { failure: { enabled: false, dir: "C:\\Users\\me\\AppData\\Roaming\\openehr-explorer" } },
+  args: {
+    failure: { enabled: false, dir: String.raw`C:\Users\me\AppData\Roaming\openehr-explorer` },
+  },
   play: async ({ args }) => {
     const body = within(document.body);
     await expect(await body.findByTestId("tours-save-failure")).toBeInTheDocument();

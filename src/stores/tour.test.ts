@@ -67,9 +67,28 @@ describe("tour store answerPreferenceForSession", () => {
     tours.maybeAutoStartIntro();
     tours.answerPreferenceForSession(false);
     expect(tours.preferencePending).toBe(false);
-    expect(useSettingsStore().settings.tours_enabled).toBe(false);
+    expect(tours.toursEnabled).toBe(false);
+    expect(useSettingsStore().settings.tours_enabled).toBe(true); // stored value untouched
     expect(invokeMock).not.toHaveBeenCalled();
     expect(tours.maybeAutoStartIntro()).toBe(false);
     expect(tours.preferencePending).toBe(false);
+  });
+});
+
+describe("session-only answer is never persisted", () => {
+  it("later whole-object saves don't carry it", async () => {
+    setActivePinia(createPinia());
+    invokeMock.mockReset();
+    invokeMock.mockImplementation(
+      async (_c: string, a: { settings: GlobalSettings }) => a.settings,
+    );
+    const tours = useTourStore();
+    tours.maybeAutoStartIntro();
+    tours.answerPreferenceForSession(false);
+    tours.start("app-intro");
+    await tours.finish(); // saves completed_tours via a whole-object save
+    const saved = invokeMock.mock.calls[0][1].settings as GlobalSettings;
+    expect(saved.tours_preference_asked).toBe(false);
+    expect(saved.tours_enabled).toBe(true);
   });
 });
