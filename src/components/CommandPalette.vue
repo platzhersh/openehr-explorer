@@ -20,6 +20,7 @@ import { isMacPlatform } from "../lib/navShortcuts";
 import { useServerStore } from "../stores/server";
 import { useQueryStore } from "../stores/query";
 import { useInspectorStore } from "../stores/inspector";
+import { useWhatsNewStore } from "../stores/whatsNew";
 import { useAnalytics } from "../composables/useAnalytics";
 
 const emit = defineEmits<{ close: [] }>();
@@ -28,6 +29,7 @@ const router = useRouter();
 const serverStore = useServerStore();
 const queryStore = useQueryStore();
 const inspectorStore = useInspectorStore();
+const whatsNewStore = useWhatsNewStore();
 const analytics = useAnalytics();
 
 const input = ref<HTMLInputElement | null>(null);
@@ -119,6 +121,13 @@ async function perform(action: PaletteAction) {
     case "open-docs":
       await openUrl(DOCS_URL);
       void analytics.track("documentation_opened");
+      break;
+    case "show-whats-new":
+      whatsNewStore.showLatest();
+      void analytics.track("whats_new_shown", {
+        version: whatsNewStore.entries[0]?.version ?? "unknown",
+        source: "palette",
+      });
       break;
     case "toggle-inspector":
       inspectorStore.cycleDrawer();

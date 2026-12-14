@@ -71,6 +71,8 @@ describe("commandPalette", () => {
   it("finds the app and inspector commands", () => {
     expect(ids("docs")[0]).toBe("app:docs");
     expect(ids("update")[0]).toBe("app:update");
+    expect(ids("what")[0]).toBe("app:whats-new");
+    expect(ids("changelog")[0]).toBe("app:whats-new");
     expect(ids("inspector")).toEqual(
       expect.arrayContaining(["inspector:toggle", "inspector:clear"]),
     );

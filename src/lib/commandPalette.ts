@@ -25,7 +25,7 @@ export interface PaletteCommand {
 }
 
 /** Side effects the palette can trigger directly. */
-export type PaletteAction = "open-docs" | "toggle-inspector" | "clear-inspector";
+export type PaletteAction = "open-docs" | "show-whats-new" | "toggle-inspector" | "clear-inspector";
 
 /** One selectable entry of a `pick` command's list. */
 export interface PaletteChoice {
@@ -116,6 +116,12 @@ export const paletteCommands: readonly PaletteCommand[] = [
     keywords: ["update", "upgrade", "version", "release"],
     // Settings runs the check and shows the result (up to date / available / failed).
     to: () => ({ path: "/settings", query: { checkUpdates: "1" } }),
+  },
+  {
+    id: "app:whats-new",
+    label: "Show What's New",
+    keywords: ["changelog", "release notes", "news", "new features", "version"],
+    action: "show-whats-new",
   },
   {
     id: "inspector:toggle",
