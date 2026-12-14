@@ -46,17 +46,18 @@ export const useTourStore = defineStore("tour", () => {
     return true;
   }
 
-  /** Persist the answer; returns whether tours are now on. */
+  /**
+   * Persist the answer; returns whether tours are now on. If saving fails the
+   * error propagates and the question stays pending, so the choice is never
+   * silently dropped.
+   */
   async function answerPreference(enabled: boolean): Promise<boolean> {
-    try {
-      await settingsStore.saveSettings({
-        ...settingsStore.settings,
-        tours_enabled: enabled,
-        tours_preference_asked: true,
-      });
-    } finally {
-      preferencePending.value = false;
-    }
+    await settingsStore.saveSettings({
+      ...settingsStore.settings,
+      tours_enabled: enabled,
+      tours_preference_asked: true,
+    });
+    preferencePending.value = false;
     return enabled;
   }
 

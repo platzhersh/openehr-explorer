@@ -6,6 +6,11 @@
  */
 import ConfirmDialog from "./ConfirmDialog.vue";
 
+defineProps<{
+  /** Shown when saving the answer failed; the dialog stays open for a retry. */
+  error?: string | null;
+}>();
+
 const emit = defineEmits<{
   accept: [];
   decline: [];
@@ -30,12 +35,18 @@ const emit = defineEmits<{
       You can change this any time under <strong>Settings → Product Tours</strong>, where you can
       also replay tours on demand.
     </p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
   </ConfirmDialog>
 </template>
 
 <style scoped>
 p {
   margin: 0 0 10px;
+}
+.error {
+  color: var(--color-error);
+  font-size: 13px;
+  margin-top: 10px;
 }
 .hint {
   margin-bottom: 0;

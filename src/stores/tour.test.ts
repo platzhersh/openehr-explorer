@@ -45,3 +45,16 @@ describe("tour store preference question", () => {
     expect(tours.activeTourId).not.toBeNull();
   });
 });
+
+describe("tour store preference save failure", () => {
+  it("keeps the question open and unanswered when saving fails", async () => {
+    setActivePinia(createPinia());
+    invokeMock.mockReset();
+    invokeMock.mockRejectedValue(new Error("disk full"));
+    const tours = useTourStore();
+    tours.maybeAutoStartIntro();
+    await expect(tours.answerPreference(false)).rejects.toThrow("disk full");
+    expect(tours.preferencePending).toBe(true);
+    expect(useSettingsStore().settings.tours_preference_asked).toBe(false);
+  });
+});

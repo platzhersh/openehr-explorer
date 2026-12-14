@@ -235,21 +235,27 @@ function maybeAutoStartRoute(name: string | null | undefined) {
   tourStore.maybeAutoStart(name);
 }
 
+const toursPreferenceError = ref<string | null>(null);
+
+async function answerToursPreference(enabled: boolean) {
+  toursPreferenceError.value = null;
+  try {
+    await tourStore.answerPreference(enabled);
+  } catch (e) {
+    // Keep the question open so the choice is not silently lost.
+    console.error("Failed to save tours preference:", e);
+    toursPreferenceError.value = "Could not save your choice. Please try again.";
+    return;
+  }
+  void analytics.track("tours_preference", { enabled: enabled ? "yes" : "no" });
+  if (enabled) offerNextTour();
+}
+
 /**
  * Try the app-wide intro tour first — it auto-starts once, ever, ahead of
  * any route-aware tour. Once it's been seen/skipped (or is disabled), fall
  * back to offering the current route's tour, same as before its existence.
  */
-async function answerToursPreference(enabled: boolean) {
-  void analytics.track("tours_preference", { enabled: enabled ? "yes" : "no" });
-  try {
-    await tourStore.answerPreference(enabled);
-  } catch (e) {
-    console.error("Failed to save tours preference:", e);
-  }
-  if (enabled) offerNextTour();
-}
-
 function offerNextTour() {
   // A link waiting for confirmation takes the screen first; the tour is
   // offered again once it is answered (see the `deepLinkStore.pending` watch).
@@ -430,7 +436,8 @@ watch(
     />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
     <ToursPreferenceDialog
-      v-if="tourStore.preferencePending"
+      v-if="tourStore.preferencePending && !deepLinkStore.pending"
+      :error="toursPreferenceError"
       @accept="answerToursPreference(true)"
       @decline="answerToursPreference(false)"
     />
