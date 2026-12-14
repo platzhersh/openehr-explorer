@@ -535,16 +535,20 @@ async function openApiRoot(profile: ServerProfile) {
   background: color-mix(in srgb, var(--vendor) 16%, var(--color-surface));
 }
 .server-type-badge[data-server-type="ehrbase"] {
-  --vendor: #2f9bff;
-  --vendor-text: #8cc8ff;
+  --vendor: #e5384a;
+  --vendor-text: #ff9aa5;
 }
 .server-type-badge[data-server-type="better_platform"] {
-  --vendor: #ff7a45;
-  --vendor-text: #ffb08f;
+  --vendor: #1a73e8;
+  --vendor-text: #8dbcff;
 }
 .server-type-badge[data-server-type="ferro_ehr"] {
-  --vendor: #d9a441;
-  --vendor-text: #f0cb85;
+  --vendor: #b5763c;
+  --vendor-text: #e3b98e;
+}
+.server-type-badge[data-server-type="generic"] {
+  --vendor: #ff8a1f;
+  --vendor-text: #ffbf80;
 }
 .profile-meta .prefix-badge {
   cursor: pointer;
