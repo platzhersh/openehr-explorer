@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { useServerStore } from "../stores/server";
 import { useAnalytics } from "../composables/useAnalytics";
+import ServerTypeBadge from "./ServerTypeBadge.vue";
 import SearchableSelect, { type SearchableSelectOption } from "./SearchableSelect.vue";
 
 const serverStore = useServerStore();
@@ -17,6 +18,10 @@ function switchServer(id: string | null) {
 
 // Options for the server picker: one per profile, with a connected profile's
 // name suffixed "[ok]" the same way the old native <select> showed it.
+function serverTypeOf(id: string | null) {
+  return serverStore.profiles.find((p) => p.id === id)?.server_type;
+}
+
 const serverOptions = computed<SearchableSelectOption[]>(() =>
   serverStore.profiles.map((profile) => ({
     value: profile.id,
@@ -43,7 +48,18 @@ const noOptionsText = computed(() =>
       search-placeholder="Search servers..."
       :no-options-text="noOptionsText"
       @update:model-value="switchServer"
-    />
+    >
+      <!-- Badge on the rows only: the closed control stays narrow in the sidebar. -->
+      <template #option="{ option }">
+        <span class="server-option">
+          <span class="server-option-label">{{ option.label }}</span>
+          <ServerTypeBadge
+            v-if="serverTypeOf(option.value)"
+            :server-type="serverTypeOf(option.value)!"
+          />
+        </span>
+      </template>
+    </SearchableSelect>
     <div
       v-if="serverStore.activeServer"
       class="connection-indicator"
@@ -79,6 +95,25 @@ const noOptionsText = computed(() =>
 
 .server-select :deep(.searchable-select-control) {
   font-size: 12px;
+}
+
+.server-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.server-option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.server-option :deep(.badge) {
+  flex-shrink: 0;
+  font-size: 10px;
+  padding: 1px 6px;
 }
 
 .connection-indicator {

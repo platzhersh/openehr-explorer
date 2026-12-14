@@ -253,6 +253,15 @@ pub fn run() {
         .setup(|app| {
             install_update_check_menu_item(app)?;
 
+            // After an in-app update the app is relaunched by the updater and
+            // the OS often leaves the new process behind other windows. Bring
+            // it to the front on every start.
+            #[cfg(desktop)]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+
             // Installed bundles register the scheme at install time (see
             // `plugins.deep-link` in tauri.conf.json); Linux AppImages and
             // `tauri dev` builds have no installer, so register at runtime.

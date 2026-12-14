@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, nextTick, onMounted, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useSettingsStore, type GlobalSettings } from "../stores/settings";
@@ -10,6 +11,7 @@ import { useWhatsNewStore } from "../stores/whatsNew";
 import { useAnalytics } from "../composables/useAnalytics";
 import { updateCheckResult } from "../lib/analyticsProps";
 import ToggleSwitch from "../components/ToggleSwitch.vue";
+import DownloadIcon from "../components/DownloadIcon.vue";
 import TerminologyServerSelect from "../components/TerminologyServerSelect.vue";
 import McpServerSettings from "../components/McpServerSettings.vue";
 import { isValidMcpPort } from "../lib/mcpConfig";
@@ -17,6 +19,8 @@ import { isValidMcpPort } from "../lib/mcpConfig";
 const TX_DOCS_URL = "https://openehr-explorer.dev/docs.html#terminology-servers";
 
 const analytics = useAnalytics();
+const route = useRoute();
+const router = useRouter();
 
 const settingsStore = useSettingsStore();
 const updateStore = useUpdateStore();
@@ -109,14 +113,31 @@ async function openConfigDir() {
   }
 }
 
-async function checkForUpdatesNow() {
-  void analytics.track("update_check_triggered", { source: "settings" });
+const updatesSection = ref<HTMLElement | null>(null);
+
+async function checkForUpdatesNow(source: "settings" | "palette" = "settings") {
+  void analytics.track("update_check_triggered", { source });
   await updateStore.checkForUpdates();
   void analytics.track("update_check_completed", {
-    source: "settings",
+    source,
     result: updateCheckResult(updateStore.status),
   });
 }
+
+// Command palette hand-off ("Check for updates"): `?checkUpdates=1` runs the check once and
+// the status line below the button shows the result. The param is dropped once consumed.
+watch(
+  () => route.query.checkUpdates,
+  (flag) => {
+    if (flag === undefined) return;
+    const { checkUpdates: _consumed, ...rest } = route.query;
+    void router.replace({ query: rest });
+    // The Updates section is below the fold: bring it into view so the result is seen.
+    void nextTick(() => updatesSection.value?.scrollIntoView({ block: "center" }));
+    void checkForUpdatesNow("palette");
+  },
+  { immediate: true },
+);
 
 async function replayAllTours() {
   await tourStore.resetAllTours();
@@ -201,7 +222,7 @@ function viewWhatsNew() {
         :refresh-key="mcpRefreshKey"
       />
 
-      <div class="settings-section">
+      <div ref="updatesSection" class="settings-section">
         <h3>Updates</h3>
         <div class="section-divider"></div>
 
@@ -220,10 +241,11 @@ function viewWhatsNew() {
         <div class="form-group">
           <button
             type="button"
-            class="btn btn-sm"
-            @click="checkForUpdatesNow"
+            class="btn btn-sm btn-primary"
+            @click="checkForUpdatesNow()"
             :disabled="updateStore.status === 'checking'"
           >
+            <DownloadIcon />
             {{ updateStore.status === "checking" ? "Checking…" : "Check for Updates" }}
           </button>
           <p v-if="updateStore.status === 'up-to-date'" class="form-help update-status success">
