@@ -22,6 +22,8 @@ export interface PaletteCommand {
   to?: (value: string) => RouteLocationRaw;
   /** Something to do instead of (or as well as) navigating; performed by the palette component. */
   action?: PaletteAction;
+  /** Context-aware commands registered by a view (see `usePaletteCommands`); runs the view's own code. */
+  run?: () => void | Promise<void>;
 }
 
 /** Side effects the palette can trigger directly. */

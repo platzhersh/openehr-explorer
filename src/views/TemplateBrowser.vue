@@ -5,6 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useServerStore } from "../stores/server";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
+import type { PaletteCommand } from "../lib/commandPalette";
+import { usePaletteCommands } from "../composables/usePaletteCommands";
 import {
   extractFlatPaths,
   flatPathStyle,
@@ -537,6 +539,41 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
+});
+
+// Ctrl/Cmd+K quick actions that only apply while the Template Browser is open.
+usePaletteCommands(() => {
+  if (!selectedTemplateId.value) return [];
+  const tabs = [
+    { id: "tree", label: "Tree", keywords: ["structure", "nodes"] },
+    { id: "json", label: "Web Template JSON", keywords: ["web template", "raw"] },
+    { id: "opt", label: "OPT XML", keywords: ["operational template", "xml"] },
+    { id: "flat", label: "FLAT paths", keywords: ["paths", "key value"] },
+    { id: "example", label: "Example", keywords: ["sample", "flat"] },
+  ] as const;
+  // The OPT tab is disabled when the OPT failed to load; mirror that here.
+  const available = tabs.filter((tab) => tab.id !== "opt" || templateStore.selectedOpt);
+  const commands: PaletteCommand[] = available.map((tab) => ({
+    id: `template:tab-${tab.id}`,
+    label: `Template: Show ${tab.label}`,
+    keywords: ["view", "tab", "template", ...tab.keywords],
+    run: () => selectTab(tab.id),
+  }));
+  commands.push({
+    id: "template:compose",
+    label: "Template: Create composition from this template",
+    keywords: ["new", "compose", "form", "template"],
+    run: () => createComposition(selectedTemplateId.value!),
+  });
+  if (templateStore.selectedOpt) {
+    commands.push({
+      id: "template:download-opt",
+      label: "Template: Download OPT",
+      keywords: ["export", "save", "xml", "operational template"],
+      run: downloadOpt,
+    });
+  }
+  return commands;
 });
 </script>
 

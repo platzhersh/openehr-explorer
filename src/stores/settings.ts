@@ -46,8 +46,16 @@ export const useSettingsStore = defineStore("settings", () => {
     loaded.value = true;
   }
 
-  async function saveSettings(updated: GlobalSettings) {
-    settings.value = await invoke<GlobalSettings>("save_settings", { settings: updated });
+  // Each save writes the whole file, so overlapping saves could land out of order
+  // and revert a newer value. Run them one after another; a failure doesn't block later ones.
+  let pendingSave: Promise<unknown> = Promise.resolve();
+
+  function saveSettings(updated: GlobalSettings): Promise<void> {
+    const save = pendingSave.then(async () => {
+      settings.value = await invoke<GlobalSettings>("save_settings", { settings: updated });
+    });
+    pendingSave = save.catch(() => undefined);
+    return save;
   }
 
   return {
