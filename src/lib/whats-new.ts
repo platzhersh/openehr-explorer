@@ -27,6 +27,31 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.15.0",
+    date: "2026-12-14",
+    highlights: [
+      {
+        title: "Command palette",
+        description:
+          "Press Ctrl/Cmd+K to jump to any view or action from the keyboard. Commands adapt to the view you are in, such as the AQL Runner or the Composition Viewer.",
+        tourId: "app-intro",
+        routePath: "/dashboard",
+      },
+      {
+        title: "Collapsible sidebar",
+        description: "Collapse the sidebar to an icon-only rail when you want more room for the main view.",
+      },
+      {
+        title: "Colored server badges",
+        description: "Server types now show in vendor colors, so you can tell your CDRs apart at a glance.",
+      },
+      {
+        title: "Choose whether to see tours",
+        description: "The app now asks once whether you want product tours, and the app tour covers the new quick actions.",
+      },
+    ],
+  },
+  {
     version: "0.14.2",
     date: "2026-12-12",
     highlights: [
