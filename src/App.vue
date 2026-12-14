@@ -21,6 +21,7 @@ import ServerSwitcher from "./components/ServerSwitcher.vue";
 import RequestInspector from "./components/RequestInspector.vue";
 import UpdateNotification from "./components/UpdateNotification.vue";
 import AnalyticsConsentDialog from "./components/AnalyticsConsentDialog.vue";
+import CommandPaletteButton from "./components/CommandPaletteButton.vue";
 import CommandPalette from "./components/CommandPalette.vue";
 import DeepLinkDialog from "./components/DeepLinkDialog.vue";
 import HeardAboutDialog from "./components/HeardAboutDialog.vue";
@@ -388,6 +389,7 @@ watch(
       <div class="app-logo">
         <h1>openEHR Explorer</h1>
       </div>
+      <CommandPaletteButton @open="showPalette = true" />
       <ServerSwitcher />
       <AppSidebar />
     </aside>
