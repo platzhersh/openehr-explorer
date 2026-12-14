@@ -12,6 +12,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   filterChoices,
   filterCommands,
+  paletteCommands,
   type PaletteAction,
   type PaletteChoice,
   type PaletteCommand,
@@ -24,6 +25,7 @@ import { useTourStore } from "../stores/tour";
 import { TOURS } from "../lib/tours";
 import { useInspectorStore } from "../stores/inspector";
 import { useWhatsNewStore } from "../stores/whatsNew";
+import { contextCommands } from "../composables/usePaletteCommands";
 import { useAnalytics } from "../composables/useAnalytics";
 
 const emit = defineEmits<{ close: [] }>();
@@ -93,7 +95,10 @@ const choices = computed<PaletteChoice[]>(() => {
 });
 
 const matchedChoices = computed(() => filterChoices(text.value, choices.value));
-const matchedCommands = computed(() => filterCommands(text.value));
+// The current view's own commands come first, then the global ones.
+const matchedCommands = computed(() =>
+  filterCommands(text.value, [...contextCommands(), ...paletteCommands]),
+);
 
 const rows = computed<Row[]>(() => {
   if (pending.value?.pick) {
@@ -178,6 +183,7 @@ async function perform(action: PaletteAction) {
 async function run(command: PaletteCommand, value = "") {
   emit("close");
   trackRun(command);
+  if (command.run) await command.run();
   if (command.action) await perform(command.action);
   if (command.to) await router.push(command.to(value));
 }

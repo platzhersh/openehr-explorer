@@ -5,6 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useServerStore } from "../stores/server";
 import { useCompositionStore } from "../stores/composition";
 import { useAnalytics } from "../composables/useAnalytics";
+import type { PaletteCommand } from "../lib/commandPalette";
+import { usePaletteCommands } from "../composables/usePaletteCommands";
 import CompositionTree from "../components/CompositionTree.vue";
 import FlatPathPanel from "../components/FlatPathPanel.vue";
 import { aqlPathsForFlatPaths } from "../lib/aql/aqlPathIndex";
@@ -361,6 +363,52 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
+});
+
+// Ctrl/Cmd+K quick actions that only apply while a composition is open.
+usePaletteCommands(() => {
+  const tabs = [
+    { id: "pretty", label: "Pretty", keywords: ["tree", "readable"] },
+    { id: "json", label: "JSON", keywords: ["structured", "raw"] },
+    { id: "flat", label: "FLAT", keywords: ["paths", "key value"] },
+    { id: "versions", label: "Versions", keywords: ["history", "audit"] },
+  ] as const;
+  const commands: PaletteCommand[] = tabs.map((tab) => ({
+    id: `composition:tab-${tab.id}`,
+    label: `Composition: Show ${tab.label} view`,
+    keywords: ["view", "tab", "composition", ...tab.keywords],
+    run: () => {
+      activeTab.value = tab.id;
+    },
+  }));
+  commands.push({
+    id: "composition:paths",
+    label: `Composition: ${showFlatPaths.value ? "Hide" : "Show"} paths`,
+    keywords: ["flat", "aql", "path", "composition"],
+    run: () => {
+      showFlatPaths.value = !showFlatPaths.value;
+    },
+  });
+  if (!compositionState.value?.deleted) {
+    commands.push(
+      {
+        id: "composition:edit",
+        label: "Composition: Edit",
+        keywords: ["modify", "update", "composition"],
+        run: handleEdit,
+      },
+      {
+        id: "composition:delete",
+        label: "Composition: Delete",
+        keywords: ["remove", "composition"],
+        // Opens the same confirmation dialog as the Delete button.
+        run: () => {
+          showDeleteDialog.value = true;
+        },
+      },
+    );
+  }
+  return commands;
 });
 </script>
 
