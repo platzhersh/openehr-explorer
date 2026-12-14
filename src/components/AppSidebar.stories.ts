@@ -43,7 +43,6 @@ export const Collapsed: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("link", { name: "EHR Browser" })).toBeInTheDocument();
     await expect(canvas.queryByText("EHR Browser")).not.toBeInTheDocument();
-    await expect(canvas.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
   },
 };
 

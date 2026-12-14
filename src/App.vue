@@ -16,7 +16,7 @@ import {
   upgradedFromVersion,
 } from "./lib/analyticsProps";
 import { useSidebarCollapsed } from "./composables/useSidebarCollapsed";
-import { pathForShortcutKey } from "./lib/navShortcuts";
+import { isMacPlatform, pathForShortcutKey } from "./lib/navShortcuts";
 import AppSidebar from "./components/AppSidebar.vue";
 import ServerSwitcher from "./components/ServerSwitcher.vue";
 import RequestInspector from "./components/RequestInspector.vue";
@@ -42,6 +42,21 @@ const showAnalyticsConsent = ref(false);
 const showHeardAbout = ref(false);
 // Sidebar collapsed to an icon rail (Ctrl/Cmd+B, palette, or the footer toggle).
 const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
+// Tooltip for the collapsed rail: any element carrying `data-rail-tip` gets a styled
+// label to its right on hover/focus (the native `title` can't be styled or timed).
+const railTip = ref<{ text: string; x: number; y: number } | null>(null);
+function showRailTip(e: Event) {
+  const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-rail-tip]");
+  const text = el?.dataset.railTip;
+  if (!el || !text) return hideRailTip();
+  const rect = el.getBoundingClientRect();
+  railTip.value = { text, x: rect.right + 10, y: rect.top + rect.height / 2 };
+}
+function hideRailTip() {
+  railTip.value = null;
+}
+// The rail can expand while a tip is showing (the hovered element goes away).
+watch(sidebarCollapsed, hideRailTip);
 // Ctrl/Cmd+K quick-actions palette.
 const showPalette = ref(false);
 
@@ -82,6 +97,8 @@ function handlePlainShortcut(e: KeyboardEvent): boolean {
     if (showPalette.value) showPalette.value = false;
     else openPalette("shortcut");
   } else if (key === "b") {
+    // Command on macOS, Control elsewhere — Control+B is caret-left in macOS text fields.
+    if (e.ctrlKey && isMacPlatform()) return false;
     toggleSidebar();
   } else {
     return false;
@@ -438,20 +455,66 @@ watch(
 
 <template>
   <div class="app-layout">
-    <aside class="app-sidebar" :class="{ collapsed: sidebarCollapsed }">
+    <aside
+      class="app-sidebar"
+      :class="{ collapsed: sidebarCollapsed }"
+      @mouseover="showRailTip"
+      @mouseout="hideRailTip"
+      @focusin="showRailTip"
+      @focusout="hideRailTip"
+      @scroll.capture="hideRailTip"
+    >
       <div class="app-logo">
-        <img
+        <!-- Collapsed: the logo mark is the expand button. Expanded: wordmark + collapse button. -->
+        <button
           v-if="sidebarCollapsed"
-          class="app-logo-mark"
-          src="/favicon.svg"
-          alt="openEHR Explorer"
-        />
-        <h1 v-else>openEHR Explorer</h1>
+          type="button"
+          class="logo-toggle"
+          data-rail-tip="Expand sidebar (Ctrl/Cmd+B)"
+          aria-label="Expand sidebar"
+          :aria-expanded="false"
+          @click="toggleSidebar"
+        >
+          <img class="app-logo-mark" src="/favicon.svg" alt="" />
+        </button>
+        <template v-else>
+          <h1>openEHR Explorer</h1>
+          <button
+            type="button"
+            class="sidebar-toggle"
+            title="Collapse sidebar (Ctrl/Cmd+B)"
+            aria-label="Collapse sidebar"
+            :aria-expanded="true"
+            @click="toggleSidebar"
+          >
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect
+                x="2.5"
+                y="3.5"
+                width="15"
+                height="13"
+                rx="2"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
+              <path d="M7.5 3.5v13" stroke="currentColor" stroke-width="1.5" />
+            </svg>
+          </button>
+        </template>
       </div>
       <CommandPaletteButton :collapsed="sidebarCollapsed" @open="openPalette('sidebar')" />
       <ServerSwitcher :collapsed="sidebarCollapsed" @expand="toggleSidebar" />
-      <AppSidebar :collapsed="sidebarCollapsed" @toggle="toggleSidebar" />
+      <AppSidebar :collapsed="sidebarCollapsed" />
     </aside>
+    <!-- Hover/focus label for the collapsed icon rail; fixed so the sidebar's overflow can't clip it. -->
+    <div
+      v-if="railTip"
+      class="rail-tip"
+      role="tooltip"
+      :style="{ top: railTip.y + 'px', left: railTip.x + 'px' }"
+    >
+      {{ railTip.text }}
+    </div>
     <div class="app-content-area">
       <UpdateNotification />
       <main class="app-main">
@@ -542,10 +605,64 @@ body {
   min-width: var(--sidebar-width-collapsed);
 }
 
+.app-logo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .app-sidebar.collapsed .app-logo {
   padding: 12px 0;
-  display: flex;
   justify-content: center;
+}
+
+.logo-toggle {
+  background: none;
+  border: none;
+  padding: 2px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  display: flex;
+}
+.logo-toggle:hover,
+.logo-toggle:focus-visible {
+  background: var(--color-surface);
+}
+
+.sidebar-toggle {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.sidebar-toggle:hover,
+.sidebar-toggle:focus-visible {
+  color: var(--color-primary);
+  background: var(--color-surface);
+}
+
+.rail-tip {
+  position: fixed;
+  transform: translateY(-50%);
+  z-index: 1000;
+  padding: 6px 10px;
+  max-width: 260px;
+  background: var(--color-bg-tertiary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  color: var(--color-text);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .app-logo-mark {

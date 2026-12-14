@@ -18,7 +18,7 @@ const shortcut = isMacPlatform() ? "⌘K" : "Ctrl+K";
       type="button"
       class="palette-trigger-btn"
       :aria-label="`Quick actions (${shortcut})`"
-      :title="collapsed ? `Quick actions (${shortcut})` : undefined"
+      :data-rail-tip="collapsed ? `Quick actions (${shortcut})` : undefined"
       @click="$emit('open')"
     >
       <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">

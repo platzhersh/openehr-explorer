@@ -53,7 +53,7 @@ const noOptionsText = computed(() =>
           ? (serverStore.connectionStatus[serverStore.activeServer.id] ?? 'unknown')
           : 'unknown'
       "
-      :title="
+      :data-rail-tip="
         serverStore.activeServer
           ? `${serverStore.activeServer.name} (${serverStore.connectionStatus[serverStore.activeServer.id] ?? 'unknown'}) — click to switch server`
           : 'No server configured'
