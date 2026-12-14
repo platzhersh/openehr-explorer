@@ -310,7 +310,9 @@ async function openApiRoot(profile: ServerProfile) {
             <div class="profile-name">{{ profile.name }}</div>
             <div class="profile-url">{{ profile.base_url }}</div>
             <div class="profile-meta">
-              <span class="badge">{{ profile.server_type }}</span>
+              <span class="badge server-type-badge" :data-server-type="profile.server_type">{{
+                profile.server_type
+              }}</span>
               <span class="badge auth-badge" :data-tooltip="authTooltip(profile)">
                 <KeyIcon />
                 {{ profile.auth_method.type }}
@@ -522,6 +524,27 @@ async function openApiRoot(profile: ServerProfile) {
 .profile-meta .badge {
   user-select: none;
   cursor: default;
+}
+/* Vendor-tinted server type badges (approximate brand colors). Text colors are
+   light enough for WCAG AA on the dark card surface. */
+.server-type-badge {
+  --vendor: var(--color-text-secondary);
+  --vendor-text: var(--color-text-secondary);
+  color: var(--vendor-text);
+  border-color: color-mix(in srgb, var(--vendor) 60%, transparent);
+  background: color-mix(in srgb, var(--vendor) 16%, var(--color-surface));
+}
+.server-type-badge[data-server-type="ehrbase"] {
+  --vendor: #2f9bff;
+  --vendor-text: #8cc8ff;
+}
+.server-type-badge[data-server-type="better_platform"] {
+  --vendor: #ff7a45;
+  --vendor-text: #ffb08f;
+}
+.server-type-badge[data-server-type="ferro_ehr"] {
+  --vendor: #d9a441;
+  --vendor-text: #f0cb85;
 }
 .profile-meta .prefix-badge {
   cursor: pointer;
