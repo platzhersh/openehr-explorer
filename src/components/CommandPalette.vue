@@ -82,13 +82,11 @@ const rows = computed<Row[]>(() => {
 });
 
 const showList = computed(() => !pending.value || !!pending.value.pick);
-const emptyText = computed(() =>
-  pending.value?.pick && choices.value.length === 0
-    ? pending.value.pick.empty
-    : pending.value?.pick
-      ? "No matching entries"
-      : "No matching commands",
-);
+const emptyText = computed(() => {
+  const pick = pending.value?.pick;
+  if (!pick) return "No matching commands";
+  return choices.value.length === 0 ? pick.empty : "No matching entries";
+});
 const stepLabel = computed(() => pending.value?.prompt?.label ?? pending.value?.pick?.label);
 const stepPlaceholder = computed(
   () => pending.value?.prompt?.placeholder ?? pending.value?.pick?.placeholder,
