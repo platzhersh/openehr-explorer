@@ -25,8 +25,8 @@ export const Default: Story = {};
 export const FilterByTyping: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
-    await userEvent.type(await body.findByRole("combobox"), "aql");
-    const options = await body.findAllByRole("option");
+    await userEvent.type(await body.findByRole("textbox"), "aql");
+    const options = await body.findAllByRole("button");
     await expect(options[0]).toHaveTextContent("Go to AQL Runner");
   },
 };
@@ -34,7 +34,7 @@ export const FilterByTyping: Story = {
 export const PromptsForSearchTerm: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);
-    await userEvent.type(await body.findByRole("combobox"), "search");
+    await userEvent.type(await body.findByRole("textbox"), "search");
     await userEvent.keyboard("{Enter}");
     await expect(await body.findByPlaceholderText(/subject:ID/)).toBeInTheDocument();
   },

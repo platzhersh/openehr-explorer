@@ -84,7 +84,7 @@ function onKeydown(e: KeyboardEvent) {
 <template>
   <Teleport to="body">
     <div class="palette-overlay" @mousedown.self="emit('close')">
-      <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+      <dialog class="palette" open aria-label="Command palette">
         <div class="palette-input-row">
           <span v-if="pending" class="palette-chip">{{ pending.prompt?.label }}</span>
           <input
@@ -92,46 +92,41 @@ function onKeydown(e: KeyboardEvent) {
             v-model="text"
             class="palette-input"
             type="text"
-            role="combobox"
             autocomplete="off"
             spellcheck="false"
-            :aria-expanded="!pending"
             :aria-controls="pending ? undefined : listId"
-            :aria-activedescendant="pending ? undefined : `palette-opt-${active}`"
             :aria-label="pending ? pending.prompt?.label : 'Search commands'"
             :placeholder="pending ? pending.prompt?.placeholder : 'Type a command or page…'"
             @keydown="onKeydown"
           />
         </div>
 
-        <ul v-if="!pending" :id="listId" class="palette-list" role="listbox">
-          <li
-            v-for="(command, i) in results"
-            :id="`palette-opt-${i}`"
-            :key="command.id"
-            class="palette-item"
-            :class="{ active: i === active }"
-            role="option"
-            :aria-selected="i === active"
-            @mousemove="active = i"
-            @click="choose(command)"
-          >
-            <span class="palette-label">{{ command.label }}</span>
-            <span v-if="command.prompt" class="palette-hint">…</span>
-            <kbd v-if="command.shortcutKey" class="palette-kbd">
-              {{ modifier }}{{ command.shortcutKey }}
-            </kbd>
+        <ul v-if="!pending" :id="listId" class="palette-list">
+          <li v-for="(command, i) in results" :key="command.id">
+            <button
+              type="button"
+              class="palette-item"
+              :class="{ active: i === active }"
+              :aria-current="i === active"
+              tabindex="-1"
+              @mousemove="active = i"
+              @click="choose(command)"
+            >
+              <span class="palette-label">{{ command.label }}</span>
+              <span v-if="command.prompt" class="palette-hint">…</span>
+              <kbd v-if="command.shortcutKey" class="palette-kbd">
+                {{ modifier }}{{ command.shortcutKey }}
+              </kbd>
+            </button>
           </li>
-          <li v-if="results.length === 0" class="palette-empty" role="presentation">
-            No matching commands
-          </li>
+          <li v-if="results.length === 0" class="palette-empty">No matching commands</li>
         </ul>
         <p v-else class="palette-help">
           <kbd class="palette-kbd">Enter</kbd> to
           {{ pending.prompt?.optional ? "go (empty shows all)" : "go" }} ·
           <kbd class="palette-kbd">Backspace</kbd> to go back
         </p>
-      </div>
+      </dialog>
     </div>
   </Teleport>
 </template>
@@ -149,6 +144,11 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 .palette {
+  position: static;
+  display: block;
+  margin: 0;
+  padding: 0;
+  color: var(--color-text);
   width: 90%;
   max-width: 560px;
   background: var(--color-bg);
@@ -201,6 +201,11 @@ function onKeydown(e: KeyboardEvent) {
 
 .palette-item {
   display: flex;
+  width: 100%;
+  border: none;
+  background: transparent;
+  font-family: var(--font-sans);
+  text-align: left;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;

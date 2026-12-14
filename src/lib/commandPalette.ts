@@ -64,7 +64,7 @@ export const paletteCommands: readonly PaletteCommand[] = [
 ];
 
 function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return s.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
 
 /**
@@ -96,12 +96,13 @@ function scoreCommand(query: string, cmd: PaletteCommand): number | null {
   // Every whitespace-separated word must match the label or a keyword.
   let total = 0;
   for (const word of query.trim().split(/\s+/).filter(Boolean)) {
-    const scores = [cmd.label, ...cmd.keywords]
-      .map((text, i) => {
-        const s = scoreText(word, text);
-        return s === null ? null : i === 0 ? s : s - 50; // label beats keyword hits
-      })
-      .filter((s): s is number => s !== null);
+    // The label beats keyword hits.
+    const texts = [cmd.label, ...cmd.keywords];
+    const scores: number[] = [];
+    texts.forEach((text, i) => {
+      const s = scoreText(word, text);
+      if (s !== null) scores.push(i === 0 ? s : s - 50);
+    });
     if (scores.length === 0) return null;
     total += Math.max(...scores);
   }
