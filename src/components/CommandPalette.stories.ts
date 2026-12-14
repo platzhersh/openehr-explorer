@@ -1,6 +1,20 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
+import { createPinia, setActivePinia } from "pinia";
+import { onUnmounted } from "vue";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import CommandPalette from "./CommandPalette.vue";
+import { useServerStore, type ServerProfile } from "../stores/server";
+
+const profile = (id: string, name: string, base_url: string): ServerProfile =>
+  ({
+    id,
+    name,
+    base_url,
+    server_type: "ehrbase",
+    auth_method: { type: "none" },
+    is_default: false,
+  }) as ServerProfile;
 
 const meta: Meta<typeof CommandPalette> = {
   title: "Components/CommandPalette",
@@ -15,6 +29,23 @@ const meta: Meta<typeof CommandPalette> = {
     },
   },
   args: { onClose: fn() },
+  // The palette reads the server and query stores: give it a fresh Pinia with two profiles.
+  decorators: [
+    () => ({
+      setup() {
+        setActivePinia(createPinia());
+        mockIPC(() => null);
+        onUnmounted(() => clearMocks());
+        const servers = useServerStore();
+        servers.profiles = [
+          profile("p1", "Local EHRBase", "http://localhost:8080/ehrbase"),
+          profile("p2", "Sandbox", "https://sandbox.ehrbase.org"),
+        ];
+        servers.activeServerId = "p1";
+      },
+      template: "<story />",
+    }),
+  ],
 };
 
 export default meta;
@@ -45,7 +76,8 @@ export const SwitchServerList: Story = {
     const body = within(canvasElement.ownerDocument.body);
     await userEvent.type(await body.findByRole("textbox"), "switch");
     await userEvent.keyboard("{Enter}");
-    // No profiles are loaded in Storybook, so the empty state shows.
-    await expect(await body.findByText("No servers configured")).toBeInTheDocument();
+    await expect(await body.findByText("Sandbox")).toBeInTheDocument();
+    await expect(await body.findByText("Local EHRBase")).toBeInTheDocument();
+    await expect(await body.findByText(/· active$/)).toBeInTheDocument();
   },
 };
