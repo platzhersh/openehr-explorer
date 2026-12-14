@@ -194,7 +194,8 @@ export type AnalyticsEvent =
   | "tour_replayed"
   | "whats_new_shown"
   | "whats_new_tour_link_clicked"
-  | "tours_reset";
+  | "tours_reset"
+  | "tours_preference";
 
 export function useAnalytics() {
   const settings = useSettingsStore();

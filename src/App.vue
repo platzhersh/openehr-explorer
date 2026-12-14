@@ -25,6 +25,7 @@ import CommandPaletteButton from "./components/CommandPaletteButton.vue";
 import CommandPalette from "./components/CommandPalette.vue";
 import DeepLinkDialog from "./components/DeepLinkDialog.vue";
 import HeardAboutDialog from "./components/HeardAboutDialog.vue";
+import ToursPreferenceDialog from "./components/ToursPreferenceDialog.vue";
 import { heardAboutProps } from "./lib/attribution";
 import { useDeepLinkStore } from "./stores/deepLink";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
@@ -239,6 +240,16 @@ function maybeAutoStartRoute(name: string | null | undefined) {
  * any route-aware tour. Once it's been seen/skipped (or is disabled), fall
  * back to offering the current route's tour, same as before its existence.
  */
+async function answerToursPreference(enabled: boolean) {
+  void analytics.track("tours_preference", { enabled: enabled ? "yes" : "no" });
+  try {
+    await tourStore.answerPreference(enabled);
+  } catch (e) {
+    console.error("Failed to save tours preference:", e);
+  }
+  if (enabled) offerNextTour();
+}
+
 function offerNextTour() {
   // A link waiting for confirmation takes the screen first; the tour is
   // offered again once it is answered (see the `deepLinkStore.pending` watch).
@@ -418,6 +429,11 @@ watch(
       @skip="finishHeardAbout(null)"
     />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
+    <ToursPreferenceDialog
+      v-if="tourStore.preferencePending"
+      @accept="answerToursPreference(true)"
+      @decline="answerToursPreference(false)"
+    />
     <FeatureTourOverlay />
     <CommandPalette v-if="showPalette" @close="showPalette = false" />
     <!-- A launching link waits (queued in the store) until the first-run consent and

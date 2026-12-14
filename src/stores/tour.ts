@@ -19,6 +19,8 @@ export const useTourStore = defineStore("tour", () => {
 
   const activeTourId = ref<string | null>(null);
   const stepIndex = ref(0);
+  /** True while the one-time "show tours?" question is waiting for an answer. */
+  const preferencePending = ref(false);
 
   const activeTour = computed<Tour | null>(() =>
     activeTourId.value ? (getTourById(activeTourId.value) ?? null) : null,
@@ -33,10 +35,36 @@ export const useTourStore = defineStore("tour", () => {
     return settingsStore.settings.completed_tours.includes(tourId);
   }
 
+  /**
+   * Before the first auto-start, ask once whether the user wants tours at all
+   * (so experts answer a single question instead of dismissing every screen's
+   * tour). Returns true while that question is pending.
+   */
+  function needsPreference(): boolean {
+    if (settingsStore.settings.tours_preference_asked) return false;
+    preferencePending.value = true;
+    return true;
+  }
+
+  /** Persist the answer; returns whether tours are now on. */
+  async function answerPreference(enabled: boolean): Promise<boolean> {
+    try {
+      await settingsStore.saveSettings({
+        ...settingsStore.settings,
+        tours_enabled: enabled,
+        tours_preference_asked: true,
+      });
+    } finally {
+      preferencePending.value = false;
+    }
+    return enabled;
+  }
+
   /** Auto-start entry point — called on navigation. Respects user preferences. */
   function maybeAutoStart(routeName: string | null | undefined) {
     if (activeTourId.value) return; // never interrupt an in-progress tour
     if (!settingsStore.settings.tours_enabled) return;
+    if (needsPreference()) return;
     const tour = getTourForRoute(routeName);
     if (!tour || isCompleted(tour.id)) return;
     start(tour.id);
@@ -62,6 +90,7 @@ export const useTourStore = defineStore("tour", () => {
   function maybeAutoStartIntro(): boolean {
     if (activeTourId.value) return true; // never interrupt an in-progress tour
     if (!settingsStore.settings.tours_enabled) return false;
+    if (needsPreference()) return true; // the question is up; no route tour behind it
     if (isCompleted(APP_INTRO_TOUR_ID)) return false;
     start(APP_INTRO_TOUR_ID);
     return true;
@@ -127,6 +156,8 @@ export const useTourStore = defineStore("tour", () => {
     activeTour,
     activeStep,
     stepIndex,
+    preferencePending,
+    answerPreference,
     isFirstStep,
     isLastStep,
     isCompleted,
