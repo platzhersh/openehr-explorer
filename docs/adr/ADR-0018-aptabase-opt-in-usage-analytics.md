@@ -240,7 +240,7 @@ gated; see the **Session-counter carveout** section above.
 | `settings_saved` | yes | `check_updates_on_startup`, `tours_enabled`, `custom_terminology_server`, `send_user_agent`, `snippet_attribution`, `analytics_enabled` (each `yes`/`no`; resulting state, never the URL) | Which settings people run with |
 | `settings_save_failed` | yes | none | Whether saving settings fails |
 | `settings_config_dir_opened` | yes | none | Whether people open the config folder |
-| `update_check_completed` | yes | `source`, `result` (`available`/`up_to_date`/`error`/`unknown`) | Manual update-check outcome |
+| `update_check_completed` | yes | `source` (`menu`/`settings`/`palette`), `result` (`available`/`up_to_date`/`error`/`unknown`) | Manual update-check outcome |
 | `update_install_clicked` | yes | `from_version`, `to_version` (version strings) | Update funnel: Download & Install clicked (fired before the download starts) |
 | `app_updated` | yes | `from_version`, `to_version` (version strings) | Update funnel: first launch after a version change; not sent on fresh install or same-version relaunch |
 | `tour_started` | yes | `tour_id` | Tour completion-rate denominator |
@@ -251,6 +251,8 @@ gated; see the **Session-counter carveout** section above.
 | `inspector_cleared` | yes | — | Request-log clearing |
 | `server_switched` | yes | `server_type` | Multi-server usage |
 | `panel_search_used` | yes | `view` (`template`/`composition`), `tab` (the open tab, e.g. `tree`/`opt`/`json`/`flat` or `pretty`/`json`/`flat`/`versions`) | In-panel search (Ctrl/Cmd+F) adoption, per view tab |
+| `command_palette_opened` | yes | `source`: `shortcut` \| `sidebar` | Command palette (Ctrl/Cmd+K) discoverability: keyboard vs. the sidebar button |
+| `command_palette_command_run` | yes | `command`: fixed command id (`go:/aql`, `ehr:search`, `query:run`, `server:switch`, …); never the typed search term, ID, or the picked query/server | Which palette commands are worth keeping or adding |
 
 ### Crash and error reports (OEH-101)
 

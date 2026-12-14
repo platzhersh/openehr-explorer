@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { storeToRefs } from "pinia";
 import {
   useInspectorStore,
   extractPath,
@@ -8,7 +9,7 @@ import {
   entryStatusLabel,
   methodClass,
 } from "../stores/inspector";
-import type { RequestLogEntry } from "../stores/inspector";
+import type { DrawerState, RequestLogEntry } from "../stores/inspector";
 import { useAnalytics } from "../composables/useAnalytics";
 import { useTourStore } from "../stores/tour";
 import JsonTreeNode from "./JsonTreeNode.vue";
@@ -26,8 +27,6 @@ import CopyButton from "./CopyButton.vue";
 import { useModifierHeld } from "../composables/useModifierHeld";
 import { isMacPlatform } from "../lib/navShortcuts";
 
-type DrawerState = "collapsed" | "half" | "expanded";
-
 const DRAWER_STATES: { state: DrawerState; label: string }[] = [
   { state: "collapsed", label: "Collapse" },
   { state: "half", label: "Half height" },
@@ -42,9 +41,8 @@ const { held: modifierHeld } = useModifierHeld(isMac);
 const analytics = useAnalytics();
 const tourStore = useTourStore();
 
-const drawerState = ref<DrawerState>(
-  (localStorage.getItem("inspector-drawer-state") as DrawerState) || "collapsed",
-);
+// Shared with the command palette, which can toggle the drawer and ask to clear it.
+const { drawerState, clearRequested } = storeToRefs(store);
 const detailTab = ref<"request" | "response">("response");
 const bodyViewTab = ref(localStorage.getItem("inspector-body-tab") || "tree");
 const treeSearch = ref("");
@@ -90,10 +88,15 @@ onUnmounted(() => {
 });
 
 function toggleDrawer() {
-  if (drawerState.value === "collapsed") drawerState.value = "half";
-  else if (drawerState.value === "half") drawerState.value = "expanded";
-  else drawerState.value = "collapsed";
+  store.cycleDrawer();
 }
+
+// "Clear Request Inspector history" from the command palette: same confirmation as the Clear button.
+watch(clearRequested, (requested) => {
+  if (!requested) return;
+  clearRequested.value = false;
+  showClearConfirm.value = true;
+});
 
 function setDrawerState(state: DrawerState) {
   drawerState.value = state;

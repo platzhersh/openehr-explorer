@@ -21,6 +21,8 @@ import ServerSwitcher from "./components/ServerSwitcher.vue";
 import RequestInspector from "./components/RequestInspector.vue";
 import UpdateNotification from "./components/UpdateNotification.vue";
 import AnalyticsConsentDialog from "./components/AnalyticsConsentDialog.vue";
+import CommandPaletteButton from "./components/CommandPaletteButton.vue";
+import CommandPalette from "./components/CommandPalette.vue";
 import DeepLinkDialog from "./components/DeepLinkDialog.vue";
 import HeardAboutDialog from "./components/HeardAboutDialog.vue";
 import { heardAboutProps } from "./lib/attribution";
@@ -36,6 +38,14 @@ import { reportFailure } from "./lib/failureReport";
 // and the dialog never appears again.
 const showAnalyticsConsent = ref(false);
 const showHeardAbout = ref(false);
+// Ctrl/Cmd+K quick-actions palette.
+const showPalette = ref(false);
+
+function openPalette(source: "shortcut" | "sidebar") {
+  showPalette.value = true;
+  // Which entry point only — never anything typed into the palette.
+  void analytics.track("command_palette_opened", { source });
+}
 
 // App version, fetched once on launch — feeds both the What's New gate and
 // the modal's "dismiss up to this version" call.
@@ -62,8 +72,14 @@ const deepLinkStore = useDeepLinkStore();
 // Global keyboard shortcuts for navigation
 function handleKeydown(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey) {
+    // Ctrl/Cmd + K: toggle the command palette
+    if (!e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (showPalette.value) showPalette.value = false;
+      else openPalette("shortcut");
+    }
     // Ctrl/Cmd + Shift + D: Open Documentation
-    if (e.shiftKey && (e.key === "D" || e.key === "d")) {
+    else if (e.shiftKey && (e.key === "D" || e.key === "d")) {
       e.preventDefault();
       openUrl("https://openehr-explorer.dev/docs.html");
       void analytics.track("documentation_opened");
@@ -380,6 +396,7 @@ watch(
       <div class="app-logo">
         <h1>openEHR Explorer</h1>
       </div>
+      <CommandPaletteButton @open="openPalette('sidebar')" />
       <ServerSwitcher />
       <AppSidebar />
     </aside>
@@ -402,6 +419,7 @@ watch(
     />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
     <FeatureTourOverlay />
+    <CommandPalette v-if="showPalette" @close="showPalette = false" />
     <!-- A launching link waits (queued in the store) until the first-run consent and
          referral questions are answered, so the two modals never stack and block each other's clicks. -->
     <DeepLinkDialog v-if="settingsStore.loaded && !showAnalyticsConsent && !showHeardAbout" />

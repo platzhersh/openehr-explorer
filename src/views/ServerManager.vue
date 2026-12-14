@@ -109,7 +109,33 @@ async function applySandboxQuery(id: unknown) {
   await selectPreset(preset, "link");
 }
 
+// Command palette hand-offs (Ctrl/Cmd+K): `?new=1` opens the add-server dialog and
+// `?test=1` tests the active server on its card. Each is dropped once consumed.
+async function applyPaletteQuery(query: typeof route.query) {
+  const { new: wantsNew, test: wantsTest, ...rest } = query;
+  if (wantsNew === undefined && wantsTest === undefined) return;
+  await router.replace({ path: route.path, query: rest });
+  if (wantsNew !== undefined) {
+    // The dialog only re-initialises when `open` flips, so close an open one first.
+    if (dialogOpen.value) {
+      dialogOpen.value = false;
+      await nextTick();
+    }
+    newProfile();
+  }
+  if (wantsTest !== undefined) {
+    await serverStore.loadProfiles();
+    const active = serverStore.profiles.find((p) => p.id === serverStore.activeServerId);
+    if (active) await testProfileConnection(active);
+  }
+}
+
 onMounted(() => applySandboxQuery(route.query.sandbox));
+onMounted(() => applyPaletteQuery(route.query));
+watch(
+  () => route.query,
+  (query) => void applyPaletteQuery(query),
+);
 watch(
   () => route.query.sandbox,
   (id) => void applySandboxQuery(id),
