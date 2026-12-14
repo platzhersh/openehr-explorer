@@ -216,7 +216,12 @@ usePaletteCommands(() => [
       // (terminology URL, analytics consent) are not committed along with it.
       const next = !settingsStore.settings[toggle.key];
       try {
-        await settingsStore.saveSettings({ ...settingsStore.settings, [toggle.key]: next });
+        await settingsStore.saveSettings({
+          ...settingsStore.settings,
+          [toggle.key]: next,
+          // Switching tours on or off here is an answer to the startup question too.
+          ...(toggle.key === "tours_enabled" ? { tours_preference_asked: true } : {}),
+        });
         form.value[toggle.key] = next;
         saveError.value = null;
       } catch (e) {
