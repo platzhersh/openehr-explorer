@@ -46,18 +46,30 @@ export const useTourStore = defineStore("tour", () => {
     return true;
   }
 
-  /** Persist the answer; returns whether tours are now on. */
+  /**
+   * Persist the answer; returns whether tours are now on. If saving fails the
+   * error propagates and the question stays pending, so the choice is never
+   * silently dropped.
+   */
   async function answerPreference(enabled: boolean): Promise<boolean> {
-    try {
-      await settingsStore.saveSettings({
-        ...settingsStore.settings,
-        tours_enabled: enabled,
-        tours_preference_asked: true,
-      });
-    } finally {
-      preferencePending.value = false;
-    }
+    await settingsStore.saveSettings({
+      ...settingsStore.settings,
+      tours_enabled: enabled,
+      tours_preference_asked: true,
+    });
+    preferencePending.value = false;
     return enabled;
+  }
+
+  /**
+   * Apply the answer for this session only, when it can't be saved (e.g. the
+   * settings file isn't writable). Keeps the user from being blocked by the
+   * question; it is asked again on the next launch because nothing was stored.
+   */
+  function answerPreferenceForSession(enabled: boolean) {
+    settingsStore.settings.tours_enabled = enabled;
+    settingsStore.settings.tours_preference_asked = true;
+    preferencePending.value = false;
   }
 
   /** Auto-start entry point — called on navigation. Respects user preferences. */
@@ -158,6 +170,7 @@ export const useTourStore = defineStore("tour", () => {
     stepIndex,
     preferencePending,
     answerPreference,
+    answerPreferenceForSession,
     isFirstStep,
     isLastStep,
     isCompleted,

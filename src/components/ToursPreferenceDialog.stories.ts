@@ -14,7 +14,7 @@ const meta: Meta<typeof ToursPreferenceDialog> = {
       },
     },
   },
-  args: { onAccept: fn(), onDecline: fn() },
+  args: { onAccept: fn(), onDecline: fn(), onRetry: fn(), onContinue: fn() },
 };
 
 export default meta;
@@ -27,5 +27,15 @@ export const Decline: Story = {
     const body = within(document.body);
     await userEvent.click(await body.findByRole("button", { name: "No thanks" }));
     await expect(args.onDecline).toHaveBeenCalled();
+  },
+};
+
+export const SaveFailed: Story = {
+  args: { failure: { enabled: false, dir: "C:\\Users\\me\\AppData\\Roaming\\openehr-explorer" } },
+  play: async ({ args }) => {
+    const body = within(document.body);
+    await expect(await body.findByTestId("tours-save-failure")).toBeInTheDocument();
+    await userEvent.click(await body.findByRole("button", { name: "Continue without saving" }));
+    await expect(args.onContinue).toHaveBeenCalled();
   },
 };

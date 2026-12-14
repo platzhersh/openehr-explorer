@@ -45,3 +45,31 @@ describe("tour store preference question", () => {
     expect(tours.activeTourId).not.toBeNull();
   });
 });
+
+describe("tour store preference save failure", () => {
+  it("keeps the question open and unanswered when saving fails", async () => {
+    setActivePinia(createPinia());
+    invokeMock.mockReset();
+    invokeMock.mockRejectedValue(new Error("disk full"));
+    const tours = useTourStore();
+    tours.maybeAutoStartIntro();
+    await expect(tours.answerPreference(false)).rejects.toThrow("disk full");
+    expect(tours.preferencePending).toBe(true);
+    expect(useSettingsStore().settings.tours_preference_asked).toBe(false);
+  });
+});
+
+describe("tour store answerPreferenceForSession", () => {
+  it("applies the choice in memory without saving, so the app is never blocked", () => {
+    setActivePinia(createPinia());
+    invokeMock.mockReset();
+    const tours = useTourStore();
+    tours.maybeAutoStartIntro();
+    tours.answerPreferenceForSession(false);
+    expect(tours.preferencePending).toBe(false);
+    expect(useSettingsStore().settings.tours_enabled).toBe(false);
+    expect(invokeMock).not.toHaveBeenCalled();
+    expect(tours.maybeAutoStartIntro()).toBe(false);
+    expect(tours.preferencePending).toBe(false);
+  });
+});

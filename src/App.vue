@@ -235,21 +235,43 @@ function maybeAutoStartRoute(name: string | null | undefined) {
   tourStore.maybeAutoStart(name);
 }
 
+// Set when the answer could not be saved: the choice made, and the folder the
+// app tried to write to (only for write failures, so the user can fix it by hand).
+const toursPreferenceFailure = ref<{ enabled: boolean; dir: string | null } | null>(null);
+
+async function answerToursPreference(enabled: boolean) {
+  toursPreferenceFailure.value = null;
+  try {
+    await tourStore.answerPreference(enabled);
+  } catch (e) {
+    console.error("Failed to save tours preference:", e);
+    // Only the numeric OS error code is reported, never the message (it holds paths).
+    const osError = Number(/os error (\d+)/i.exec(String(e))?.[1] ?? 0);
+    void analytics.track("storage_error", { operation: "save_settings", os_error: osError });
+    const dir = /cannot (create config dir|write) /.test(String(e))
+      ? await invoke<string>("get_config_dir").catch(() => null)
+      : null;
+    toursPreferenceFailure.value = { enabled, dir };
+    return;
+  }
+  void analytics.track("tours_preference", { enabled: enabled ? "yes" : "no" });
+  if (enabled) offerNextTour();
+}
+
+/** The settings file can't be written: never block the app on the question. */
+function continueWithoutSavingToursPreference() {
+  const failure = toursPreferenceFailure.value;
+  if (!failure) return;
+  toursPreferenceFailure.value = null;
+  tourStore.answerPreferenceForSession(failure.enabled);
+  if (failure.enabled) offerNextTour();
+}
+
 /**
  * Try the app-wide intro tour first — it auto-starts once, ever, ahead of
  * any route-aware tour. Once it's been seen/skipped (or is disabled), fall
  * back to offering the current route's tour, same as before its existence.
  */
-async function answerToursPreference(enabled: boolean) {
-  void analytics.track("tours_preference", { enabled: enabled ? "yes" : "no" });
-  try {
-    await tourStore.answerPreference(enabled);
-  } catch (e) {
-    console.error("Failed to save tours preference:", e);
-  }
-  if (enabled) offerNextTour();
-}
-
 function offerNextTour() {
   // A link waiting for confirmation takes the screen first; the tour is
   // offered again once it is answered (see the `deepLinkStore.pending` watch).
@@ -430,9 +452,12 @@ watch(
     />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
     <ToursPreferenceDialog
-      v-if="tourStore.preferencePending"
+      v-if="tourStore.preferencePending && !deepLinkStore.pending"
+      :failure="toursPreferenceFailure"
       @accept="answerToursPreference(true)"
       @decline="answerToursPreference(false)"
+      @retry="answerToursPreference(toursPreferenceFailure?.enabled ?? true)"
+      @continue="continueWithoutSavingToursPreference"
     />
     <FeatureTourOverlay />
     <CommandPalette v-if="showPalette" @close="showPalette = false" />
