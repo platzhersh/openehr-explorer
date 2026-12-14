@@ -37,6 +37,10 @@ const text = ref("");
 const active = ref(0);
 // Set while a command is asking for a value or a pick from its list.
 const pending = ref<PaletteCommand | null>(null);
+// Saved queries are scoped to the active server, and the store may still hold
+// another server's list, so they are only offered once the current load is done.
+const queriesState = ref<"loading" | "ready" | "error">("loading");
+const list = ref<HTMLUListElement | null>(null);
 
 /** What the list renders, whichever step we are on. */
 interface Row {
@@ -50,6 +54,7 @@ interface Row {
 
 const choices = computed<PaletteChoice[]>(() => {
   if (pending.value?.id === "query:run") {
+    if (queriesState.value !== "ready") return [];
     return queryStore.savedQueries.map((q) => ({
       id: q.id,
       label: q.name,
@@ -91,6 +96,11 @@ const showList = computed(() => !pending.value || !!pending.value.pick);
 const emptyText = computed(() => {
   const pick = pending.value?.pick;
   if (!pick) return "No matching commands";
+  if (pending.value?.id === "query:run" && queriesState.value !== "ready") {
+    return queriesState.value === "loading"
+      ? "Loading saved queries…"
+      : "Couldn't load saved queries";
+  }
   return choices.value.length === 0 ? pick.empty : "No matching entries";
 });
 const stepLabel = computed(() => pending.value?.prompt?.label ?? pending.value?.pick?.label);
@@ -172,10 +182,13 @@ async function choose(command: PaletteCommand) {
   text.value = "";
   if (command.id === "query:run") {
     // Saved queries are a local file read, scoped to the active server.
+    queriesState.value = "loading";
     try {
       await queryStore.loadSavedQueries(serverStore.activeServerId ?? undefined);
+      queriesState.value = "ready";
     } catch (e) {
       console.error("Failed to load saved queries:", e);
+      queriesState.value = "error";
     }
   }
   void nextTick(() => input.value?.focus());
@@ -205,7 +218,12 @@ function chooseRow(index: number) {
 
 function move(delta: number) {
   const n = rows.value.length;
-  if (n) active.value = (active.value + delta + n) % n;
+  if (!n) return;
+  active.value = (active.value + delta + n) % n;
+  // Keep the highlighted row visible in the scrollable list (incl. wrap-around).
+  void nextTick(() =>
+    list.value?.querySelector(".palette-item.active")?.scrollIntoView({ block: "nearest" }),
+  );
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -251,7 +269,7 @@ function onKeydown(e: KeyboardEvent) {
           />
         </div>
 
-        <ul v-if="showList" :id="listId" class="palette-list">
+        <ul v-if="showList" :id="listId" ref="list" class="palette-list">
           <li v-for="(row, i) in rows" :key="row.key">
             <button
               type="button"

@@ -43,7 +43,7 @@ describe("commandPalette", () => {
       path: "/ehrs",
       query: { search: "subject:abc" },
     });
-    expect(search.to!("")).toEqual({ path: "/ehrs", query: {} });
+    expect(search.to!("")).toEqual({ path: "/ehrs", query: { search: "" } });
   });
 
   it("encodes ids in open-by-id targets", () => {

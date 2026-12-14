@@ -62,7 +62,7 @@ export const paletteCommands: readonly PaletteCommand[] = [
       optional: true,
     },
     // Consumed (and removed) by EhrBrowser, which runs it like a typed search.
-    to: (value) => ({ path: "/ehrs", query: value.trim() ? { search: value.trim() } : {} }),
+    to: (value) => ({ path: "/ehrs", query: { search: value.trim() } }),
   },
   {
     id: "ehr:open",
