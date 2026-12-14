@@ -373,7 +373,9 @@ usePaletteCommands(() => {
     { id: "flat", label: "FLAT", keywords: ["paths", "key value"] },
     { id: "versions", label: "Versions", keywords: ["history", "audit"] },
   ] as const;
-  const commands: PaletteCommand[] = tabs.map((tab) => ({
+  // The FLAT tab is disabled when its data failed to load; mirror that here.
+  const available = tabs.filter((tab) => tab.id !== "flat" || flatComposition.value);
+  const commands: PaletteCommand[] = available.map((tab) => ({
     id: `composition:tab-${tab.id}`,
     label: `Composition: Show ${tab.label} view`,
     keywords: ["view", "tab", "composition", ...tab.keywords],

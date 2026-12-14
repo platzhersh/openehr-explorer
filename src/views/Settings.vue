@@ -190,11 +190,19 @@ usePaletteCommands(() => [
   })),
   ...SETTINGS_TOGGLES.map((toggle): PaletteCommand => ({
     id: `settings:toggle-${toggle.key}`,
-    label: `Settings: ${form.value[toggle.key] ? "Disable" : "Enable"} ${toggle.label}`,
+    label: `Settings: ${settingsStore.settings[toggle.key] ? "Disable" : "Enable"} ${toggle.label}`,
     keywords: ["toggle", "switch", "settings", ...toggle.keywords],
     run: async () => {
-      form.value[toggle.key] = !form.value[toggle.key];
-      await save();
+      // Save only this setting, from what is stored, so unsaved edits in the form
+      // (terminology URL, analytics consent) are not committed along with it.
+      const next = !settingsStore.settings[toggle.key];
+      try {
+        await settingsStore.saveSettings({ ...settingsStore.settings, [toggle.key]: next });
+        form.value[toggle.key] = next;
+        saveError.value = null;
+      } catch (e) {
+        saveError.value = String(e);
+      }
     },
   })),
 ]);

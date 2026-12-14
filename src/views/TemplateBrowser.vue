@@ -551,7 +551,9 @@ usePaletteCommands(() => {
     { id: "flat", label: "FLAT paths", keywords: ["paths", "key value"] },
     { id: "example", label: "Example", keywords: ["sample", "flat"] },
   ] as const;
-  const commands: PaletteCommand[] = tabs.map((tab) => ({
+  // The OPT tab is disabled when the OPT failed to load; mirror that here.
+  const available = tabs.filter((tab) => tab.id !== "opt" || templateStore.selectedOpt);
+  const commands: PaletteCommand[] = available.map((tab) => ({
     id: `template:tab-${tab.id}`,
     label: `Template: Show ${tab.label}`,
     keywords: ["view", "tab", "template", ...tab.keywords],

@@ -148,7 +148,23 @@ function shortcutLabel(key: string, shift?: boolean): string {
 }
 const listId = "command-palette-list";
 
-watch(text, () => (active.value = 0));
+// Typing starts the list over at the top. When the list itself changes under an
+// unchanged query (a view's commands come and go), keep the same command selected,
+// or fall back to the top if it vanished, so Enter never runs a different one.
+let lastText = text.value;
+watch(
+  () => rows.value.map((r) => r.key),
+  (keys, previous) => {
+    if (text.value !== lastText) {
+      lastText = text.value;
+      active.value = 0;
+      return;
+    }
+    const selected = previous?.[active.value];
+    const index = selected === undefined ? -1 : keys.indexOf(selected);
+    active.value = index === -1 ? 0 : index;
+  },
+);
 
 onMounted(() => input.value?.focus());
 
