@@ -7,6 +7,7 @@
  */
 :root {
   --sidebar-width: 240px;
+  --sidebar-width-collapsed: 56px;
   --color-bg: #1a1a2e;
   --color-bg-secondary: #16213e;
   --color-bg-tertiary: #0f3460;

@@ -26,6 +26,7 @@ import { TOURS } from "../lib/tours";
 import { useInspectorStore } from "../stores/inspector";
 import { useWhatsNewStore } from "../stores/whatsNew";
 import { contextCommands } from "../composables/usePaletteCommands";
+import { useSidebarCollapsed } from "../composables/useSidebarCollapsed";
 import { useAnalytics } from "../composables/useAnalytics";
 
 const emit = defineEmits<{ close: [] }>();
@@ -38,6 +39,7 @@ const tourStore = useTourStore();
 const inspectorStore = useInspectorStore();
 const whatsNewStore = useWhatsNewStore();
 const analytics = useAnalytics();
+const sidebar = useSidebarCollapsed();
 
 const input = ref<HTMLInputElement | null>(null);
 const text = ref("");
@@ -187,6 +189,9 @@ async function perform(action: PaletteAction) {
         version: whatsNewStore.entries[0]?.version ?? "unknown",
         source: "palette",
       });
+      break;
+    case "toggle-sidebar":
+      sidebar.toggle();
       break;
     case "toggle-inspector":
       inspectorStore.cycleDrawer();
