@@ -1066,6 +1066,21 @@ function clearSearch() {
   }
 }
 
+// Command palette hand-off (Ctrl/Cmd+K → "Search EHRs"): `?search=<term>` fills
+// the search box and runs it as if typed. The param is dropped once consumed so
+// a reload or a repeat of the same search starts clean.
+watch(
+  () => route.query.search,
+  (term) => {
+    if (typeof term !== "string") return;
+    const { search: _consumed, ...rest } = route.query;
+    void router.replace({ query: rest });
+    searchQuery.value = term;
+    executeSearch();
+  },
+  { immediate: true },
+);
+
 function hideHistoryDelayed() {
   setTimeout(() => (showHistory.value = false), 200);
 }

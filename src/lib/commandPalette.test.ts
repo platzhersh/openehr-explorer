@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { filterCommands, paletteCommands, scoreText } from "./commandPalette";
+import { navItems } from "./navShortcuts";
+
+const ids = (q: string) => filterCommands(q).map((c) => c.id);
+
+describe("commandPalette", () => {
+  it("lists everything for an empty query", () => {
+    expect(filterCommands("  ")).toHaveLength(paletteCommands.length);
+  });
+
+  it("has a Go-to command for every sidebar tab and settings", () => {
+    for (const item of navItems) expect(ids("")).toContain(`go:${item.path}`);
+    expect(ids("")).toContain("go:/settings");
+  });
+
+  it("finds the AQL runner by typing aql", () => {
+    expect(ids("aql")[0]).toBe("go:/aql");
+  });
+
+  it("finds Search EHRs by typing search", () => {
+    expect(ids("search")[0]).toBe("ehr:search");
+  });
+
+  it("matches multiple words in any order", () => {
+    expect(ids("ehr search")[0]).toBe("ehr:search");
+    expect(ids("search ehr")[0]).toBe("ehr:search");
+  });
+
+  it("returns nothing for gibberish", () => {
+    expect(ids("zzzqx")).toEqual([]);
+  });
+
+  it("ranks prefix above word-start above subsequence", () => {
+    expect(scoreText("go", "Go to AQL")!).toBeGreaterThan(scoreText("aql", "Go to AQL")!);
+    expect(scoreText("aql", "Go to AQL")!).toBeGreaterThan(scoreText("gql", "Go to AQL")!);
+    expect(scoreText("xyz", "Go to AQL")).toBeNull();
+  });
+
+  it("builds search targets with the term as a query param", () => {
+    const search = paletteCommands.find((c) => c.id === "ehr:search")!;
+    expect(search.to(" subject:abc ")).toEqual({ path: "/ehrs", query: { search: "subject:abc" } });
+    expect(search.to("")).toEqual({ path: "/ehrs", query: {} });
+  });
+
+  it("encodes ids in open-by-id targets", () => {
+    const open = paletteCommands.find((c) => c.id === "ehr:open")!;
+    expect(open.to(" a/b ")).toBe("/ehrs/a%2Fb");
+  });
+});

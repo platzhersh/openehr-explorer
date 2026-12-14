@@ -1,0 +1,122 @@
+// Command palette (Ctrl/Cmd+K): the list of quick actions and the matcher that
+// ranks them. Kept free of Vue so it is unit-testable; the component only
+// renders and the router performs the navigation.
+
+import type { RouteLocationRaw } from "vue-router";
+import { navItems, shortcutKeyForIndex, SETTINGS_SHORTCUT_KEY } from "./navShortcuts";
+
+export interface PaletteCommand {
+  id: string;
+  label: string;
+  /** Extra words that should find this command (e.g. "aql" for the AQL runner). */
+  keywords: string[];
+  /** Shown right-aligned, e.g. the Ctrl/Cmd+N tab shortcut ("2"). */
+  shortcutKey?: string;
+  /** Present when the command first asks for a value (e.g. a search term). */
+  prompt?: { label: string; placeholder: string; optional?: boolean };
+  /** Where to go; receives the entered value for prompting commands. */
+  to: (value: string) => RouteLocationRaw;
+}
+
+const navCommands: PaletteCommand[] = navItems.map((item, i) => ({
+  id: `go:${item.path}`,
+  label: `Go to ${item.label}`,
+  keywords: [item.label, item.path.slice(1)],
+  shortcutKey: shortcutKeyForIndex(i),
+  to: () => item.path,
+}));
+
+export const paletteCommands: readonly PaletteCommand[] = [
+  ...navCommands,
+  {
+    id: "go:/settings",
+    label: "Go to Settings",
+    keywords: ["settings", "preferences", "options"],
+    shortcutKey: SETTINGS_SHORTCUT_KEY,
+    to: () => "/settings",
+  },
+  {
+    id: "ehr:search",
+    label: "Search EHRs",
+    keywords: ["find", "filter", "subject", "ehr"],
+    prompt: {
+      label: "Search EHRs",
+      placeholder: "EHR ID prefix or subject:ID, namespace:…, created-after:…",
+      optional: true,
+    },
+    // Consumed (and removed) by EhrBrowser, which runs it like a typed search.
+    to: (value) => ({ path: "/ehrs", query: value.trim() ? { search: value.trim() } : {} }),
+  },
+  {
+    id: "ehr:open",
+    label: "Open EHR by ID",
+    keywords: ["ehr", "id", "uuid", "goto"],
+    prompt: { label: "Open EHR", placeholder: "EHR ID (UUID)" },
+    to: (value) => `/ehrs/${encodeURIComponent(value.trim())}`,
+  },
+  {
+    id: "template:open",
+    label: "Open template by ID",
+    keywords: ["template", "opt", "web template"],
+    prompt: { label: "Open template", placeholder: "Template ID" },
+    to: (value) => `/templates/${encodeURIComponent(value.trim())}`,
+  },
+];
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Score `query` against `text`: higher is better, null means no match.
+ * Prefix and word-start matches beat plain substrings, which beat subsequences.
+ */
+export function scoreText(query: string, text: string): number | null {
+  const q = query.toLowerCase();
+  const t = text.toLowerCase();
+  if (!q) return 0;
+  if (t === q) return 1000;
+  if (t.startsWith(q)) return 900 - t.length;
+  const wordStart = t.search(new RegExp(`(^|[^a-z0-9])${escapeRegExp(q)}`));
+  if (wordStart !== -1) return 700 - wordStart;
+  const idx = t.indexOf(q);
+  if (idx !== -1) return 500 - idx;
+  // Subsequence: every query char appears in order; tighter spans score higher.
+  let pos = -1;
+  let first = -1;
+  for (const ch of q) {
+    pos = t.indexOf(ch, pos + 1);
+    if (pos === -1) return null;
+    if (first === -1) first = pos;
+  }
+  return 200 - (pos - first);
+}
+
+function scoreCommand(query: string, cmd: PaletteCommand): number | null {
+  // Every whitespace-separated word must match the label or a keyword.
+  let total = 0;
+  for (const word of query.trim().split(/\s+/).filter(Boolean)) {
+    const scores = [cmd.label, ...cmd.keywords]
+      .map((text, i) => {
+        const s = scoreText(word, text);
+        return s === null ? null : i === 0 ? s : s - 50; // label beats keyword hits
+      })
+      .filter((s): s is number => s !== null);
+    if (scores.length === 0) return null;
+    total += Math.max(...scores);
+  }
+  return total;
+}
+
+/** Commands matching `query`, best first; the full list (in order) for an empty query. */
+export function filterCommands(
+  query: string,
+  commands: readonly PaletteCommand[] = paletteCommands,
+): PaletteCommand[] {
+  if (!query.trim()) return [...commands];
+  return commands
+    .map((cmd, order) => ({ cmd, order, score: scoreCommand(query, cmd) }))
+    .filter((r): r is { cmd: PaletteCommand; order: number; score: number } => r.score !== null)
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .map((r) => r.cmd);
+}
