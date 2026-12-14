@@ -55,6 +55,22 @@ function showRailTip(e: Event) {
 function hideRailTip() {
   railTip.value = null;
 }
+// Delegated listeners on the sidebar, covering both pointer and keyboard focus.
+const sidebarEl = ref<HTMLElement | null>(null);
+const RAIL_TIP_EVENTS = ["mouseover", "focusin"] as const;
+const RAIL_TIP_HIDE_EVENTS = ["mouseout", "focusout", "scroll"] as const;
+onMounted(() => {
+  const el = sidebarEl.value;
+  if (!el) return;
+  for (const name of RAIL_TIP_EVENTS) el.addEventListener(name, showRailTip);
+  for (const name of RAIL_TIP_HIDE_EVENTS) el.addEventListener(name, hideRailTip, true);
+});
+onUnmounted(() => {
+  const el = sidebarEl.value;
+  if (!el) return;
+  for (const name of RAIL_TIP_EVENTS) el.removeEventListener(name, showRailTip);
+  for (const name of RAIL_TIP_HIDE_EVENTS) el.removeEventListener(name, hideRailTip, true);
+});
 // The rail can expand while a tip is showing (the hovered element goes away).
 watch(sidebarCollapsed, hideRailTip);
 // Ctrl/Cmd+K quick-actions palette.
@@ -455,15 +471,7 @@ watch(
 
 <template>
   <div class="app-layout">
-    <aside
-      class="app-sidebar"
-      :class="{ collapsed: sidebarCollapsed }"
-      @mouseover="showRailTip"
-      @mouseout="hideRailTip"
-      @focusin="showRailTip"
-      @focusout="hideRailTip"
-      @scroll.capture="hideRailTip"
-    >
+    <aside ref="sidebarEl" class="app-sidebar" :class="{ collapsed: sidebarCollapsed }">
       <div class="app-logo">
         <!-- Collapsed: the logo mark is the expand button. Expanded: wordmark + collapse button. -->
         <button
@@ -605,13 +613,6 @@ body {
   min-width: var(--sidebar-width-collapsed);
 }
 
-.app-logo {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .app-sidebar.collapsed .app-logo {
   padding: 12px 0;
   justify-content: center;
@@ -674,6 +675,10 @@ body {
 .app-logo {
   padding: 16px;
   border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .app-logo h1 {
