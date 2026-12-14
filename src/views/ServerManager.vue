@@ -22,6 +22,7 @@ import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
 import LockIcon from "../components/LockIcon.vue";
 import KeyIcon from "../components/KeyIcon.vue";
+import ServerTypeBadge from "../components/ServerTypeBadge.vue";
 import PlugIcon from "../components/PlugIcon.vue";
 import CheckIcon from "../components/CheckIcon.vue";
 import StarIcon from "../components/StarIcon.vue";
@@ -310,7 +311,7 @@ async function openApiRoot(profile: ServerProfile) {
             <div class="profile-name">{{ profile.name }}</div>
             <div class="profile-url">{{ profile.base_url }}</div>
             <div class="profile-meta">
-              <span class="badge">{{ profile.server_type }}</span>
+              <ServerTypeBadge :server-type="profile.server_type" />
               <span class="badge auth-badge" :data-tooltip="authTooltip(profile)">
                 <KeyIcon />
                 {{ profile.auth_method.type }}

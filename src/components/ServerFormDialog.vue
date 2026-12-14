@@ -11,6 +11,7 @@ import {
 import { useSettingsStore } from "../stores/settings";
 import { useAnalytics } from "../composables/useAnalytics";
 import { classifyConnectionError } from "../lib/analyticsProps";
+import ServerTypeBadge from "./ServerTypeBadge.vue";
 import SearchableSelect, { type SearchableSelectOption } from "./SearchableSelect.vue";
 import LockIcon from "./LockIcon.vue";
 import SparkleIcon from "./SparkleIcon.vue";
@@ -616,7 +617,20 @@ useEscapeKey(() => props.open, handleClose);
               placeholder="Select a server type…"
               search-placeholder="Filter server types..."
               @update:model-value="setServerType"
-            />
+            >
+              <template #option="{ option }">
+                <span class="type-option">
+                  <span class="type-option-label">{{ option.label }}</span>
+                  <ServerTypeBadge v-if="option.value" :server-type="option.value" />
+                </span>
+              </template>
+              <template #selected="{ option }">
+                <span class="type-option">
+                  <span class="type-option-label">{{ option.label }}</span>
+                  <ServerTypeBadge v-if="option.value" :server-type="option.value" />
+                </span>
+              </template>
+            </SearchableSelect>
             <p
               v-if="serverTypeError"
               class="detect-result detect-error"
@@ -829,6 +843,17 @@ useEscapeKey(() => props.open, handleClose);
 </template>
 
 <style scoped>
+.type-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.type-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .dialog-overlay {
   position: fixed;
   top: 0;
