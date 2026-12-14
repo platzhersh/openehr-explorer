@@ -73,34 +73,39 @@ let unlistenMenuCheckForUpdates: UnlistenFn | null = null;
 let unlistenDeepLinks: UnlistenFn | null = null;
 const deepLinkStore = useDeepLinkStore();
 
+// Ctrl/Cmd + K (command palette) and Ctrl/Cmd + B (sidebar) — no Shift/Alt.
+// Returns true when the key was one of them.
+function handlePlainShortcut(e: KeyboardEvent): boolean {
+  if (e.shiftKey || e.altKey) return false;
+  const key = e.key.toLowerCase();
+  if (key === "k") {
+    if (showPalette.value) showPalette.value = false;
+    else openPalette("shortcut");
+  } else if (key === "b") {
+    toggleSidebar();
+  } else {
+    return false;
+  }
+  e.preventDefault();
+  return true;
+}
+
 // Global keyboard shortcuts for navigation
 function handleKeydown(e: KeyboardEvent) {
-  if (e.metaKey || e.ctrlKey) {
-    // Ctrl/Cmd + K: toggle the command palette
-    if (!e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
-      e.preventDefault();
-      if (showPalette.value) showPalette.value = false;
-      else openPalette("shortcut");
-    }
-    // Ctrl/Cmd + B: collapse/expand the sidebar
-    else if (!e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
-      e.preventDefault();
-      toggleSidebar();
-    }
-    // Ctrl/Cmd + Shift + D: Open Documentation
-    else if (e.shiftKey && (e.key === "D" || e.key === "d")) {
-      e.preventDefault();
-      openUrl("https://openehr-explorer.dev/docs.html");
-      void analytics.track("documentation_opened");
-    }
-    // Ctrl/Cmd + 1..N: jump to the Nth sidebar tab; Ctrl/Cmd + ,: Settings
-    else {
-      const path = pathForShortcutKey(e.key);
-      if (path) {
-        e.preventDefault();
-        router.push(path);
-      }
-    }
+  if (!e.metaKey && !e.ctrlKey) return;
+  if (handlePlainShortcut(e)) return;
+  // Ctrl/Cmd + Shift + D: Open Documentation
+  if (e.shiftKey && e.key.toLowerCase() === "d") {
+    e.preventDefault();
+    openUrl("https://openehr-explorer.dev/docs.html");
+    void analytics.track("documentation_opened");
+    return;
+  }
+  // Ctrl/Cmd + 1..N: jump to the Nth sidebar tab; Ctrl/Cmd + ,: Settings
+  const path = pathForShortcutKey(e.key);
+  if (path) {
+    e.preventDefault();
+    router.push(path);
   }
 }
 

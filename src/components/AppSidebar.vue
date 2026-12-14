@@ -162,6 +162,7 @@ onMounted(async () => {
         <svg
           v-if="!collapsed"
           class="external-icon"
+          aria-hidden="true"
           width="10"
           height="10"
           viewBox="0 0 12 12"
