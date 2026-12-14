@@ -14,8 +14,18 @@ export interface PaletteCommand {
   shortcutKey?: string;
   /** Present when the command first asks for a value (e.g. a search term). */
   prompt?: { label: string; placeholder: string; optional?: boolean };
+  /** Present when the command first asks you to pick one of a dynamic list (saved queries, servers). */
+  pick?: { label: string; placeholder: string; empty: string };
   /** Where to go; receives the entered value for prompting commands. */
   to: (value: string) => RouteLocationRaw;
+}
+
+/** One selectable entry of a `pick` command's list. */
+export interface PaletteChoice {
+  id: string;
+  label: string;
+  /** Secondary text shown muted after the label. */
+  detail?: string;
 }
 
 const navCommands: PaletteCommand[] = navItems.map((item, i) => ({
@@ -60,6 +70,30 @@ export const paletteCommands: readonly PaletteCommand[] = [
     keywords: ["template", "opt", "web template"],
     prompt: { label: "Open template", placeholder: "Template ID" },
     to: (value) => `/templates/${encodeURIComponent(value.trim())}`,
+  },
+  {
+    id: "query:run",
+    label: "Run saved query",
+    keywords: ["aql", "execute", "saved", "query"],
+    pick: {
+      label: "Run saved query",
+      placeholder: "Pick a saved query to run",
+      empty: "No saved queries for this server",
+    },
+    // The chosen query is put into the editor first; `run=1` makes the runner execute it.
+    to: () => ({ path: "/aql", query: { run: "1" } }),
+  },
+  {
+    id: "server:switch",
+    label: "Switch server",
+    keywords: ["server", "profile", "connection", "cdr", "change"],
+    pick: {
+      label: "Switch server",
+      placeholder: "Pick a server profile",
+      empty: "No servers configured",
+    },
+    // Switching only changes the active profile; the current page stays open.
+    to: () => ({}),
   },
 ];
 
@@ -120,4 +154,25 @@ export function filterCommands(
     .filter((r): r is { cmd: PaletteCommand; order: number; score: number } => r.score !== null)
     .sort((a, b) => b.score - a.score || a.order - b.order)
     .map((r) => r.cmd);
+}
+
+/** Choices matching `query` (by label or detail), best first; all, in order, for an empty query. */
+export function filterChoices(query: string, choices: readonly PaletteChoice[]): PaletteChoice[] {
+  if (!query.trim()) return [...choices];
+  const words = query.trim().split(/\s+/);
+  return choices
+    .map((choice, order) => {
+      let total = 0;
+      for (const word of words) {
+        const label = scoreText(word, choice.label);
+        const detail = scoreText(word, choice.detail ?? "");
+        const best = Math.max(label ?? -Infinity, (detail ?? -Infinity) - 50);
+        if (best === -Infinity) return null;
+        total += best;
+      }
+      return { choice, order, score: total };
+    })
+    .filter((r): r is { choice: PaletteChoice; order: number; score: number } => r !== null)
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .map((r) => r.choice);
 }

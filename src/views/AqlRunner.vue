@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import { useServerStore } from "../stores/server";
 import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stores/query";
@@ -35,6 +36,8 @@ const {
   saveTextFile,
 } = useFileDownload();
 
+const route = useRoute();
+const router = useRouter();
 const serverStore = useServerStore();
 const queryStore = useQueryStore();
 const templateStore = useTemplateStore();
@@ -204,6 +207,20 @@ async function runQuery() {
     });
   }
 }
+
+// Command palette hand-off ("Run saved query"): the query is already in the
+// editor; `?run=1` executes it once, then the param is dropped so a reload
+// doesn't run it again.
+watch(
+  () => route.query.run,
+  (run) => {
+    if (run === undefined) return;
+    const { run: _consumed, ...rest } = route.query;
+    void router.replace({ query: rest });
+    void runQuery();
+  },
+  { immediate: true },
+);
 
 const exportError = ref<string | null>(null);
 const shareState = ref<"idle" | "copied" | "failed" | "toolong">("idle");

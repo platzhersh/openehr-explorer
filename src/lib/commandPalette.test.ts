@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterCommands, paletteCommands, scoreText } from "./commandPalette";
+import { filterChoices, filterCommands, paletteCommands, scoreText } from "./commandPalette";
 import { navItems } from "./navShortcuts";
 
 const ids = (q: string) => filterCommands(q).map((c) => c.id);
@@ -46,5 +46,22 @@ describe("commandPalette", () => {
   it("encodes ids in open-by-id targets", () => {
     const open = paletteCommands.find((c) => c.id === "ehr:open")!;
     expect(open.to(" a/b ")).toBe("/ehrs/a%2Fb");
+  });
+
+  it("finds Run saved query and Switch server", () => {
+    expect(ids("saved")[0]).toBe("query:run");
+    expect(ids("switch")[0]).toBe("server:switch");
+    expect(ids("server")).toContain("server:switch");
+  });
+
+  it("filters choices by label, then detail", () => {
+    const choices = [
+      { id: "1", label: "Local EHRBase", detail: "http://localhost:8080" },
+      { id: "2", label: "Sandbox", detail: "https://sandbox.example.org" },
+    ];
+    expect(filterChoices("", choices)).toHaveLength(2);
+    expect(filterChoices("sand", choices).map((c) => c.id)).toEqual(["2"]);
+    expect(filterChoices("localhost", choices).map((c) => c.id)).toEqual(["1"]);
+    expect(filterChoices("zzz", choices)).toEqual([]);
   });
 });

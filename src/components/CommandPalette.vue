@@ -2,24 +2,98 @@
 /**
  * Command palette (Ctrl/Cmd+K): type to filter quick actions, ↑/↓ to move,
  * Enter to run. Commands that need a value (e.g. "Search EHRs") switch the
- * input into a prompt for it; Enter then navigates with that value, Backspace
+ * input into a prompt for it, and "Run saved query" / "Switch server" into a
+ * filterable list of choices; Enter then navigates with that value, Backspace
  * on an empty prompt goes back to the list, Escape closes.
  */
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { filterCommands, type PaletteCommand } from "../lib/commandPalette";
+import {
+  filterChoices,
+  filterCommands,
+  type PaletteChoice,
+  type PaletteCommand,
+} from "../lib/commandPalette";
 import { isMacPlatform } from "../lib/navShortcuts";
+import { useServerStore } from "../stores/server";
+import { useQueryStore } from "../stores/query";
+import { useAnalytics } from "../composables/useAnalytics";
 
 const emit = defineEmits<{ close: [] }>();
 
 const router = useRouter();
+const serverStore = useServerStore();
+const queryStore = useQueryStore();
+const analytics = useAnalytics();
+
 const input = ref<HTMLInputElement | null>(null);
 const text = ref("");
 const active = ref(0);
-// Set while asking a command for its value.
+// Set while a command is asking for a value or a pick from its list.
 const pending = ref<PaletteCommand | null>(null);
 
-const results = computed(() => (pending.value ? [] : filterCommands(text.value)));
+/** What the list renders, whichever step we are on. */
+interface Row {
+  key: string;
+  label: string;
+  detail?: string;
+  hint?: string;
+  shortcutKey?: string;
+  current?: boolean;
+}
+
+const choices = computed<PaletteChoice[]>(() => {
+  if (pending.value?.id === "query:run") {
+    return queryStore.savedQueries.map((q) => ({
+      id: q.id,
+      label: q.name,
+      detail: q.query.replace(/\s+/g, " ").slice(0, 70),
+    }));
+  }
+  if (pending.value?.id === "server:switch") {
+    return serverStore.profiles.map((p) => ({
+      id: p.id,
+      label: p.name,
+      detail: p.id === serverStore.activeServerId ? `${p.base_url} · active` : p.base_url,
+    }));
+  }
+  return [];
+});
+
+const matchedChoices = computed(() => filterChoices(text.value, choices.value));
+const matchedCommands = computed(() => filterCommands(text.value));
+
+const rows = computed<Row[]>(() => {
+  if (pending.value?.pick) {
+    return matchedChoices.value.map((c) => ({
+      key: c.id,
+      label: c.label,
+      detail: c.detail,
+      current: pending.value?.id === "server:switch" && c.id === serverStore.activeServerId,
+    }));
+  }
+  if (pending.value) return [];
+  return matchedCommands.value.map((c) => ({
+    key: c.id,
+    label: c.label,
+    hint: c.prompt || c.pick ? "…" : undefined,
+    shortcutKey: c.shortcutKey,
+  }));
+});
+
+const showList = computed(() => !pending.value || !!pending.value.pick);
+const emptyText = computed(() =>
+  pending.value?.pick && choices.value.length === 0
+    ? pending.value.pick.empty
+    : pending.value?.pick
+      ? "No matching entries"
+      : "No matching commands",
+);
+const stepLabel = computed(() => pending.value?.prompt?.label ?? pending.value?.pick?.label);
+const stepPlaceholder = computed(
+  () => pending.value?.prompt?.placeholder ?? pending.value?.pick?.placeholder,
+);
+
 const modifier = isMacPlatform() ? "⌘" : "Ctrl+";
 const listId = "command-palette-list";
 
@@ -32,29 +106,64 @@ async function run(command: PaletteCommand, value = "") {
   await router.push(command.to(value));
 }
 
-function choose(command: PaletteCommand) {
-  if (command.prompt) {
-    pending.value = command;
-    text.value = "";
-    void nextTick(() => input.value?.focus());
-  } else {
-    void run(command);
+async function runChoice(command: PaletteCommand, choice: PaletteChoice) {
+  emit("close");
+  if (command.id === "server:switch") {
+    if (choice.id === serverStore.activeServerId) return;
+    serverStore.setActiveServer(choice.id);
+    // Server type only — never the profile name or URL.
+    const serverType = serverStore.profiles.find((p) => p.id === choice.id)?.server_type;
+    if (serverType) void analytics.track("server_switched", { server_type: serverType });
+    return;
   }
+  const saved = queryStore.savedQueries.find((q) => q.id === choice.id);
+  if (!saved) return;
+  queryStore.queryText = saved.query;
+  await router.push(command.to(""));
+}
+
+async function choose(command: PaletteCommand) {
+  if (!command.prompt && !command.pick) {
+    void run(command);
+    return;
+  }
+  pending.value = command;
+  text.value = "";
+  if (command.id === "query:run") {
+    // Saved queries are a local file read, scoped to the active server.
+    try {
+      await queryStore.loadSavedQueries(serverStore.activeServerId ?? undefined);
+    } catch (e) {
+      console.error("Failed to load saved queries:", e);
+    }
+  }
+  void nextTick(() => input.value?.focus());
 }
 
 function submit() {
-  if (pending.value) {
-    const value = text.value.trim();
-    if (!value && !pending.value.prompt?.optional) return;
-    void run(pending.value, value);
+  const command = pending.value;
+  if (command?.pick) {
+    const choice = matchedChoices.value[active.value];
+    if (choice) void runChoice(command, choice);
     return;
   }
-  const command = results.value[active.value];
-  if (command) choose(command);
+  if (command) {
+    const value = text.value.trim();
+    if (!value && !command.prompt?.optional) return;
+    void run(command, value);
+    return;
+  }
+  const picked = matchedCommands.value[active.value];
+  if (picked) void choose(picked);
+}
+
+function chooseRow(index: number) {
+  active.value = index;
+  submit();
 }
 
 function move(delta: number) {
-  const n = results.value.length;
+  const n = rows.value.length;
   if (n) active.value = (active.value + delta + n) % n;
 }
 
@@ -86,7 +195,7 @@ function onKeydown(e: KeyboardEvent) {
     <div class="palette-overlay" @mousedown.self="emit('close')">
       <dialog class="palette" open aria-label="Command palette">
         <div class="palette-input-row">
-          <span v-if="pending" class="palette-chip">{{ pending.prompt?.label }}</span>
+          <span v-if="pending" class="palette-chip">{{ stepLabel }}</span>
           <input
             ref="input"
             v-model="text"
@@ -94,15 +203,15 @@ function onKeydown(e: KeyboardEvent) {
             type="text"
             autocomplete="off"
             spellcheck="false"
-            :aria-controls="pending ? undefined : listId"
-            :aria-label="pending ? pending.prompt?.label : 'Search commands'"
-            :placeholder="pending ? pending.prompt?.placeholder : 'Type a command or page…'"
+            :aria-controls="showList ? listId : undefined"
+            :aria-label="pending ? stepLabel : 'Search commands'"
+            :placeholder="pending ? stepPlaceholder : 'Type a command or page…'"
             @keydown="onKeydown"
           />
         </div>
 
-        <ul v-if="!pending" :id="listId" class="palette-list">
-          <li v-for="(command, i) in results" :key="command.id">
+        <ul v-if="showList" :id="listId" class="palette-list">
+          <li v-for="(row, i) in rows" :key="row.key">
             <button
               type="button"
               class="palette-item"
@@ -110,20 +219,21 @@ function onKeydown(e: KeyboardEvent) {
               :aria-current="i === active"
               tabindex="-1"
               @mousemove="active = i"
-              @click="choose(command)"
+              @click="chooseRow(i)"
             >
-              <span class="palette-label">{{ command.label }}</span>
-              <span v-if="command.prompt" class="palette-hint">…</span>
-              <kbd v-if="command.shortcutKey" class="palette-kbd">
-                {{ modifier }}{{ command.shortcutKey }}
+              <span class="palette-label">{{ row.label }}</span>
+              <span v-if="row.detail" class="palette-detail">{{ row.detail }}</span>
+              <span v-if="row.hint" class="palette-hint">{{ row.hint }}</span>
+              <kbd v-if="row.shortcutKey" class="palette-kbd">
+                {{ modifier }}{{ row.shortcutKey }}
               </kbd>
             </button>
           </li>
-          <li v-if="results.length === 0" class="palette-empty">No matching commands</li>
+          <li v-if="rows.length === 0" class="palette-empty">{{ emptyText }}</li>
         </ul>
         <p v-else class="palette-help">
           <kbd class="palette-kbd">Enter</kbd> to
-          {{ pending.prompt?.optional ? "go (empty shows all)" : "go" }} ·
+          {{ pending?.prompt?.optional ? "go (empty shows all)" : "go" }} ·
           <kbd class="palette-kbd">Backspace</kbd> to go back
         </p>
       </dialog>
@@ -222,6 +332,16 @@ function onKeydown(e: KeyboardEvent) {
 
 .palette-label {
   flex: 1;
+}
+
+.palette-detail {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .palette-hint {

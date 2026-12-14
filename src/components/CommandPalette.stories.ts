@@ -39,3 +39,13 @@ export const PromptsForSearchTerm: Story = {
     await expect(await body.findByPlaceholderText(/subject:ID/)).toBeInTheDocument();
   },
 };
+
+export const SwitchServerList: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.type(await body.findByRole("textbox"), "switch");
+    await userEvent.keyboard("{Enter}");
+    // No profiles are loaded in Storybook, so the empty state shows.
+    await expect(await body.findByText("No servers configured")).toBeInTheDocument();
+  },
+};
