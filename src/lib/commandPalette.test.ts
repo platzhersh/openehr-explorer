@@ -87,4 +87,28 @@ describe("commandPalette", () => {
     const update = paletteCommands.find((c) => c.id === "app:update")!;
     expect(update.to!("")).toEqual({ path: "/settings", query: { checkUpdates: "1" } });
   });
+
+  it("finds the server and tour commands", () => {
+    expect(ids("add server")[0]).toBe("server:add");
+    expect(ids("test connection")[0]).toBe("server:test");
+    expect(ids("tour")[0]).toBe("tour:start");
+    expect(ids("new composition")[0]).toBe("composition:new");
+  });
+
+  it("hands the server commands off to the servers page", () => {
+    const get = (id: string) => paletteCommands.find((c) => c.id === id)!;
+    expect(get("server:add").to!("")).toEqual({ path: "/servers", query: { new: "1" } });
+    expect(get("server:test").to!("")).toEqual({ path: "/servers", query: { test: "1" } });
+  });
+
+  it("opens a composition from an EHR ID and a composition UID", () => {
+    const open = paletteCommands.find((c) => c.id === "composition:open")!;
+    expect(open.to!("  e1   c1::srv::1 ")).toBe("/ehrs/e1/compositions/c1%3A%3Asrv%3A%3A1");
+    expect(open.to!("e1")).toBe("/ehrs/e1");
+  });
+
+  it("composes from a template by its ID", () => {
+    const compose = paletteCommands.find((c) => c.id === "composition:new")!;
+    expect(compose.to!("Vital Signs/1")).toBe("/compose/Vital%20Signs%2F1");
+  });
 });

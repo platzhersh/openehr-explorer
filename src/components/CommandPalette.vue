@@ -19,6 +19,9 @@ import {
 import { isMacPlatform } from "../lib/navShortcuts";
 import { useServerStore } from "../stores/server";
 import { useQueryStore } from "../stores/query";
+import { useTemplateStore } from "../stores/template";
+import { useTourStore } from "../stores/tour";
+import { TOURS } from "../lib/tours";
 import { useInspectorStore } from "../stores/inspector";
 import { useWhatsNewStore } from "../stores/whatsNew";
 import { useAnalytics } from "../composables/useAnalytics";
@@ -28,6 +31,8 @@ const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
 const serverStore = useServerStore();
 const queryStore = useQueryStore();
+const templateStore = useTemplateStore();
+const tourStore = useTourStore();
 const inspectorStore = useInspectorStore();
 const whatsNewStore = useWhatsNewStore();
 const analytics = useAnalytics();
@@ -37,9 +42,9 @@ const text = ref("");
 const active = ref(0);
 // Set while a command is asking for a value or a pick from its list.
 const pending = ref<PaletteCommand | null>(null);
-// Saved queries are scoped to the active server, and the store may still hold
-// another server's list, so they are only offered once the current load is done.
-const queriesState = ref<"loading" | "ready" | "error">("loading");
+// Saved queries and templates are scoped to the active server, and their stores may
+// still hold another server's list, so they are only offered once the current load is done.
+const loadState = ref<"loading" | "ready" | "error">("loading");
 const list = ref<HTMLUListElement | null>(null);
 
 /** What the list renders, whichever step we are on. */
@@ -52,9 +57,25 @@ interface Row {
   current?: boolean;
 }
 
+// Tours whose screen needs no route params (composition/contribution tours sit on detail pages).
+const NEEDS_PARAMS = new Set(["composition", "contribution"]);
+const tourChoices: PaletteChoice[] = TOURS.filter((t) => !NEEDS_PARAMS.has(t.id)).map((t) => ({
+  id: t.id,
+  label: t.label,
+}));
+
 const choices = computed<PaletteChoice[]>(() => {
+  if (pending.value?.id === "composition:new") {
+    if (loadState.value !== "ready") return [];
+    return templateStore.templates.map((t) => ({
+      id: t.template_id,
+      label: t.template_id,
+      detail: t.concept ?? undefined,
+    }));
+  }
+  if (pending.value?.id === "tour:start") return tourChoices;
   if (pending.value?.id === "query:run") {
-    if (queriesState.value !== "ready") return [];
+    if (loadState.value !== "ready") return [];
     return queryStore.savedQueries.map((q) => ({
       id: q.id,
       label: q.name,
@@ -92,14 +113,19 @@ const rows = computed<Row[]>(() => {
   }));
 });
 
+// Picks whose list is fetched when opened, with the noun used in their loading/error text.
+const ASYNC_PICKS: Record<string, string | undefined> = {
+  "query:run": "saved queries",
+  "composition:new": "templates",
+};
+
 const showList = computed(() => !pending.value || !!pending.value.pick);
 const emptyText = computed(() => {
   const pick = pending.value?.pick;
   if (!pick) return "No matching commands";
-  if (pending.value?.id === "query:run" && queriesState.value !== "ready") {
-    return queriesState.value === "loading"
-      ? "Loading saved queries…"
-      : "Couldn't load saved queries";
+  if (ASYNC_PICKS[pending.value?.id ?? ""] && loadState.value !== "ready") {
+    const noun = ASYNC_PICKS[pending.value?.id ?? ""];
+    return loadState.value === "loading" ? `Loading ${noun}…` : `Couldn't load ${noun}`;
   }
   return choices.value.length === 0 ? pick.empty : "No matching entries";
 });
@@ -167,10 +193,42 @@ async function runChoice(command: PaletteCommand, choice: PaletteChoice) {
     if (serverType) void analytics.track("server_switched", { server_type: serverType });
     return;
   }
+  if (command.id === "tour:start") {
+    await startTour(choice.id);
+    return;
+  }
+  if (command.id === "composition:new") {
+    if (command.to) await router.push(command.to(choice.id));
+    return;
+  }
   const saved = queryStore.savedQueries.find((q) => q.id === choice.id);
   if (!saved) return;
   queryStore.queryText = saved.query;
   if (command.to) await router.push(command.to(""));
+}
+
+/** Go to the tour's screen (global tours work anywhere), then replay it. */
+async function startTour(tourId: string) {
+  const routeName = TOURS.find((t) => t.id === tourId)?.routeNames[0];
+  if (routeName && router.currentRoute.value.name !== routeName) {
+    await router.push({ name: routeName });
+    // Let the new view mount so the tour's targets exist.
+    await nextTick();
+  }
+  tourStore.start(tourId);
+}
+
+async function loadPickChoices(commandId: string) {
+  if (commandId === "query:run") {
+    // Saved queries are a local file read, scoped to the active server.
+    await queryStore.loadSavedQueries(serverStore.activeServerId ?? undefined);
+  } else if (commandId === "composition:new") {
+    const serverId = serverStore.activeServerId;
+    if (!serverId) throw new Error("No active server");
+    await templateStore.fetchTemplates(serverId);
+    // The store swallows fetch errors into `error`; surface them here.
+    if (templateStore.error) throw new Error(templateStore.error);
+  }
 }
 
 async function choose(command: PaletteCommand) {
@@ -180,15 +238,14 @@ async function choose(command: PaletteCommand) {
   }
   pending.value = command;
   text.value = "";
-  if (command.id === "query:run") {
-    // Saved queries are a local file read, scoped to the active server.
-    queriesState.value = "loading";
+  if (ASYNC_PICKS[command.id]) {
+    loadState.value = "loading";
     try {
-      await queryStore.loadSavedQueries(serverStore.activeServerId ?? undefined);
-      queriesState.value = "ready";
+      await loadPickChoices(command.id);
+      loadState.value = "ready";
     } catch (e) {
-      console.error("Failed to load saved queries:", e);
-      queriesState.value = "error";
+      console.error(`Failed to load ${ASYNC_PICKS[command.id]}:`, e);
+      loadState.value = "error";
     }
   }
   void nextTick(() => input.value?.focus());

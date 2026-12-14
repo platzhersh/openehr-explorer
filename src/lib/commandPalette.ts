@@ -79,6 +79,33 @@ export const paletteCommands: readonly PaletteCommand[] = [
     to: (value) => `/templates/${encodeURIComponent(value.trim())}`,
   },
   {
+    id: "composition:open",
+    label: "Open composition by UID",
+    keywords: ["composition", "uid", "uuid", "goto", "viewer"],
+    prompt: {
+      label: "Open composition",
+      placeholder: "<EHR ID> <composition UID>",
+    },
+    // Two space-separated IDs (a composition lives under an EHR); a lone EHR ID opens that EHR.
+    to: (value) => {
+      const [ehrId, uid] = value.trim().split(/\s+/);
+      const ehr = `/ehrs/${encodeURIComponent(ehrId ?? "")}`;
+      return uid ? `${ehr}/compositions/${encodeURIComponent(uid)}` : ehr;
+    },
+  },
+  {
+    id: "composition:new",
+    label: "New composition from template",
+    keywords: ["create", "add", "template", "compose", "form", "composition"],
+    pick: {
+      label: "New composition",
+      placeholder: "Pick a template",
+      empty: "No templates on this server",
+    },
+    // The chosen choice id is the template ID.
+    to: (templateId) => `/compose/${encodeURIComponent(templateId)}`,
+  },
+  {
     id: "query:run",
     label: "Run saved query",
     keywords: ["aql", "execute", "saved", "query"],
@@ -100,6 +127,32 @@ export const paletteCommands: readonly PaletteCommand[] = [
       empty: "No servers configured",
     },
     // Switching only changes the active profile; the current page stays open.
+    to: () => ({}),
+  },
+  {
+    id: "server:add",
+    label: "Add server",
+    keywords: ["server", "profile", "connection", "cdr", "new", "create", "connect"],
+    // Consumed (and removed) by ServerManager, which opens the add-server dialog.
+    to: () => ({ path: "/servers", query: { new: "1" } }),
+  },
+  {
+    id: "server:test",
+    label: "Test connection to active server",
+    keywords: ["server", "connection", "ping", "check", "status", "health"],
+    // Consumed (and removed) by ServerManager, which tests the active profile on its card.
+    to: () => ({ path: "/servers", query: { test: "1" } }),
+  },
+  {
+    id: "tour:start",
+    label: "Start a feature tour",
+    keywords: ["tour", "tutorial", "guide", "walkthrough", "onboarding", "help", "replay"],
+    pick: {
+      label: "Start a tour",
+      placeholder: "Pick a tour",
+      empty: "No tours available",
+    },
+    // The palette navigates to the tour's screen and starts it; nothing to route here.
     to: () => ({}),
   },
   {
