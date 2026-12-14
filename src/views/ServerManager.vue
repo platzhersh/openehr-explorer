@@ -115,7 +115,14 @@ async function applyPaletteQuery(query: typeof route.query) {
   const { new: wantsNew, test: wantsTest, ...rest } = query;
   if (wantsNew === undefined && wantsTest === undefined) return;
   await router.replace({ path: route.path, query: rest });
-  if (wantsNew !== undefined) newProfile();
+  if (wantsNew !== undefined) {
+    // The dialog only re-initialises when `open` flips, so close an open one first.
+    if (dialogOpen.value) {
+      dialogOpen.value = false;
+      await nextTick();
+    }
+    newProfile();
+  }
   if (wantsTest !== undefined) {
     await serverStore.loadProfiles();
     const active = serverStore.profiles.find((p) => p.id === serverStore.activeServerId);

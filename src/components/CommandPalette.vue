@@ -47,6 +47,8 @@ const pending = ref<PaletteCommand | null>(null);
 // Saved queries and templates are scoped to the active server, and their stores may
 // still hold another server's list, so they are only offered once the current load is done.
 const loadState = ref<"loading" | "ready" | "error">("loading");
+// Bumped per load so a slow, superseded load can't overwrite the current picker's state.
+let pickToken = 0;
 const list = ref<HTMLUListElement | null>(null);
 
 /** What the list renders, whichever step we are on. */
@@ -244,14 +246,17 @@ async function choose(command: PaletteCommand) {
   }
   pending.value = command;
   text.value = "";
+  // The text watcher won't fire if the input was already empty.
+  active.value = 0;
   if (ASYNC_PICKS[command.id]) {
+    const token = ++pickToken;
     loadState.value = "loading";
     try {
       await loadPickChoices(command.id);
-      loadState.value = "ready";
+      if (token === pickToken) loadState.value = "ready";
     } catch (e) {
       console.error(`Failed to load ${ASYNC_PICKS[command.id]}:`, e);
-      loadState.value = "error";
+      if (token === pickToken) loadState.value = "error";
     }
   }
   void nextTick(() => input.value?.focus());
