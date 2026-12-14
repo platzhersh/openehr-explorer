@@ -15,6 +15,7 @@ import {
   updateCheckResult,
   upgradedFromVersion,
 } from "./lib/analyticsProps";
+import { useSidebarCollapsed } from "./composables/useSidebarCollapsed";
 import { pathForShortcutKey } from "./lib/navShortcuts";
 import AppSidebar from "./components/AppSidebar.vue";
 import ServerSwitcher from "./components/ServerSwitcher.vue";
@@ -39,13 +40,8 @@ import { reportFailure } from "./lib/failureReport";
 // and the dialog never appears again.
 const showAnalyticsConsent = ref(false);
 const showHeardAbout = ref(false);
-// Sidebar collapsed to an icon rail; remembered across launches.
-const SIDEBAR_COLLAPSED_KEY = "sidebar-collapsed";
-const sidebarCollapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1");
-function toggleSidebar() {
-  sidebarCollapsed.value = !sidebarCollapsed.value;
-  localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed.value ? "1" : "0");
-}
+// Sidebar collapsed to an icon rail (Ctrl/Cmd+B, palette, or the footer toggle).
+const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
 // Ctrl/Cmd+K quick-actions palette.
 const showPalette = ref(false);
 
@@ -85,6 +81,11 @@ function handleKeydown(e: KeyboardEvent) {
       e.preventDefault();
       if (showPalette.value) showPalette.value = false;
       else openPalette("shortcut");
+    }
+    // Ctrl/Cmd + B: collapse/expand the sidebar
+    else if (!e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
+      e.preventDefault();
+      toggleSidebar();
     }
     // Ctrl/Cmd + Shift + D: Open Documentation
     else if (e.shiftKey && (e.key === "D" || e.key === "d")) {

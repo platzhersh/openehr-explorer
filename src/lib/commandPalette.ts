@@ -27,7 +27,12 @@ export interface PaletteCommand {
 }
 
 /** Side effects the palette can trigger directly. */
-export type PaletteAction = "open-docs" | "show-whats-new" | "toggle-inspector" | "clear-inspector";
+export type PaletteAction =
+  | "open-docs"
+  | "show-whats-new"
+  | "toggle-inspector"
+  | "clear-inspector"
+  | "toggle-sidebar";
 
 /** One selectable entry of a `pick` command's list. */
 export interface PaletteChoice {
@@ -177,6 +182,13 @@ export const paletteCommands: readonly PaletteCommand[] = [
     label: "Show What's New",
     keywords: ["changelog", "release notes", "news", "new features", "version"],
     action: "show-whats-new",
+  },
+  {
+    id: "sidebar:toggle",
+    label: "Toggle sidebar",
+    keywords: ["sidebar", "collapse", "expand", "minimize", "navigation", "icons", "hide", "show"],
+    shortcutKey: "B",
+    action: "toggle-sidebar",
   },
   {
     id: "inspector:toggle",
