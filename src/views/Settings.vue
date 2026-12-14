@@ -34,6 +34,7 @@ const form = ref<GlobalSettings>({
   analytics_enabled: false,
   analytics_consent_asked: false,
   tours_enabled: true,
+  tours_preference_asked: false,
   completed_tours: [],
   last_seen_version: null,
   last_launched_version: null,
