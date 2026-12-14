@@ -20,6 +20,9 @@ import {
   shortcutKeyForIndex,
 } from "../lib/navShortcuts";
 
+defineProps<{ collapsed?: boolean }>();
+defineEmits<{ toggle: [] }>();
+
 const route = useRoute();
 const analytics = useAnalytics();
 const whatsNewStore = useWhatsNewStore();
@@ -66,7 +69,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <nav class="sidebar-nav">
+  <nav class="sidebar-nav" :class="{ collapsed }">
     <div class="nav-main" data-tour="nav-tabs">
       <router-link
         v-for="(item, index) in navItems"
@@ -74,24 +77,56 @@ onMounted(async () => {
         :to="item.path"
         class="nav-item"
         :class="{ active: isActive(item.path) }"
+        :title="collapsed ? item.label : undefined"
+        :aria-label="item.label"
       >
         <span class="nav-icon"><component :is="navIcons[item.path]" /></span>
-        <span class="nav-label">{{ item.label }}</span>
-        <kbd v-if="modifierHeld" class="shortcut-hint" aria-hidden="true">
+        <span v-if="!collapsed" class="nav-label">{{ item.label }}</span>
+        <kbd v-if="modifierHeld && !collapsed" class="shortcut-hint" aria-hidden="true">
           {{ modLabel }}{{ shortcutKeyForIndex(index) }}
         </kbd>
       </router-link>
     </div>
     <div class="nav-bottom">
-      <button
-        v-if="appVersion"
-        type="button"
-        @click="openWhatsNew"
-        class="version-display"
-        title="View What's New"
-      >
-        v{{ appVersion }}
-      </button>
+      <div class="nav-footer">
+        <button
+          v-if="appVersion"
+          type="button"
+          @click="openWhatsNew"
+          class="version-display"
+          title="View What's New"
+        >
+          {{ collapsed ? appVersion : `v${appVersion}` }}
+        </button>
+        <button
+          type="button"
+          class="collapse-toggle"
+          :title="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+          :aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+          :aria-expanded="!collapsed"
+          @click="$emit('toggle')"
+        >
+          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect
+              x="2.5"
+              y="3.5"
+              width="15"
+              height="13"
+              rx="2"
+              stroke="currentColor"
+              stroke-width="1.5"
+            />
+            <path d="M7.5 3.5v13" stroke="currentColor" stroke-width="1.5" />
+            <path
+              :d="collapsed ? 'M11 8l2 2-2 2' : 'M13 8l-2 2 2 2'"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
       <div class="nav-divider"></div>
       <a
         @click="openDocumentation"
@@ -99,6 +134,8 @@ onMounted(async () => {
         role="button"
         tabindex="0"
         data-tour="nav-docs"
+        :title="collapsed ? 'Documentation' : undefined"
+        aria-label="Documentation"
       >
         <span class="nav-icon doc-icon">
           <svg
@@ -121,8 +158,15 @@ onMounted(async () => {
             />
           </svg>
         </span>
-        <span class="nav-label">Documentation</span>
-        <svg class="external-icon" width="10" height="10" viewBox="0 0 12 12" fill="none">
+        <span v-if="!collapsed" class="nav-label">Documentation</span>
+        <svg
+          v-if="!collapsed"
+          class="external-icon"
+          width="10"
+          height="10"
+          viewBox="0 0 12 12"
+          fill="none"
+        >
           <path
             d="M3 1h8v8M11 1L1 11"
             stroke="currentColor"
@@ -136,6 +180,8 @@ onMounted(async () => {
         class="nav-item"
         :class="{ active: isActive('/settings') }"
         data-tour="nav-settings"
+        :title="collapsed ? 'Settings' : undefined"
+        aria-label="Settings"
       >
         <span class="nav-icon gear-icon">
           <svg
@@ -157,8 +203,8 @@ onMounted(async () => {
             />
           </svg>
         </span>
-        <span class="nav-label">Settings</span>
-        <kbd v-if="modifierHeld" class="shortcut-hint" aria-hidden="true">
+        <span v-if="!collapsed" class="nav-label">Settings</span>
+        <kbd v-if="modifierHeld && !collapsed" class="shortcut-hint" aria-hidden="true">
           {{ modLabel }}{{ SETTINGS_SHORTCUT_KEY }}
         </kbd>
       </router-link>
@@ -252,7 +298,8 @@ onMounted(async () => {
 
 .version-display {
   display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 8px 12px;
   text-align: left;
   font-size: 11px;
@@ -284,6 +331,45 @@ onMounted(async () => {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.5;
+}
+
+.nav-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 4px;
+}
+.sidebar-nav.collapsed .nav-footer {
+  flex-direction: column;
+  padding-right: 0;
+  gap: 2px;
+}
+.collapse-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.collapse-toggle:hover,
+.collapse-toggle:focus-visible {
+  color: var(--color-primary);
+  background: var(--color-surface);
+}
+
+.sidebar-nav.collapsed .nav-item {
+  justify-content: center;
+  padding: 8px 0;
+}
+.sidebar-nav.collapsed .version-display {
+  padding: 6px 0;
+  text-align: center;
+  font-size: 10px;
 }
 
 .nav-divider {

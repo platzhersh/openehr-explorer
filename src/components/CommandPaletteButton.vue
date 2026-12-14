@@ -7,16 +7,18 @@
 import { isMacPlatform } from "../lib/navShortcuts";
 
 defineEmits<{ open: [] }>();
+defineProps<{ collapsed?: boolean }>();
 
 const shortcut = isMacPlatform() ? "⌘K" : "Ctrl+K";
 </script>
 
 <template>
-  <div class="palette-trigger" data-tour="command-palette">
+  <div class="palette-trigger" :class="{ collapsed }" data-tour="command-palette">
     <button
       type="button"
       class="palette-trigger-btn"
       :aria-label="`Quick actions (${shortcut})`"
+      :title="collapsed ? `Quick actions (${shortcut})` : undefined"
       @click="$emit('open')"
     >
       <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -28,8 +30,8 @@ const shortcut = isMacPlatform() ? "⌘K" : "Ctrl+K";
           stroke-linecap="round"
         />
       </svg>
-      <span class="palette-trigger-label">Quick actions</span>
-      <kbd class="palette-trigger-kbd" aria-hidden="true">{{ shortcut }}</kbd>
+      <span v-if="!collapsed" class="palette-trigger-label">Quick actions</span>
+      <kbd v-if="!collapsed" class="palette-trigger-kbd" aria-hidden="true">{{ shortcut }}</kbd>
     </button>
   </div>
 </template>
@@ -37,6 +39,14 @@ const shortcut = isMacPlatform() ? "⌘K" : "Ctrl+K";
 <style scoped>
 .palette-trigger {
   padding: 12px 16px 0;
+}
+
+.palette-trigger.collapsed {
+  padding: 12px 8px 0;
+}
+.palette-trigger.collapsed .palette-trigger-btn {
+  justify-content: center;
+  padding: 7px 0;
 }
 
 .palette-trigger-btn {

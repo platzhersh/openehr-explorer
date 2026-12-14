@@ -39,6 +39,13 @@ import { reportFailure } from "./lib/failureReport";
 // and the dialog never appears again.
 const showAnalyticsConsent = ref(false);
 const showHeardAbout = ref(false);
+// Sidebar collapsed to an icon rail; remembered across launches.
+const SIDEBAR_COLLAPSED_KEY = "sidebar-collapsed";
+const sidebarCollapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1");
+function toggleSidebar() {
+  sidebarCollapsed.value = !sidebarCollapsed.value;
+  localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed.value ? "1" : "0");
+}
 // Ctrl/Cmd+K quick-actions palette.
 const showPalette = ref(false);
 
@@ -425,13 +432,19 @@ watch(
 
 <template>
   <div class="app-layout">
-    <aside class="app-sidebar">
+    <aside class="app-sidebar" :class="{ collapsed: sidebarCollapsed }">
       <div class="app-logo">
-        <h1>openEHR Explorer</h1>
+        <img
+          v-if="sidebarCollapsed"
+          class="app-logo-mark"
+          src="/favicon.svg"
+          alt="openEHR Explorer"
+        />
+        <h1 v-else>openEHR Explorer</h1>
       </div>
-      <CommandPaletteButton @open="openPalette('sidebar')" />
-      <ServerSwitcher />
-      <AppSidebar />
+      <CommandPaletteButton :collapsed="sidebarCollapsed" @open="openPalette('sidebar')" />
+      <ServerSwitcher :collapsed="sidebarCollapsed" @expand="toggleSidebar" />
+      <AppSidebar :collapsed="sidebarCollapsed" @toggle="toggleSidebar" />
     </aside>
     <div class="app-content-area">
       <UpdateNotification />
@@ -513,6 +526,26 @@ body {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  transition:
+    width 0.15s,
+    min-width 0.15s;
+}
+
+.app-sidebar.collapsed {
+  width: var(--sidebar-width-collapsed);
+  min-width: var(--sidebar-width-collapsed);
+}
+
+.app-sidebar.collapsed .app-logo {
+  padding: 12px 0;
+  display: flex;
+  justify-content: center;
+}
+
+.app-logo-mark {
+  width: 28px;
+  height: 28px;
+  display: block;
 }
 
 .app-logo {

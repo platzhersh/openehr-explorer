@@ -2,8 +2,12 @@
 import { computed } from "vue";
 import { useServerStore } from "../stores/server";
 import { useAnalytics } from "../composables/useAnalytics";
+import ServerIcon from "./ServerIcon.vue";
 import ServerTypeBadge from "./ServerTypeBadge.vue";
 import SearchableSelect, { type SearchableSelectOption } from "./SearchableSelect.vue";
+
+defineProps<{ collapsed?: boolean }>();
+defineEmits<{ expand: [] }>();
 
 const serverStore = useServerStore();
 const analytics = useAnalytics();
@@ -38,8 +42,34 @@ const noOptionsText = computed(() =>
 </script>
 
 <template>
-  <div class="server-switcher" data-tour="server-select">
+  <div class="server-switcher" :class="{ collapsed }" data-tour="server-select">
+    <!-- Collapsed: a server icon with a status dot; clicking expands the sidebar to pick a server. -->
+    <button
+      v-if="collapsed"
+      type="button"
+      class="server-collapsed-btn"
+      :class="
+        serverStore.activeServer
+          ? (serverStore.connectionStatus[serverStore.activeServer.id] ?? 'unknown')
+          : 'unknown'
+      "
+      :title="
+        serverStore.activeServer
+          ? `${serverStore.activeServer.name} (${serverStore.connectionStatus[serverStore.activeServer.id] ?? 'unknown'}) — click to switch server`
+          : 'No server configured'
+      "
+      :aria-label="
+        serverStore.activeServer
+          ? `Server: ${serverStore.activeServer.name}. Expand sidebar to switch`
+          : 'Expand sidebar to select a server'
+      "
+      @click="$emit('expand')"
+    >
+      <ServerIcon />
+      <span class="dot"></span>
+    </button>
     <SearchableSelect
+      v-else
       class="server-select"
       label="Server"
       :options="serverOptions"
@@ -61,7 +91,7 @@ const noOptionsText = computed(() =>
       </template>
     </SearchableSelect>
     <div
-      v-if="serverStore.activeServer"
+      v-if="serverStore.activeServer && !collapsed"
       class="connection-indicator"
       :class="serverStore.connectionStatus[serverStore.activeServer.id] ?? 'unknown'"
     >
@@ -81,6 +111,53 @@ const noOptionsText = computed(() =>
 
 .server-select {
   width: 100%;
+}
+
+.server-switcher.collapsed {
+  padding: 12px 8px;
+  display: flex;
+  justify-content: center;
+}
+
+.server-collapsed-btn {
+  position: relative;
+  width: 36px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.server-collapsed-btn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.server-collapsed-btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+.server-collapsed-btn :deep(svg) {
+  width: 16px;
+  height: 16px;
+}
+.server-collapsed-btn .dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--color-bg-secondary);
+  box-sizing: content-box;
+}
+.server-collapsed-btn.connected .dot {
+  background: var(--color-success);
+}
+.server-collapsed-btn.error .dot {
+  background: var(--color-error);
 }
 
 .server-select :deep(.searchable-select-label) {
