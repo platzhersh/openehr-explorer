@@ -84,7 +84,7 @@ async function recordScenes(page) {
 
   // The type is no longer preselected (auto-detect): pick EHRBase.
   await page.getByLabel("Server Type").click();
-  await page.click('.searchable-select-list li:text-is("EHRBase")');
+  await page.click('.searchable-select-list li .type-option-label:text-is("EHRBase")');
   await page.waitForTimeout(500);
   await page.click('button:has-text("Test Connection")');
   await page.waitForSelector(".test-result.success", { timeout: 5000 });
