@@ -75,8 +75,14 @@ fn ok_json_error<T: Serialize>(value: &T) -> CallToolResult {
     }
 }
 
+/// Error text is bounded like successful output: a CDR can return a huge error body.
 fn fail(message: impl Into<String>) -> CallToolResult {
-    CallToolResult::error(vec![ContentBlock::text(message)])
+    CallToolResult::error(vec![ContentBlock::text(truncate_output(message.into()))])
+}
+
+/// Escape `value` for use inside a single-quoted AQL string literal.
+fn aql_string_inner(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
 /// Resolve a profile reference (id, or name, case-insensitive) to its id.
@@ -552,11 +558,11 @@ impl OehrMcp {
         let from_example = match &paths.composition_archetype_id {
             Some(a) => format!(
                 "FROM EHR e CONTAINS COMPOSITION c [{a}] WHERE c/archetype_details/template_id/value = '{}'",
-                args.template_id.replace('\'', "")
+                aql_string_inner(&args.template_id)
             ),
             None => format!(
                 "FROM EHR e CONTAINS COMPOSITION c WHERE c/archetype_details/template_id/value = '{}'",
-                args.template_id.replace('\'', "")
+                aql_string_inner(&args.template_id)
             ),
         };
         ok_json(&serde_json::json!({
@@ -875,11 +881,20 @@ impl ServerHandler for OehrMcp {
             }
         };
         let text = serde_json::to_string(&value).map_err(|e| internal(e.to_string()))?;
-        Ok(ReadResourceResult::new(vec![ResourceContents::text(
-            truncate_output(text),
-            request.uri,
-        )
-        .with_mime_type("application/json")])
+        // A resource is declared as JSON, so never hand out a cut-off document.
+        let size = text.chars().count();
+        if size > MAX_OUTPUT_CHARS {
+            return Err(ErrorData::invalid_params(
+                format!(
+                    "resource is too large to return as JSON ({size} characters, limit {MAX_OUTPUT_CHARS}); \
+                     use the matching tool, or an AQL query that selects only the paths you need"
+                ),
+                None,
+            ));
+        }
+        Ok(ReadResourceResult::new(vec![
+            ResourceContents::text(text, request.uri).with_mime_type("application/json")
+        ])
         .into())
     }
 }
@@ -887,6 +902,19 @@ impl ServerHandler for OehrMcp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn aql_literals_keep_apostrophes_and_backslashes() {
+        assert_eq!(aql_string_inner("O'Brien\\x"), "O\\'Brien\\\\x");
+        assert_eq!(aql_string_inner("plain.v1"), "plain.v1");
+    }
+
+    #[test]
+    fn tool_errors_are_bounded() {
+        let r = fail("x".repeat(MAX_OUTPUT_CHARS + 5));
+        let text = serde_json::to_string(&r).unwrap();
+        assert!(text.contains("TRUNCATED"));
+    }
 
     #[test]
     fn short_output_is_unchanged() {

@@ -201,6 +201,12 @@ pub async fn save_settings(
     app: tauri::AppHandle,
     settings: GlobalSettings,
 ) -> Result<GlobalSettings, String> {
+    if settings.mcp_enabled && settings.mcp_port < crate::mcp::MIN_MCP_PORT {
+        return Err(format!(
+            "The MCP server port must be between {} and 65535.",
+            crate::mcp::MIN_MCP_PORT
+        ));
+    }
     save_settings_to_disk(&settings)?;
     SEND_USER_AGENT.store(settings.send_user_agent, Ordering::Relaxed);
     crate::crash_report::set_enabled(settings.analytics_enabled);

@@ -187,6 +187,9 @@ async fn start(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
 
 /// Bring the server in line with the settings: start, stop or rebind.
 /// Errors are recorded for [`get_mcp_status`]; they are not returned.
+/// Lowest port the server accepts (the privileged range is refused).
+pub const MIN_MCP_PORT: u16 = 1024;
+
 pub async fn apply(app: &tauri::AppHandle, enabled: bool, port: u16) {
     let state = app.state::<McpState>();
     let _guard = state.lifecycle.lock().await;
@@ -198,6 +201,12 @@ pub async fn apply(app: &tauri::AppHandle, enabled: bool, port: u16) {
     stop(&state);
     *state.last_error.lock().unwrap() = None;
     if !enabled {
+        return;
+    }
+    if port < MIN_MCP_PORT {
+        let e = format!("The MCP server port must be between {MIN_MCP_PORT} and 65535.");
+        eprintln!("MCP server not started: {e}");
+        *state.last_error.lock().unwrap() = Some(e);
         return;
     }
     if let Err(e) = start(app, port).await {

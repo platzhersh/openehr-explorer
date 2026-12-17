@@ -83,6 +83,37 @@ fn find_word(hay: &str, word: &str, from: usize) -> Option<usize> {
     None
 }
 
+/// Replace everything inside `[...]` with spaces.
+fn blank_predicates(s: &str) -> String {
+    let mut depth = 0usize;
+    s.chars()
+        .map(|c| match c {
+            '[' => {
+                depth += 1;
+                c
+            }
+            ']' => {
+                depth = depth.saturating_sub(1);
+                c
+            }
+            _ if depth > 0 => ' ',
+            _ => c,
+        })
+        .collect()
+}
+
+/// `kw` as a whole word that is not an alias (`... AS UPDATE`).
+fn find_write_keyword(hay: &str, kw: &str) -> bool {
+    let mut from = 0;
+    while let Some(at) = find_word(hay, kw, from) {
+        if !hay[..at].trim_end().ends_with(" AS") {
+            return true;
+        }
+        from = at + kw.len();
+    }
+    false
+}
+
 const WRITE_KEYWORDS: [&str; 7] = [
     "INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "CREATE", "TRUNCATE",
 ];
@@ -118,8 +149,10 @@ fn structural_errors(masked: &str, up: &str) -> Vec<String> {
     if !up.starts_with("SELECT ") {
         errors.push("An AQL query must start with SELECT.".to_string());
     }
+    // Archetype ids in `[...]` and aliases after `AS` are identifiers, not statements.
+    let checked = blank_predicates(up);
     for kw in WRITE_KEYWORDS {
-        if find_word(up, kw, 0).is_some() {
+        if find_write_keyword(&checked, kw) {
             errors.push(format!(
                 "'{kw}' is not allowed: AQL is read-only and this server only runs reads."
             ));
@@ -358,7 +391,10 @@ fn walk(node: &Value, current: Option<(&str, &str)>, entries: &mut Vec<AqlPathEn
     } else if rm_type.starts_with("DV_") {
         if let Some(path) = aql_path.as_deref() {
             // Leaf DV nodes address the element's `value`; make that explicit.
-            let base = if path.ends_with("/value") {
+            // Element paths end in a node predicate (`items[at0004]`) and need
+            // `/value`; context fields such as `/context/start_time` already
+            // address the data value.
+            let base = if path.ends_with("/value") || !path.ends_with(']') {
                 path.to_string()
             } else {
                 format!("{path}/value")
@@ -405,7 +441,8 @@ FROM EHR e [CONTAINS COMPOSITION c [<archetype id>] [CONTAINS OBSERVATION o [<ar
   `c/context/start_time/value`, `c/composer/name`, `c/archetype_details/template_id/value`.
 - Archetype predicate in CONTAINS: `OBSERVATION o [openEHR-EHR-OBSERVATION.blood_pressure.v2]`.
 - Node predicate inside a path: `data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude`.
-- `COUNT(c/uid/value)` counts. `LIKE` uses `%` as wildcard.
+- `COUNT(c/uid/value)` counts. In the AQL spec `LIKE` uses `*` (any characters) and `?` (one
+  character), not SQL's `%`; some CDRs may also accept `%`, so check on the one you use.
 
 ## Filter by template
 WHERE c/archetype_details/template_id/value = 'vital_signs.v1'
@@ -419,8 +456,9 @@ defining_code/terminology_id/value. DV_ORDINAL: value, symbol/value. DV_IDENTIFI
 ## Known CDR limits (verified on EHRBase; see ADR-0027)
 - `WHERE e/time_created/value ...` is rejected ("Not implemented").
 - `ORDER BY e/time_created/value` and `ORDER BY e/ehr_id/value` are rejected.
-- `WHERE e/ehr_id/value LIKE 'abc%'` returns HTTP 200 with an EMPTY result even when
-  matching EHRs exist. Treat an empty result as unverified; use equality on the full id.
+- `WHERE e/ehr_id/value LIKE 'abc%'` returned HTTP 200 with an EMPTY result even when
+  matching EHRs exist (ADR-0027; this was tried with `%`, the `*` form was not retested).
+  Treat an empty result as unverified; use equality on the full id.
 - Equality on `e/ehr_id/value` works. Paths on contained objects (COMPOSITION, EHR_STATUS)
   work as documented. Other CDRs (Better Platform, FerroEHR) were not checked here: verify.
 
@@ -456,6 +494,38 @@ mod tests {
         let l = lint_aql(q);
         assert!(!l.valid, "{q} should be invalid");
         l.errors
+    }
+
+    #[test]
+    fn aliases_and_archetype_ids_are_not_write_statements() {
+        ok("SELECT c/uid/value AS update FROM EHR e CONTAINS COMPOSITION c LIMIT 1");
+        ok("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c CONTAINS ACTION a [openEHR-EHR-ACTION.create.v1] LIMIT 1");
+        // Real write statements stay rejected, also next to such identifiers.
+        errs("DELETE FROM EHR e");
+        errs("SELECT c/uid/value AS x FROM EHR e CONTAINS COMPOSITION c [a.b.v1]; DROP TABLE x");
+        errs("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE 1 = 1 UPDATE x");
+    }
+
+    #[test]
+    fn context_paths_are_not_given_a_second_value() {
+        let wt = json!({"tree": {"id": "t", "rmType": "COMPOSITION", "nodeId": "openEHR-EHR-COMPOSITION.x.v1",
+        "aqlPath": "", "children": [
+          {"id": "start_time", "rmType": "DV_DATE_TIME", "aqlPath": "/context/start_time"},
+          {"id": "setting", "rmType": "DV_CODED_TEXT", "aqlPath": "/context/setting"},
+          {"id": "e", "rmType": "DV_TEXT", "aqlPath": "/content[x]/items[at0004]"}
+        ]}});
+        let p = extract_aql_paths(&wt);
+        let path = |n: &str| {
+            p.entries
+                .iter()
+                .find(|e| e.name == n)
+                .unwrap()
+                .aql_path
+                .clone()
+        };
+        assert_eq!(path("start_time"), "/context/start_time");
+        assert_eq!(path("setting"), "/context/setting");
+        assert_eq!(path("e"), "/content[x]/items[at0004]/value");
     }
 
     #[test]

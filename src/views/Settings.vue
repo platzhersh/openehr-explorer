@@ -16,7 +16,7 @@ import ToggleSwitch from "../components/ToggleSwitch.vue";
 import DownloadIcon from "../components/DownloadIcon.vue";
 import TerminologyServerSelect from "../components/TerminologyServerSelect.vue";
 import McpServerSettings from "../components/McpServerSettings.vue";
-import { isValidMcpPort } from "../lib/mcpConfig";
+import { DEFAULT_MCP_PORT, isValidMcpPort } from "../lib/mcpConfig";
 
 const TX_DOCS_URL = "https://openehr-explorer.dev/docs.html#terminology-servers";
 
@@ -83,10 +83,15 @@ async function save() {
   saving.value = true;
   saveResult.value = null;
   saveError.value = null;
-  if (form.value.mcp_enabled && !isValidMcpPort(form.value.mcp_port)) {
-    saveError.value = "The MCP server port must be between 1024 and 65535.";
-    saving.value = false;
-    return;
+  if (!isValidMcpPort(form.value.mcp_port)) {
+    if (form.value.mcp_enabled) {
+      saveError.value = "The MCP server port must be between 1024 and 65535.";
+      saving.value = false;
+      return;
+    }
+    // The port field is hidden while the server is off; never send a value the
+    // backend cannot parse.
+    form.value.mcp_port = DEFAULT_MCP_PORT;
   }
   try {
     // Convert empty string to null
