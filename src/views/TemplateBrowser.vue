@@ -22,6 +22,7 @@ import PlusIcon from "../components/PlusIcon.vue";
 import DismissibleError from "../components/DismissibleError.vue";
 import JsonViewer from "../components/JsonViewer.vue";
 import CopyButton from "../components/CopyButton.vue";
+import DeleteButton from "../components/DeleteButton.vue";
 import XmlViewer from "../components/XmlViewer.vue";
 import TemplateExampleTab from "../components/TemplateExampleTab.vue";
 import TemplateUploadModal from "../components/TemplateUploadModal.vue";
@@ -818,24 +819,13 @@ usePaletteCommands(() => {
                 />
               </svg>
             </button>
-            <button
+            <DeleteButton
               v-if="canDeleteTemplate"
-              type="button"
-              class="btn btn-sm icon-btn"
-              data-tooltip="Delete template"
-              aria-label="Delete template"
+              title="Delete template"
+              variant="bordered"
+              size="md"
               @click="askDeleteTemplate"
-            >
-              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path
-                  d="M4 6h12M8 6V4h4v2m-6 0 .7 10h6.6L14 6"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </button>
+            />
           </div>
         </div>
 

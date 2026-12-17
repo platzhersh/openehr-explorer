@@ -75,6 +75,11 @@ export const TOURS: Tour[] = [
     label: "App Tour",
     steps: [
       {
+        target: '[data-tour="command-palette"]',
+        title: "Quick actions",
+        body: "Press Ctrl/Cmd+K from anywhere to jump to a screen, search EHRs, run a saved query, switch server and more. Type a few letters, then Enter. Screens such as the AQL Runner add their own commands while open.",
+      },
+      {
         target: '[data-tour="server-select"]',
         title: "Pick your server",
         body: "Every screen works against whichever server profile is selected here. Add EHRBase, Better Platform, FerroEHR, or any generic openEHR REST server from the Server Manager, then switch between them any time.",

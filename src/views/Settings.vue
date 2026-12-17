@@ -36,6 +36,7 @@ const form = ref<GlobalSettings>({
   analytics_enabled: false,
   analytics_consent_asked: false,
   tours_enabled: true,
+  tours_preference_asked: false,
   completed_tours: [],
   last_seen_version: null,
   last_launched_version: null,
@@ -52,10 +53,24 @@ const saveResult = ref<string | null>(null);
 const saveError = ref<string | null>(null);
 const configDir = ref<string | null>(null);
 const toursResetMessage = ref<string | null>(null);
+// The stored tours setting the form was last synced to, so Save can tell whether
+// the user changed the toggle here or the startup question answered it meanwhile.
+const toursEnabledBaseline = ref(true);
+
+// The startup "show tours?" question can be answered while this page is open:
+// follow the stored value so a later Save doesn't write the stale one back.
+watch(
+  () => settingsStore.settings.tours_enabled,
+  (enabled) => {
+    form.value.tours_enabled = enabled;
+    toursEnabledBaseline.value = enabled;
+  },
+);
 
 onMounted(async () => {
   await settingsStore.loadSettings();
   form.value = { ...settingsStore.settings };
+  toursEnabledBaseline.value = settingsStore.settings.tours_enabled;
   // Load config directory path
   try {
     configDir.value = await invoke<string>("get_config_dir");
@@ -81,6 +96,10 @@ async function save() {
       // Not editable here: keep the live value, or an earlier-mounted form would
       // write a stale "not asked yet" back after the referral question was answered.
       heard_about_us_asked: settingsStore.settings.heard_about_us_asked,
+      // Same for the tours question; an explicit toggle here also counts as an answer.
+      tours_preference_asked:
+        settingsStore.settings.tours_preference_asked ||
+        form.value.tours_enabled !== toursEnabledBaseline.value,
     };
     await settingsStore.saveSettings(toSave);
     mcpRefreshKey.value++;
@@ -209,7 +228,12 @@ usePaletteCommands(() => [
       // (terminology URL, analytics consent) are not committed along with it.
       const next = !settingsStore.settings[toggle.key];
       try {
-        await settingsStore.saveSettings({ ...settingsStore.settings, [toggle.key]: next });
+        await settingsStore.saveSettings({
+          ...settingsStore.settings,
+          [toggle.key]: next,
+          // Switching tours on or off here is an answer to the startup question too.
+          ...(toggle.key === "tours_enabled" ? { tours_preference_asked: true } : {}),
+        });
         form.value[toggle.key] = next;
         saveError.value = null;
       } catch (e) {

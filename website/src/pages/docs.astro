@@ -147,12 +147,12 @@ const navGroups = [
         <p><strong>Debian/Ubuntu (.deb, manual download):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.14.2_amd64.deb" }]}
+          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.15.0_amd64.deb" }]}
         />
         <p><strong>AppImage (any distro):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ cmd: "chmod +x openEHR.Explorer_0.14.2_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.14.2_amd64.AppImage" }]}
+          segments={[{ cmd: "chmod +x openEHR.Explorer_0.15.0_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.15.0_amd64.AppImage" }]}
         />
         <p>
           Both <code>.deb</code> (<code>amd64</code>, <code>arm64</code>) and <code>.AppImage</code> (<code>amd64</code>, <code>aarch64</code>) are published
@@ -186,8 +186,8 @@ const navGroups = [
           segments={[
             { cmd: "sudo pacman -S --needed webkit2gtk-4.1 gtk3 libarchive" },
             { cmd: "mkdir deb && cd deb" },
-            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.14.2/openEHR.Explorer_0.14.2_amd64.deb" },
-            { cmd: "bsdtar -xf openEHR.Explorer_0.14.2_amd64.deb" },
+            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.15.0/openEHR.Explorer_0.15.0_amd64.deb" },
+            { cmd: "bsdtar -xf openEHR.Explorer_0.15.0_amd64.deb" },
             { cmd: "sudo tar -xf data.tar.* -C /" },
           ]}
         />
@@ -205,7 +205,7 @@ const navGroups = [
           <strong>Blank window or EGL errors (Wayland / VMs such as UTM on Apple Silicon):</strong> WebKitGTK's DMA-BUF renderer can fail under Hyprland or in
           virtual machines. Disable it with:
         </p>
-        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.14.2_aarch64.AppImage" }]} />
+        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.15.0_aarch64.AppImage" }]} />
       </section>
 
       <section id="first-connection">
@@ -776,6 +776,7 @@ const navGroups = [
             <tr><td><code>Ctrl/Cmd + 5</code></td><td>Switch to Terminology Browser</td><td>Global</td></tr>
             <tr><td><code>Ctrl/Cmd + 6</code></td><td>Switch to Server Manager</td><td>Global</td></tr>
             <tr><td>Hold <code>Ctrl/Cmd</code></td><td>Show each sidebar tab's shortcut key</td><td>Global</td></tr>
+            <tr><td><code>Ctrl/Cmd + B</code></td><td>Collapse / expand the sidebar</td><td>Global</td></tr>
             <tr><td><code>Ctrl/Cmd + ,</code></td><td>Open Settings</td><td>Global</td></tr>
             <tr><td><code>Ctrl/Cmd + Enter</code></td><td>Execute AQL query</td><td>AQL Runner</td></tr>
             <tr><td><code>Ctrl/Cmd + Shift + I</code></td><td>Toggle Request Inspector</td><td>Global</td></tr>
@@ -823,6 +824,16 @@ const navGroups = [
 
       <section id="changelog">
         <h2><a class="heading-anchor" href="#changelog">Changelog</a></h2>
+
+        <h3 id="v0-15-0"><a class="heading-anchor" href="#v0-15-0">v0.15.0 &mdash; Command Palette &amp; Collapsible Sidebar</a></h3>
+        <ul>
+          <li><strong>Command palette:</strong> Press <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>K</kbd> to jump to any view or action from the keyboard</li>
+          <li><strong>Command palette:</strong> Commands are context-aware, with extra actions for the AQL Runner, Composition Viewer, Template Browser and Settings</li>
+          <li><strong>Sidebar:</strong> The sidebar can collapse to an icon-only rail to give the main view more room</li>
+          <li><strong>Servers:</strong> Server type badges use vendor colors, and the window is raised to the front on startup</li>
+          <li><strong>Tours:</strong> The app asks once whether to show product tours, and the app tour has a new Quick actions step</li>
+          <li><strong>Templates:</strong> Delete and remove buttons in the Template Browser now render in danger red</li>
+        </ul>
 
         <h3 id="v0-14-2"><a class="heading-anchor" href="#v0-14-2">v0.14.2 &mdash; Terminology Relations &amp; Linux Fixes</a></h3>
         <ul>

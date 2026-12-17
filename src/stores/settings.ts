@@ -10,6 +10,8 @@ export interface GlobalSettings {
   analytics_consent_asked: boolean;
   /** Master toggle for auto-starting feature tours and the What's New modal. */
   tours_enabled: boolean;
+  /** The one-time "show product tours?" question has been answered. */
+  tours_preference_asked: boolean;
   /** IDs of feature tours the user has completed or skipped — see `src/lib/tours.ts`. */
   completed_tours: string[];
   /** App version the What's New modal was last shown/acknowledged for. */
@@ -36,6 +38,7 @@ export const useSettingsStore = defineStore("settings", () => {
     analytics_enabled: false,
     analytics_consent_asked: false,
     tours_enabled: true,
+    tours_preference_asked: false,
     completed_tours: [],
     last_seen_version: null,
     last_launched_version: null,

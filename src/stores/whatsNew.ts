@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { useSettingsStore } from "./settings";
+import { useTourStore } from "./tour";
 import { WHATS_NEW, getEntriesSince, type WhatsNewEntry } from "../lib/whats-new";
 
 /**
@@ -28,7 +29,7 @@ export const useWhatsNewStore = defineStore("whatsNew", () => {
       void recordSeenVersion(currentVersion);
       return;
     }
-    if (lastSeen === currentVersion || !settingsStore.settings.tours_enabled) return;
+    if (lastSeen === currentVersion || !useTourStore().toursEnabled) return;
 
     const relevant = getEntriesSince(lastSeen);
     if (relevant.length === 0) {
