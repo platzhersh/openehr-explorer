@@ -231,13 +231,25 @@ fn ehr_level_warnings(norm: &str, up: &str, from_at: usize) -> Vec<String> {
 /// Expects a query that already passed `lint_aql`.
 pub fn bounded_query(query: &str, rows: usize) -> (String, bool) {
     let trimmed = query.trim().trim_end_matches(';').trim_end();
-    let has_limit = mask_strings(trimmed)
-        .map(|m| find_word(&collapse_ws(&m).to_uppercase(), "LIMIT", 0).is_some())
+    // Look for the clause outside strings, `--` comments and `[...]` predicates
+    // (an archetype id can contain the word "limit"). The deprecated `TOP n`
+    // is a bound too, and AQL forbids combining it with LIMIT.
+    let bounded = mask_strings(trimmed)
+        .map(|m| {
+            let code = m
+                .lines()
+                .map(|l| l.split("--").next().unwrap_or(""))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let up = blank_predicates(&collapse_ws(&code).to_uppercase());
+            find_word(&up, "LIMIT", 0).is_some() || find_word(&up, "TOP", 0).is_some()
+        })
         .unwrap_or(true);
-    if has_limit {
+    if bounded {
         (trimmed.to_string(), false)
     } else {
-        (format!("{trimmed} LIMIT {}", rows + 1), true)
+        // A newline keeps a trailing `--` comment from swallowing the clause.
+        (format!("{trimmed}\nLIMIT {}", rows + 1), true)
     }
 }
 
@@ -547,7 +559,7 @@ mod tests {
     #[test]
     fn unbounded_queries_get_a_limit() {
         let (q, added) = bounded_query("SELECT e/ehr_id/value FROM EHR e;", 100);
-        assert_eq!(q, "SELECT e/ehr_id/value FROM EHR e LIMIT 101");
+        assert_eq!(q, "SELECT e/ehr_id/value FROM EHR e\nLIMIT 101");
         assert!(added);
         let (q, added) = bounded_query("SELECT e/ehr_id/value FROM EHR e limit 5", 100);
         assert_eq!(q, "SELECT e/ehr_id/value FROM EHR e limit 5");
@@ -558,6 +570,20 @@ mod tests {
             10,
         );
         assert!(added && q.ends_with("LIMIT 11"));
+        // The word in an archetype id or a comment is not a LIMIT clause.
+        let (q, added) = bounded_query(
+            "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c [openEHR-EHR-COMPOSITION.limit.v1]",
+            10,
+        );
+        assert!(added && q.ends_with("LIMIT 11"));
+        // A trailing comment must not swallow the appended clause.
+        let (q, added) = bounded_query("SELECT e/ehr_id/value FROM EHR e -- ids", 10);
+        assert!(added && q.ends_with("\nLIMIT 11"));
+        let (_, added) = bounded_query("SELECT e/ehr_id/value FROM EHR e -- limit 5", 10);
+        assert!(added);
+        // An existing TOP bound is kept; TOP and LIMIT must not be combined.
+        let (q, added) = bounded_query("SELECT TOP 5 e/ehr_id/value FROM EHR e", 10);
+        assert!(!added && !q.contains("LIMIT"));
     }
 
     #[test]
