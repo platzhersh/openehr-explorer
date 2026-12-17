@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import { useServerStore } from "../stores/server";
 import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stores/query";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
+import { usePaletteCommands } from "../composables/usePaletteCommands";
 import { parseCollection, serializeCollection } from "../lib/deepLink";
 import FormatIcon from "../components/FormatIcon.vue";
 import PlayIcon from "../components/PlayIcon.vue";
@@ -35,6 +37,8 @@ const {
   saveTextFile,
 } = useFileDownload();
 
+const route = useRoute();
+const router = useRouter();
 const serverStore = useServerStore();
 const queryStore = useQueryStore();
 const templateStore = useTemplateStore();
@@ -205,6 +209,20 @@ async function runQuery() {
   }
 }
 
+// Command palette hand-off ("Run saved query"): the query is already in the
+// editor; `?run=1` executes it once, then the param is dropped so a reload
+// doesn't run it again.
+watch(
+  () => route.query.run,
+  (run) => {
+    if (run === undefined) return;
+    const { run: _consumed, ...rest } = route.query;
+    void router.replace({ query: rest });
+    void runQuery();
+  },
+  { immediate: true },
+);
+
 const exportError = ref<string | null>(null);
 const shareState = ref<"idle" | "copied" | "failed" | "toolong">("idle");
 let shareTimer: ReturnType<typeof setTimeout> | undefined;
@@ -365,6 +383,60 @@ function startResize(event: MouseEvent) {
 const editorStyle = computed(() => ({
   height: `${editorHeight.value}px`,
 }));
+
+// Ctrl/Cmd+K quick actions that only apply while the AQL Runner is open.
+usePaletteCommands(() => [
+  {
+    id: "aql:run",
+    label: "AQL: Run query",
+    keywords: ["execute", "query", "aql"],
+    run: () => runQuery(),
+  },
+  {
+    id: "aql:format",
+    label: "AQL: Format query",
+    keywords: ["prettify", "beautify", "indent", "query"],
+    run: formatQuery,
+  },
+  {
+    id: "aql:save",
+    label: "AQL: Save query",
+    keywords: ["store", "bookmark", "query"],
+    run: () => {
+      showSaveDialog.value = true;
+    },
+  },
+  {
+    id: "aql:share",
+    label: "AQL: Copy share link",
+    keywords: ["url", "link", "clipboard", "query"],
+    run: shareQuery,
+  },
+  {
+    id: "aql:clear",
+    label: "AQL: Clear editor",
+    keywords: ["empty", "reset", "query"],
+    run: () => {
+      queryText.value = "";
+    },
+  },
+  ...(queryStore.result
+    ? [
+        {
+          id: "aql:export-csv",
+          label: "AQL: Export results as CSV",
+          keywords: ["download", "save", "results", "table"],
+          run: () => exportResults("csv"),
+        },
+        {
+          id: "aql:export-json",
+          label: "AQL: Export results as JSON",
+          keywords: ["download", "save", "results"],
+          run: () => exportResults("json"),
+        },
+      ]
+    : []),
+]);
 </script>
 
 <template>

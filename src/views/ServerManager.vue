@@ -22,6 +22,7 @@ import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
 import LockIcon from "../components/LockIcon.vue";
 import KeyIcon from "../components/KeyIcon.vue";
+import ServerTypeBadge from "../components/ServerTypeBadge.vue";
 import PlugIcon from "../components/PlugIcon.vue";
 import CheckIcon from "../components/CheckIcon.vue";
 import StarIcon from "../components/StarIcon.vue";
@@ -108,7 +109,33 @@ async function applySandboxQuery(id: unknown) {
   await selectPreset(preset, "link");
 }
 
+// Command palette hand-offs (Ctrl/Cmd+K): `?new=1` opens the add-server dialog and
+// `?test=1` tests the active server on its card. Each is dropped once consumed.
+async function applyPaletteQuery(query: typeof route.query) {
+  const { new: wantsNew, test: wantsTest, ...rest } = query;
+  if (wantsNew === undefined && wantsTest === undefined) return;
+  await router.replace({ path: route.path, query: rest });
+  if (wantsNew !== undefined) {
+    // The dialog only re-initialises when `open` flips, so close an open one first.
+    if (dialogOpen.value) {
+      dialogOpen.value = false;
+      await nextTick();
+    }
+    newProfile();
+  }
+  if (wantsTest !== undefined) {
+    await serverStore.loadProfiles();
+    const active = serverStore.profiles.find((p) => p.id === serverStore.activeServerId);
+    if (active) await testProfileConnection(active);
+  }
+}
+
 onMounted(() => applySandboxQuery(route.query.sandbox));
+onMounted(() => applyPaletteQuery(route.query));
+watch(
+  () => route.query,
+  (query) => void applyPaletteQuery(query),
+);
 watch(
   () => route.query.sandbox,
   (id) => void applySandboxQuery(id),
@@ -310,7 +337,7 @@ async function openApiRoot(profile: ServerProfile) {
             <div class="profile-name">{{ profile.name }}</div>
             <div class="profile-url">{{ profile.base_url }}</div>
             <div class="profile-meta">
-              <span class="badge">{{ profile.server_type }}</span>
+              <ServerTypeBadge :server-type="profile.server_type" />
               <span class="badge auth-badge" :data-tooltip="authTooltip(profile)">
                 <KeyIcon />
                 {{ profile.auth_method.type }}

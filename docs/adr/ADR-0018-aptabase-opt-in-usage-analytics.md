@@ -232,23 +232,27 @@ gated; see the **Session-counter carveout** section above.
 | `template_example_shown` | yes | `format` (`json`/`xml`/`flat`/`structured`) | Example tab usage; preferred example format |
 | `template_list_sorted` | yes | `field` (`created_timestamp`/`template_id`/`concept`) | Template list sorting adoption |
 | `compose_started_from_template` | yes | — | Start of the template → composition funnel |
-| `terminology_query_run` | yes | `operation` (`lookup`/`expand`/`validate`/`subsumes`), `source` (`manual`/`example`/`deep_link`/`from_expansion`/`preset`), `outcome` (`success`/`error`), `system` (a known shortcut such as `snomed-ct`, else `other`; omitted for `expand`) | Terminology Browser usage, entry points, and failure rate |
+| `terminology_query_run` | yes | `operation` (`lookup`/`expand`/`validate`/`subsumes`), `source` (`manual`/`example`/`deep_link`/`from_expansion`/`preset`/`property`/`template_modal`), `outcome` (`success`/`error`), `system` (a known shortcut such as `snomed-ct`, else `other`; omitted for `expand`) | Terminology Browser usage, entry points, and failure rate |
 | `terminology_server_tested` | yes | `outcome` | Terminology server configuration |
 | `terminology_template_link_followed` | yes | — | Template Bound Concepts → Terminology Browser link |
 | `template_uploaded` | yes | `outcome` | Template-management writes and failure rate |
 | `template_lifecycle_changed` | yes | `action` (`delete`/`retire`/`unretire`), `outcome` | Template lifecycle management |
-| `settings_saved` | yes | `check_updates_on_startup`, `tours_enabled`, `custom_terminology_server` (each `yes`/`no`; resulting state, never the URL) | Which settings people run with |
-| `update_check_completed` | yes | `source`, `result` (`available`/`up_to_date`/`error`/`unknown`) | Manual update-check outcome |
+| `settings_saved` | yes | `check_updates_on_startup`, `tours_enabled`, `custom_terminology_server`, `send_user_agent`, `snippet_attribution`, `analytics_enabled` (each `yes`/`no`; resulting state, never the URL) | Which settings people run with |
+| `settings_save_failed` | yes | none | Whether saving settings fails |
+| `settings_config_dir_opened` | yes | none | Whether people open the config folder |
+| `update_check_completed` | yes | `source` (`menu`/`settings`/`palette`), `result` (`available`/`up_to_date`/`error`/`unknown`) | Manual update-check outcome |
 | `update_install_clicked` | yes | `from_version`, `to_version` (version strings) | Update funnel: Download & Install clicked (fired before the download starts) |
 | `app_updated` | yes | `from_version`, `to_version` (version strings) | Update funnel: first launch after a version change; not sent on fresh install or same-version relaunch |
 | `tour_started` | yes | `tour_id` | Tour completion-rate denominator |
-| `documentation_opened` | yes | — | Docs engagement (shortcut + sidebar) |
+| `documentation_opened` | yes | — | Docs engagement (shortcut + sidebar + Settings terminology link) |
 | `inspector_toggled` | yes | `state` (`collapsed`/`half`/`expanded`) | Request-inspector usage |
 | `sandbox_preset_used` | yes | `preset`: fixed preset id; `via`: `link`/`menu`/`welcome` | Which sandboxes get used, and whether people arrive by a deep link, the Add Server menu or the empty-state card (OEH-175) |
 | `inspector_snippet_copied` | yes | `language`: curl \| oehrpy \| requests \| fetch | "Copy as code" usage |
 | `inspector_cleared` | yes | — | Request-log clearing |
 | `server_switched` | yes | `server_type` | Multi-server usage |
 | `panel_search_used` | yes | `view` (`template`/`composition`), `tab` (the open tab, e.g. `tree`/`opt`/`json`/`flat` or `pretty`/`json`/`flat`/`versions`) | In-panel search (Ctrl/Cmd+F) adoption, per view tab |
+| `command_palette_opened` | yes | `source`: `shortcut` \| `sidebar` | Command palette (Ctrl/Cmd+K) discoverability: keyboard vs. the sidebar button |
+| `command_palette_command_run` | yes | `command`: fixed command id (`go:/aql`, `ehr:search`, `query:run`, `server:switch`, …); never the typed search term, ID, or the picked query/server | Which palette commands are worth keeping or adding |
 
 ### Crash and error reports (OEH-101)
 

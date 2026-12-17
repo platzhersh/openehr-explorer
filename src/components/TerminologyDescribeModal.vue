@@ -10,6 +10,7 @@
  */
 import { computed, ref, watch } from "vue";
 import CopyButton from "./CopyButton.vue";
+import TerminologyPropertiesTable from "./TerminologyPropertiesTable.vue";
 import { useModalDialog } from "../composables/useModalDialog";
 import { useAnalytics } from "../composables/useAnalytics";
 import {
@@ -35,6 +36,11 @@ const emit = defineEmits<{
 
 const analytics = useAnalytics();
 
+// The code on screen: starts as `props.code`, then follows parent/child links.
+// `history` holds the codes visited before it, for the Back button.
+const currentCode = ref(props.code);
+const history = ref<string[]>([]);
+
 const loading = ref(false);
 const error = ref<string | null>(null);
 const result = ref<CodeDescription | null>(null);
@@ -52,7 +58,7 @@ async function load() {
   loading.value = true;
   const system = props.system;
   try {
-    const description = await describeCode(props.serverId, system, props.code);
+    const description = await describeCode(props.serverId, system, currentCode.value);
     if (id !== requestId) return;
     result.value = description;
     void analytics.track("terminology_query_run", {
@@ -75,8 +81,17 @@ async function load() {
   }
 }
 
+// A new bound concept (or reopening) starts a fresh trail.
 watch(
   () => [props.open, props.system, props.code] as const,
+  () => {
+    currentCode.value = props.code;
+    history.value = [];
+  },
+);
+
+watch(
+  () => [props.open, props.system, currentCode.value] as const,
   ([isOpen]) => {
     if (isOpen) void load();
     else requestId++; // drop any in-flight response once closed
@@ -84,9 +99,20 @@ watch(
   { immediate: true },
 );
 
+function followProperty(code: string) {
+  if (code === currentCode.value) return;
+  history.value.push(currentCode.value);
+  currentCode.value = code;
+}
+
+function goBack() {
+  const previous = history.value.pop();
+  if (previous !== undefined) currentCode.value = previous;
+}
+
 const browserQuery = computed(() => ({
   system: props.system,
-  code: props.code,
+  code: currentCode.value,
   ...(props.fromTemplate ? { fromTemplate: props.fromTemplate } : {}),
 }));
 
@@ -117,8 +143,17 @@ useModalDialog(dialogRef);
 
     <div class="dialog-body">
       <div class="result-meta">
+        <button
+          v-if="history.length"
+          type="button"
+          class="btn btn-ghost btn-sm"
+          title="Back to the previous code"
+          @click="goBack"
+        >
+          ← Back
+        </button>
         <span class="badge">{{ system }}</span>
-        <span class="term-code">{{ code }}</span>
+        <span class="term-code">{{ currentCode }}</span>
       </div>
 
       <p v-if="loading" class="status">Looking up…</p>
@@ -139,20 +174,7 @@ useModalDialog(dialogRef);
 
         <div v-if="result.properties.length" class="result-section">
           <h4>Properties</h4>
-          <table class="result-table">
-            <thead>
-              <tr>
-                <th>Property</th>
-                <th>Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(p, i) in result.properties" :key="i">
-                <td class="prop-code">{{ p.code }}</td>
-                <td>{{ p.value }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <TerminologyPropertiesTable :properties="result.properties" @lookup="followProperty" />
         </div>
       </div>
     </div>
@@ -282,27 +304,6 @@ useModalDialog(dialogRef);
 .designation-list li::before {
   content: "— ";
   color: var(--color-text-muted);
-}
-
-.result-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-.result-table td,
-.result-table th {
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-}
-.result-table th {
-  color: var(--color-text-secondary);
-  font-weight: 600;
-}
-.prop-code {
-  font-family: var(--font-mono);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
 }
 
 .dialog-actions a.btn {

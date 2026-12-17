@@ -7,6 +7,7 @@ import { useTourStore } from "../stores/tour";
 import { useAnalytics } from "../composables/useAnalytics";
 import CopyButton from "../components/CopyButton.vue";
 import TerminologySystemSelect from "../components/TerminologySystemSelect.vue";
+import TerminologyPropertiesTable from "../components/TerminologyPropertiesTable.vue";
 import TourReplayButton from "../components/TourReplayButton.vue";
 import {
   describeCode,
@@ -99,7 +100,7 @@ const DEFAULT_SYSTEM = "SNOMED-CT";
  * so we can tell whether the "Try an example" shortcuts, the template deep
  * link, and the expansion → lookup hop actually get used.
  */
-type QuerySource = "manual" | "example" | "deep_link" | "from_expansion" | "preset";
+type QuerySource = "manual" | "example" | "deep_link" | "from_expansion" | "preset" | "property";
 
 /** Report a finished query — on failure too, so a broken terminology server isn't invisible. */
 function trackQuery(
@@ -152,6 +153,12 @@ async function runLookup(source: QuerySource = "manual") {
   } finally {
     lookupLoading.value = false;
   }
+}
+
+/** Follows a parent/child code from the properties table, staying in the current system. */
+function followProperty(code: string) {
+  lookupCodeInput.value = code;
+  void runLookup("property");
 }
 
 // --- Expand a Value Set ------------------------------------------------
@@ -480,20 +487,10 @@ function useConceptInLookup(concept: TerminologyConcept) {
 
           <div v-if="lookupResult.properties.length" class="result-section">
             <h4>Properties</h4>
-            <table class="result-table">
-              <thead>
-                <tr>
-                  <th>Property</th>
-                  <th>Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(p, i) in lookupResult.properties" :key="i">
-                  <td class="prop-code">{{ p.code }}</td>
-                  <td>{{ p.value }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <TerminologyPropertiesTable
+              :properties="lookupResult.properties"
+              @lookup="followProperty"
+            />
           </div>
         </div>
       </div>

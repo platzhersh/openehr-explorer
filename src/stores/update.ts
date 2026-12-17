@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { ref, shallowRef } from "vue";
+import { invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { reportFailure } from "../lib/failureReport";
@@ -29,6 +30,10 @@ export const useUpdateStore = defineStore("update", () => {
   const error = ref<string | null>(null);
   const dismissed = ref(false);
 
+  // False on Linux systems without dpkg (e.g. Omarchy/Arch): the updater's
+  // .deb flow would fail, so the UI points to the package manager instead.
+  const canSelfUpdate = ref(true);
+
   const downloading = ref(false);
   const downloadedBytes = ref(0);
   const totalBytes = ref(0);
@@ -37,6 +42,7 @@ export const useUpdateStore = defineStore("update", () => {
     status.value = "checking";
     error.value = null;
     try {
+      canSelfUpdate.value = await invoke<boolean>("can_self_update").catch(() => true);
       const result = await check();
       if (result?.available) {
         update.value = result;
@@ -54,7 +60,7 @@ export const useUpdateStore = defineStore("update", () => {
   }
 
   async function downloadAndInstall() {
-    if (!update.value) return;
+    if (!update.value || !canSelfUpdate.value) return;
     // Before the download starts, so abandoned/failed installs still count as a click.
     void useAnalytics().track("update_install_clicked", {
       from_version: update.value.currentVersion,
@@ -94,6 +100,7 @@ export const useUpdateStore = defineStore("update", () => {
     status,
     error,
     dismissed,
+    canSelfUpdate,
     downloading,
     downloadedBytes,
     totalBytes,

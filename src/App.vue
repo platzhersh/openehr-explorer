@@ -15,14 +15,18 @@ import {
   updateCheckResult,
   upgradedFromVersion,
 } from "./lib/analyticsProps";
-import { pathForShortcutKey } from "./lib/navShortcuts";
+import { useSidebarCollapsed } from "./composables/useSidebarCollapsed";
+import { isMacPlatform, pathForShortcutKey } from "./lib/navShortcuts";
 import AppSidebar from "./components/AppSidebar.vue";
 import ServerSwitcher from "./components/ServerSwitcher.vue";
 import RequestInspector from "./components/RequestInspector.vue";
 import UpdateNotification from "./components/UpdateNotification.vue";
 import AnalyticsConsentDialog from "./components/AnalyticsConsentDialog.vue";
+import CommandPaletteButton from "./components/CommandPaletteButton.vue";
+import CommandPalette from "./components/CommandPalette.vue";
 import DeepLinkDialog from "./components/DeepLinkDialog.vue";
 import HeardAboutDialog from "./components/HeardAboutDialog.vue";
+import ToursPreferenceDialog from "./components/ToursPreferenceDialog.vue";
 import { heardAboutProps } from "./lib/attribution";
 import { useDeepLinkStore } from "./stores/deepLink";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
@@ -36,6 +40,47 @@ import { reportFailure } from "./lib/failureReport";
 // and the dialog never appears again.
 const showAnalyticsConsent = ref(false);
 const showHeardAbout = ref(false);
+// Sidebar collapsed to an icon rail (Ctrl/Cmd+B, palette, or the footer toggle).
+const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
+// Tooltip for the collapsed rail: any element carrying `data-rail-tip` gets a styled
+// label to its right on hover/focus (the native `title` can't be styled or timed).
+const railTip = ref<{ text: string; x: number; y: number } | null>(null);
+function showRailTip(e: Event) {
+  const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-rail-tip]");
+  const text = el?.dataset.railTip;
+  if (!el || !text) return hideRailTip();
+  const rect = el.getBoundingClientRect();
+  railTip.value = { text, x: rect.right + 10, y: rect.top + rect.height / 2 };
+}
+function hideRailTip() {
+  railTip.value = null;
+}
+// Delegated listeners on the sidebar, covering both pointer and keyboard focus.
+const sidebarEl = ref<HTMLElement | null>(null);
+const RAIL_TIP_EVENTS = ["mouseover", "focusin"] as const;
+const RAIL_TIP_HIDE_EVENTS = ["mouseout", "focusout", "scroll"] as const;
+onMounted(() => {
+  const el = sidebarEl.value;
+  if (!el) return;
+  for (const name of RAIL_TIP_EVENTS) el.addEventListener(name, showRailTip);
+  for (const name of RAIL_TIP_HIDE_EVENTS) el.addEventListener(name, hideRailTip, true);
+});
+onUnmounted(() => {
+  const el = sidebarEl.value;
+  if (!el) return;
+  for (const name of RAIL_TIP_EVENTS) el.removeEventListener(name, showRailTip);
+  for (const name of RAIL_TIP_HIDE_EVENTS) el.removeEventListener(name, hideRailTip, true);
+});
+// The rail can expand while a tip is showing (the hovered element goes away).
+watch(sidebarCollapsed, hideRailTip);
+// Ctrl/Cmd+K quick-actions palette.
+const showPalette = ref(false);
+
+function openPalette(source: "shortcut" | "sidebar") {
+  showPalette.value = true;
+  // Which entry point only — never anything typed into the palette.
+  void analytics.track("command_palette_opened", { source });
+}
 
 // App version, fetched once on launch — feeds both the What's New gate and
 // the modal's "dismiss up to this version" call.
@@ -59,23 +104,41 @@ let unlistenMenuCheckForUpdates: UnlistenFn | null = null;
 let unlistenDeepLinks: UnlistenFn | null = null;
 const deepLinkStore = useDeepLinkStore();
 
+// Ctrl/Cmd + K (command palette) and Ctrl/Cmd + B (sidebar) — no Shift/Alt.
+// Returns true when the key was one of them.
+function handlePlainShortcut(e: KeyboardEvent): boolean {
+  if (e.shiftKey || e.altKey) return false;
+  const key = e.key.toLowerCase();
+  if (key === "k") {
+    if (showPalette.value) showPalette.value = false;
+    else openPalette("shortcut");
+  } else if (key === "b") {
+    // Command on macOS, Control elsewhere — Control+B is caret-left in macOS text fields.
+    if (e.ctrlKey && isMacPlatform()) return false;
+    toggleSidebar();
+  } else {
+    return false;
+  }
+  e.preventDefault();
+  return true;
+}
+
 // Global keyboard shortcuts for navigation
 function handleKeydown(e: KeyboardEvent) {
-  if (e.metaKey || e.ctrlKey) {
-    // Ctrl/Cmd + Shift + D: Open Documentation
-    if (e.shiftKey && (e.key === "D" || e.key === "d")) {
-      e.preventDefault();
-      openUrl("https://openehr-explorer.dev/docs.html");
-      void analytics.track("documentation_opened");
-    }
-    // Ctrl/Cmd + 1..N: jump to the Nth sidebar tab; Ctrl/Cmd + ,: Settings
-    else {
-      const path = pathForShortcutKey(e.key);
-      if (path) {
-        e.preventDefault();
-        router.push(path);
-      }
-    }
+  if (!e.metaKey && !e.ctrlKey) return;
+  if (handlePlainShortcut(e)) return;
+  // Ctrl/Cmd + Shift + D: Open Documentation
+  if (e.shiftKey && e.key.toLowerCase() === "d") {
+    e.preventDefault();
+    openUrl("https://openehr-explorer.dev/docs.html");
+    void analytics.track("documentation_opened");
+    return;
+  }
+  // Ctrl/Cmd + 1..N: jump to the Nth sidebar tab; Ctrl/Cmd + ,: Settings
+  const path = pathForShortcutKey(e.key);
+  if (path) {
+    e.preventDefault();
+    router.push(path);
   }
 }
 
@@ -216,6 +279,38 @@ const terminologyReady = computed(
 function maybeAutoStartRoute(name: string | null | undefined) {
   if (name === "terminology" && !terminologyReady.value) return;
   tourStore.maybeAutoStart(name);
+}
+
+// Set when the answer could not be saved: the choice made, and the folder the
+// app tried to write to (only for write failures, so the user can fix it by hand).
+const toursPreferenceFailure = ref<{ enabled: boolean; dir: string | null } | null>(null);
+
+async function answerToursPreference(enabled: boolean) {
+  toursPreferenceFailure.value = null;
+  try {
+    await tourStore.answerPreference(enabled);
+  } catch (e) {
+    console.error("Failed to save tours preference:", e);
+    // Only the numeric OS error code is reported, never the message (it holds paths).
+    const osError = Number(/os error (\d+)/i.exec(String(e))?.[1] ?? 0);
+    void analytics.track("storage_error", { operation: "save_settings", os_error: osError });
+    const dir = /cannot (create config dir|write) /.test(String(e))
+      ? await invoke<string>("get_config_dir").catch(() => null)
+      : null;
+    toursPreferenceFailure.value = { enabled, dir };
+    return;
+  }
+  void analytics.track("tours_preference", { enabled: enabled ? "yes" : "no" });
+  if (enabled) offerNextTour();
+}
+
+/** The settings file can't be written: never block the app on the question. */
+function continueWithoutSavingToursPreference() {
+  const failure = toursPreferenceFailure.value;
+  if (!failure) return;
+  toursPreferenceFailure.value = null;
+  tourStore.answerPreferenceForSession(failure.enabled);
+  if (failure.enabled) offerNextTour();
 }
 
 /**
@@ -376,13 +471,58 @@ watch(
 
 <template>
   <div class="app-layout">
-    <aside class="app-sidebar">
+    <aside ref="sidebarEl" class="app-sidebar" :class="{ collapsed: sidebarCollapsed }">
       <div class="app-logo">
-        <h1>openEHR Explorer</h1>
+        <!-- Collapsed: the logo mark is the expand button. Expanded: wordmark + collapse button. -->
+        <button
+          v-if="sidebarCollapsed"
+          type="button"
+          class="logo-toggle"
+          data-rail-tip="Expand sidebar (Ctrl/Cmd+B)"
+          aria-label="Expand sidebar"
+          :aria-expanded="false"
+          @click="toggleSidebar"
+        >
+          <img class="app-logo-mark" src="/favicon.svg" alt="" />
+        </button>
+        <template v-else>
+          <h1>openEHR Explorer</h1>
+          <button
+            type="button"
+            class="sidebar-toggle"
+            title="Collapse sidebar (Ctrl/Cmd+B)"
+            aria-label="Collapse sidebar"
+            :aria-expanded="true"
+            @click="toggleSidebar"
+          >
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect
+                x="2.5"
+                y="3.5"
+                width="15"
+                height="13"
+                rx="2"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
+              <path d="M7.5 3.5v13" stroke="currentColor" stroke-width="1.5" />
+            </svg>
+          </button>
+        </template>
       </div>
-      <ServerSwitcher />
-      <AppSidebar />
+      <CommandPaletteButton :collapsed="sidebarCollapsed" @open="openPalette('sidebar')" />
+      <ServerSwitcher :collapsed="sidebarCollapsed" @expand="toggleSidebar" />
+      <AppSidebar :collapsed="sidebarCollapsed" />
     </aside>
+    <!-- Hover/focus label for the collapsed icon rail; fixed so the sidebar's overflow can't clip it. -->
+    <div
+      v-if="railTip"
+      class="rail-tip"
+      role="tooltip"
+      :style="{ top: railTip.y + 'px', left: railTip.x + 'px' }"
+    >
+      {{ railTip.text }}
+    </div>
     <div class="app-content-area">
       <UpdateNotification />
       <main class="app-main">
@@ -401,7 +541,16 @@ watch(
       @skip="finishHeardAbout(null)"
     />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
+    <ToursPreferenceDialog
+      v-if="tourStore.preferencePending && !deepLinkStore.pending"
+      :failure="toursPreferenceFailure"
+      @accept="answerToursPreference(true)"
+      @decline="answerToursPreference(false)"
+      @retry="answerToursPreference(toursPreferenceFailure?.enabled ?? true)"
+      @continue="continueWithoutSavingToursPreference"
+    />
     <FeatureTourOverlay />
+    <CommandPalette v-if="showPalette" @close="showPalette = false" />
     <!-- A launching link waits (queued in the store) until the first-run consent and
          referral questions are answered, so the two modals never stack and block each other's clicks. -->
     <DeepLinkDialog v-if="settingsStore.loaded && !showAnalyticsConsent && !showHeardAbout" />
@@ -454,11 +603,82 @@ body {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  transition:
+    width 0.15s,
+    min-width 0.15s;
+}
+
+.app-sidebar.collapsed {
+  width: var(--sidebar-width-collapsed);
+  min-width: var(--sidebar-width-collapsed);
+}
+
+.app-sidebar.collapsed .app-logo {
+  padding: 12px 0;
+  justify-content: center;
+}
+
+.logo-toggle {
+  background: none;
+  border: none;
+  padding: 2px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  display: flex;
+}
+.logo-toggle:hover,
+.logo-toggle:focus-visible {
+  background: var(--color-surface);
+}
+
+.sidebar-toggle {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.sidebar-toggle:hover,
+.sidebar-toggle:focus-visible {
+  color: var(--color-primary);
+  background: var(--color-surface);
+}
+
+.rail-tip {
+  position: fixed;
+  transform: translateY(-50%);
+  z-index: 1000;
+  padding: 6px 10px;
+  max-width: 260px;
+  background: var(--color-bg-tertiary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  color: var(--color-text);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.app-logo-mark {
+  width: 28px;
+  height: 28px;
+  display: block;
 }
 
 .app-logo {
   padding: 16px;
   border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .app-logo h1 {

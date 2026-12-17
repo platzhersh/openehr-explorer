@@ -20,7 +20,27 @@ export interface RequestLogEntry {
 
 const MAX_ENTRIES = 500;
 
+export type DrawerState = "collapsed" | "half" | "expanded";
+
 export const useInspectorStore = defineStore("inspector", () => {
+  // Drawer height state lives here (not in RequestInspector) so the command
+  // palette can toggle it; persisted across launches.
+  const drawerState = ref<DrawerState>(
+    (localStorage.getItem("inspector-drawer-state") as DrawerState) || "collapsed",
+  );
+  // Set by the command palette; RequestInspector shows its clear confirmation and resets it.
+  const clearRequested = ref(false);
+
+  function cycleDrawer() {
+    if (drawerState.value === "collapsed") drawerState.value = "half";
+    else if (drawerState.value === "half") drawerState.value = "expanded";
+    else drawerState.value = "collapsed";
+  }
+
+  function requestClear() {
+    clearRequested.value = true;
+  }
+
   const entries = ref<RequestLogEntry[]>([]);
   const selectedId = ref<string | null>(null);
   const filterText = ref("");
@@ -98,6 +118,10 @@ export const useInspectorStore = defineStore("inspector", () => {
   }
 
   return {
+    drawerState,
+    clearRequested,
+    cycleDrawer,
+    requestClear,
     entries,
     selectedId,
     selectedEntry,

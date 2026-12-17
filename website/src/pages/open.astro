@@ -21,6 +21,13 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
     </div>
 
     <section>
+      <div id="preview" class="preview" hidden>
+        <p class="preview-kind" id="preview-kind"></p>
+        <h2 class="preview-title" id="preview-title"></h2>
+        <p class="preview-note" id="preview-note"></p>
+        <dl class="preview-meta" id="preview-meta"></dl>
+        <pre class="preview-code" id="preview-code" hidden></pre>
+      </div>
       <p id="status" role="status"></p>
       <p class="actions">
         <a id="open-app" class="btn-link primary" href="openehr-explorer://" hidden>Open in app</a>
@@ -37,8 +44,11 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
 </Layout>
 
 <script>
+  import { SANDBOX_PRESETS } from "../../../src/lib/sandboxPresets";
+
   // Forward this page's query string to the openehr-explorer:// scheme. Only
   // the known actions are forwarded; the app validates everything again.
+  // The preview below is built with textContent only (the link is untrusted).
   const ACTIONS = ["open-query", "add-server", "add-sandbox", "open-collection"];
   const params = new URLSearchParams(window.location.search);
   const action = params.get("action") ?? "";
@@ -46,10 +56,101 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
   const status = document.getElementById("status")!;
   const open = document.getElementById("open-app") as HTMLAnchorElement;
 
-  if (ACTIONS.includes(action)) {
+  const MAX_CODE = 2000;
+  const get = (k: string) => (params.get(k) ?? "").trim();
+  const SERVER_TYPES: Record<string, string> = {
+    ehrbase: "EHRBase",
+    better_platform: "Better Platform",
+    ferro_ehr: "FerroEHR",
+    generic: "Generic",
+  };
+
+  interface Preview {
+    kind: string;
+    title: string;
+    note: string;
+    meta: [string, string][];
+    code?: string;
+  }
+
+  function describe(): Preview | null {
+    if (action === "open-query") {
+      const aql = (params.get("aql") ?? "").trim();
+      if (!aql) return null;
+      const template = get("template");
+      const meta: [string, string][] = [];
+      if (template) meta.push(["Template", template]);
+      return {
+        kind: "Query",
+        title: get("title") || "Untitled query",
+        note: "Opens this AQL query in the editor of the AQL runner. It is not executed and no server is contacted until you run it yourself.",
+        meta,
+        code: aql.length > MAX_CODE ? `${aql.slice(0, MAX_CODE)}\n…` : aql,
+      };
+    }
+    if (action === "add-server") {
+      const url = get("url");
+      if (!url) return null;
+      return {
+        kind: "Server",
+        title: get("name") || url,
+        note: "Adds this server as a new profile, without credentials. You can review it before saving.",
+        meta: [
+          ["URL", url],
+          ["Type", SERVER_TYPES[get("type")] ?? "Generic"],
+          ...(get("prefix") ? ([["API path", get("prefix")]] as [string, string][]) : []),
+        ],
+      };
+    }
+    if (action === "add-sandbox") {
+      const preset = SANDBOX_PRESETS.find((p) => p.id === get("preset"));
+      if (!preset) return null;
+      return {
+        kind: "Sandbox server",
+        title: preset.name,
+        note: `${preset.description} Adds a ready-made profile; you enter the credentials yourself.`,
+        meta: [["URL", preset.base_url]],
+      };
+    }
+    if (action === "open-collection") {
+      const url = get("url");
+      if (!url) return null;
+      return {
+        kind: "Query collection",
+        title: "Shared query collection",
+        note: "Imports the queries from this collection after you confirm. The app downloads it from:",
+        meta: [["Source", url]],
+      };
+    }
+    return null;
+  }
+
+  const preview = ACTIONS.includes(action) ? describe() : null;
+
+  if (preview) {
+    const set = (id: string, text: string) => (document.getElementById(id)!.textContent = text);
+    set("preview-kind", preview.kind);
+    set("preview-title", preview.title);
+    set("preview-note", preview.note);
+    const meta = document.getElementById("preview-meta")!;
+    for (const [label, value] of preview.meta) {
+      const dt = document.createElement("dt");
+      dt.textContent = label;
+      const dd = document.createElement("dd");
+      dd.textContent = value;
+      meta.append(dt, dd);
+    }
+    if (preview.code) {
+      const code = document.getElementById("preview-code")!;
+      code.textContent = preview.code;
+      code.hidden = false;
+    }
+    document.getElementById("preview")!.hidden = false;
+    document.getElementById("what")!.textContent =
+      "Review what this link will do, then open it in the openEHR Explorer desktop app.";
     open.href = `openehr-explorer://${action}?${params.toString()}`;
     open.hidden = false;
-    status.textContent = "Click “Open in app”. If nothing happens, openEHR Explorer is probably not installed yet.";
+    status.textContent = "If “Open in app” does nothing, openEHR Explorer is probably not installed yet.";
   } else {
     status.textContent = "This link is incomplete. You can still install openEHR Explorer below.";
   }
@@ -92,6 +193,60 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
     background: var(--primary);
     border-color: var(--primary);
     color: #000;
+  }
+  .preview {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+  }
+  .preview[hidden],
+  .preview-code[hidden] {
+    display: none;
+  }
+  .preview-kind {
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin: 0 0 4px;
+  }
+  .preview-title {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0 0 8px;
+    overflow-wrap: anywhere;
+  }
+  .preview-note {
+    color: var(--text-secondary);
+    margin: 0 0 12px;
+  }
+  .preview-meta {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 16px;
+    margin: 0;
+    font-size: 14px;
+  }
+  .preview-meta dt {
+    color: var(--text-secondary);
+  }
+  .preview-meta dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .preview-code {
+    margin: 12px 0 0;
+    padding: 12px;
+    max-height: 260px;
+    overflow: auto;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.25);
+    font-family: ui-monospace, monospace;
+    font-size: 13px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .hint {
     color: var(--text-secondary);

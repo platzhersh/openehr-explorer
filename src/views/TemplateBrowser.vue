@@ -5,6 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useServerStore } from "../stores/server";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
+import type { PaletteCommand } from "../lib/commandPalette";
+import { usePaletteCommands } from "../composables/usePaletteCommands";
 import {
   extractFlatPaths,
   flatPathStyle,
@@ -20,6 +22,7 @@ import PlusIcon from "../components/PlusIcon.vue";
 import DismissibleError from "../components/DismissibleError.vue";
 import JsonViewer from "../components/JsonViewer.vue";
 import CopyButton from "../components/CopyButton.vue";
+import DeleteButton from "../components/DeleteButton.vue";
 import XmlViewer from "../components/XmlViewer.vue";
 import TemplateExampleTab from "../components/TemplateExampleTab.vue";
 import TemplateUploadModal from "../components/TemplateUploadModal.vue";
@@ -538,6 +541,41 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
 });
+
+// Ctrl/Cmd+K quick actions that only apply while the Template Browser is open.
+usePaletteCommands(() => {
+  if (!selectedTemplateId.value) return [];
+  const tabs = [
+    { id: "tree", label: "Tree", keywords: ["structure", "nodes"] },
+    { id: "json", label: "Web Template JSON", keywords: ["web template", "raw"] },
+    { id: "opt", label: "OPT XML", keywords: ["operational template", "xml"] },
+    { id: "flat", label: "FLAT paths", keywords: ["paths", "key value"] },
+    { id: "example", label: "Example", keywords: ["sample", "flat"] },
+  ] as const;
+  // The OPT tab is disabled when the OPT failed to load; mirror that here.
+  const available = tabs.filter((tab) => tab.id !== "opt" || templateStore.selectedOpt);
+  const commands: PaletteCommand[] = available.map((tab) => ({
+    id: `template:tab-${tab.id}`,
+    label: `Template: Show ${tab.label}`,
+    keywords: ["view", "tab", "template", ...tab.keywords],
+    run: () => selectTab(tab.id),
+  }));
+  commands.push({
+    id: "template:compose",
+    label: "Template: Create composition from this template",
+    keywords: ["new", "compose", "form", "template"],
+    run: () => createComposition(selectedTemplateId.value!),
+  });
+  if (templateStore.selectedOpt) {
+    commands.push({
+      id: "template:download-opt",
+      label: "Template: Download OPT",
+      keywords: ["export", "save", "xml", "operational template"],
+      run: downloadOpt,
+    });
+  }
+  return commands;
+});
 </script>
 
 <template>
@@ -781,24 +819,13 @@ onUnmounted(() => {
                 />
               </svg>
             </button>
-            <button
+            <DeleteButton
               v-if="canDeleteTemplate"
-              type="button"
-              class="btn btn-sm icon-btn"
-              data-tooltip="Delete template"
-              aria-label="Delete template"
+              title="Delete template"
+              variant="bordered"
+              size="md"
               @click="askDeleteTemplate"
-            >
-              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path
-                  d="M4 6h12M8 6V4h4v2m-6 0 .7 10h6.6L14 6"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </button>
+            />
           </div>
         </div>
 
@@ -1397,7 +1424,7 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 }
 .sort-select {
   font-size: 12px;
-  padding: 4px 8px;
+  padding: 4px 26px 4px 8px;
   width: auto;
 }
 .sort-dir-btn {
