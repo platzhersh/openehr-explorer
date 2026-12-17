@@ -486,7 +486,8 @@ impl OehrMcp {
             .max_rows
             .unwrap_or(DEFAULT_AQL_ROWS)
             .clamp(1, MAX_AQL_ROWS);
-        match query::execute_aql(self.app.clone(), id, args.query).await {
+        let (sent_query, limit_added) = aql::bounded_query(&args.query, cap);
+        match query::execute_aql(self.app.clone(), id, sent_query).await {
             Ok(result) => {
                 let returned = result.rows.len();
                 let shown: Vec<_> = result.rows.into_iter().take(cap).collect();
@@ -499,6 +500,13 @@ impl OehrMcp {
                     "execution_time_ms": result.execution_time_ms,
                     "warnings": lint.warnings,
                 });
+                if limit_added {
+                    out["limit_added"] = format!(
+                        "The query had no LIMIT, so LIMIT {} was appended to bound the result.",
+                        cap + 1
+                    )
+                    .into();
+                }
                 if returned == 0 {
                     out["note"] = "Empty result. It can mean no matching data, a wrong template id or path, or a CDR limit (see aql://cheatsheet).".into();
                 }

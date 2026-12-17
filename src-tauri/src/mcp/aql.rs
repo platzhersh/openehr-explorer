@@ -225,6 +225,22 @@ fn ehr_level_warnings(norm: &str, up: &str, from_at: usize) -> Vec<String> {
     warnings
 }
 
+/// The query to send: when it has no `LIMIT`, one of `rows + 1` is appended so
+/// the CDR never returns an unbounded result (the extra row lets the caller
+/// tell that rows were cut). Returns the query and whether a limit was added.
+/// Expects a query that already passed `lint_aql`.
+pub fn bounded_query(query: &str, rows: usize) -> (String, bool) {
+    let trimmed = query.trim().trim_end_matches(';').trim_end();
+    let has_limit = mask_strings(trimmed)
+        .map(|m| find_word(&collapse_ws(&m).to_uppercase(), "LIMIT", 0).is_some())
+        .unwrap_or(true);
+    if has_limit {
+        (trimmed.to_string(), false)
+    } else {
+        (format!("{trimmed} LIMIT {}", rows + 1), true)
+    }
+}
+
 /// Structural checks that need no CDR. Catches what is certain to fail or is
 /// not a read, and warns about patterns known to misbehave (ADR-0027).
 pub fn lint_aql(query: &str) -> AqlLint {
@@ -526,6 +542,22 @@ mod tests {
         assert_eq!(path("start_time"), "/context/start_time");
         assert_eq!(path("setting"), "/context/setting");
         assert_eq!(path("e"), "/content[x]/items[at0004]/value");
+    }
+
+    #[test]
+    fn unbounded_queries_get_a_limit() {
+        let (q, added) = bounded_query("SELECT e/ehr_id/value FROM EHR e;", 100);
+        assert_eq!(q, "SELECT e/ehr_id/value FROM EHR e LIMIT 101");
+        assert!(added);
+        let (q, added) = bounded_query("SELECT e/ehr_id/value FROM EHR e limit 5", 100);
+        assert_eq!(q, "SELECT e/ehr_id/value FROM EHR e limit 5");
+        assert!(!added);
+        // A LIMIT inside a string literal does not count.
+        let (q, added) = bounded_query(
+            "SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE c/name/value = 'limit'",
+            10,
+        );
+        assert!(added && q.ends_with("LIMIT 11"));
     }
 
     #[test]
