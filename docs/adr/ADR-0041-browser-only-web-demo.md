@@ -1,4 +1,4 @@
-# ADR-0040: Browser-Only Web Demo at `/try`
+# ADR-0041: Browser-Only Web Demo at `/try`
 
 **Date:** 2026-12-10
 **Status:** Accepted
