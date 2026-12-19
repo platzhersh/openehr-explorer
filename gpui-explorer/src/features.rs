@@ -94,6 +94,7 @@ pub struct State {
     pub tree: super::comp_tree_view::TreeUi,
     /// Sidebar collapsed to the icon rail (remembered in `gpui-ui.json`).
     pub rail: bool,
+    pub palette: Option<super::palette_view::PaletteUi>,
     pub compose: Option<super::comp_edit_view::CompEd>,
     pub dir: super::directory_view::DirUi,
     pub dir_form: Option<super::directory_view::DirForm>,
@@ -195,6 +196,7 @@ impl State {
             term: None,
             tree: Default::default(),
             rail: super::ui_state::load().sidebar_collapsed,
+            palette: None,
             compose: None,
             dir: Default::default(),
             dir_form: None,
@@ -264,7 +266,7 @@ impl Explorer {
     }
 
     /// The id of the active server profile (saved queries are scoped to it).
-    fn server_scope(&self) -> Option<String> {
+    pub(crate) fn server_scope(&self) -> Option<String> {
         self.active_profile.clone().filter(|_| self.server.is_some())
     }
 
@@ -329,7 +331,7 @@ impl Explorer {
         cx.stop_propagation();
     }
 
-    fn load_saved_query(&mut self, id: &str) {
+    pub(crate) fn load_saved_query(&mut self, id: &str) {
         let Some(q) = self.x.saved.iter().find(|q| q.id == id).cloned() else { return };
         if let Some(ae) = self.aql_editor.as_mut() {
             ae.ed.set_text(&q.query);

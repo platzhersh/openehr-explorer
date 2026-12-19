@@ -48,6 +48,8 @@ mod features;
 mod icons;
 mod ui_state;
 mod sidebar_view;
+mod palette;
+mod palette_view;
 mod comp_edit;
 mod comp_tree;
 mod comp_tree_view;
@@ -89,7 +91,7 @@ const MONO: &str = "Consolas";
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 const MONO: &str = "DejaVu Sans Mono";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum View {
     Dashboard,
     Ehrs,
@@ -3110,8 +3112,13 @@ impl Render for Explorer {
         let root = div()
             .id("root")
             .track_focus(&self.root_focus)
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
-                if is_inspector_shortcut(&ev.keystroke) {
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                if this.x.palette.is_some() && !palette_view::is_palette_shortcut(&ev.keystroke) {
+                    this.palette_key(ev, window, cx);
+                } else if palette_view::is_palette_shortcut(&ev.keystroke) {
+                    this.toggle_palette(window, cx);
+                    cx.notify();
+                } else if is_inspector_shortcut(&ev.keystroke) {
                     this.inspector_cycle();
                     cx.notify();
                 } else if sidebar_view::is_sidebar_shortcut(&ev.keystroke) {
@@ -3151,6 +3158,7 @@ impl Render for Explorer {
                 let drawer = self.inspector_drawer(window, cx);
                 div().flex_1().h_full().min_w_0().flex().flex_col().child(main).child(drawer)
             });
+        let root = root.relative().children(self.palette_overlay(window, cx));
 
         if let Some(b) = self.bench.as_mut() {
             let now = Instant::now();
