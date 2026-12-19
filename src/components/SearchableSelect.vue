@@ -214,7 +214,7 @@ onUnmounted(() => {
         @click="toggle"
         @keydown="onControlKeydown"
       >
-        <span class="searchable-select-value" :title="selectedOption?.label">
+        <span class="searchable-select-value" :data-tooltip="selectedOption?.label">
           <slot v-if="selectedOption" name="selected" :option="selectedOption">{{
             selectedOption.label
           }}</slot>
@@ -228,7 +228,8 @@ onUnmounted(() => {
         v-if="clearable && selectedOption && !disabled"
         type="button"
         class="searchable-select-clear"
-        title="Clear selection"
+        aria-label="Clear selection"
+        data-tooltip="Clear selection"
         @click="clearSelection"
       >
         &times;
@@ -259,7 +260,7 @@ onUnmounted(() => {
           :key="optionKey(option)"
           :aria-selected="option.value === modelValue"
           :data-highlighted="index === highlightedIndex"
-          :title="option.label"
+          :data-tooltip="option.label"
           class="searchable-select-option"
           :class="{
             'is-highlighted': index === highlightedIndex,

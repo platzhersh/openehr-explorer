@@ -97,7 +97,15 @@ useFocusTrap(dialogOverlayEl);
     <dialog open class="dialog" aria-modal="true" aria-labelledby="dir-add-item-title">
       <div class="dialog-header">
         <h2 id="dir-add-item-title">Add item reference</h2>
-        <button type="button" class="close-btn" title="Close" @click="handleClose">&times;</button>
+        <button
+          type="button"
+          class="close-btn"
+          aria-label="Close"
+          data-tooltip="Close"
+          @click="handleClose"
+        >
+          &times;
+        </button>
       </div>
 
       <div class="dialog-body">
@@ -112,7 +120,7 @@ useFocusTrap(dialogOverlayEl);
               :key="composition.uid"
               type="button"
               class="composition-row"
-              :title="composition.uid"
+              :data-tooltip="composition.uid"
               @click="addComposition(composition)"
             >
               <span class="composition-row-text">

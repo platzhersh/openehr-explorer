@@ -107,7 +107,8 @@ function compositionLabel(uid: string): string {
         v-if="!isRoot"
         type="button"
         class="btn-icon-remove"
-        title="Remove this folder"
+        aria-label="Remove this folder"
+        data-tooltip="Remove this folder"
         @click="handleRemoveSelf"
       >
         ✕
@@ -133,13 +134,14 @@ function compositionLabel(uid: string): string {
           class="item-id-input mono"
           placeholder="Reference ID"
           aria-label="Reference ID"
-          :title="compositionLabel(item.id)"
+          :data-tooltip="compositionLabel(item.id)"
           @input="handleRenameItem(item.key, $event)"
         />
         <button
           type="button"
           class="btn-icon-remove"
-          title="Remove item"
+          aria-label="Remove item"
+          data-tooltip="Remove item"
           @click="handleRemoveItem(item.key)"
         >
           ✕

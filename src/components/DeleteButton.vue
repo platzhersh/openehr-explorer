@@ -39,7 +39,7 @@ defineEmits<{ click: [MouseEvent] }>();
       :class="[`size-${size}`, `variant-${variant}`]"
       :disabled="disabled || loading"
       :aria-label="title"
-      :title="title"
+      :data-tooltip="title"
       @click.stop="$emit('click', $event)"
     >
       <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -66,7 +66,6 @@ defineEmits<{ click: [MouseEvent] }>();
         />
       </svg>
     </button>
-    <span class="delete-tooltip" aria-hidden="true">{{ title }}</span>
   </span>
 </template>
 
@@ -74,38 +73,6 @@ defineEmits<{ click: [MouseEvent] }>();
 .delete-icon-wrap {
   position: relative;
   display: inline-flex;
-}
-
-.delete-tooltip {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%) translateY(-2px);
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--color-bg-secondary);
-  border: 1px solid var(--color-border);
-  color: var(--color-text);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.4;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.12s ease,
-    transform 0.12s ease,
-    visibility 0.12s;
-  z-index: 20;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-}
-
-.delete-icon-wrap:hover .delete-tooltip,
-.delete-icon-wrap:focus-within .delete-tooltip {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(-50%) translateY(0);
 }
 
 .delete-icon-btn {

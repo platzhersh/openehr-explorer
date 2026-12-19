@@ -91,7 +91,14 @@ defineExpose({ focus: () => inputRef.value?.focus() });
     <div v-else-if="modelValue && totalMatches === 0" class="match-counter no-matches">
       No matches
     </div>
-    <button class="close-btn" @click="emit('close')" title="Close search (Esc)">×</button>
+    <button
+      class="close-btn"
+      @click="emit('close')"
+      aria-label="Close search (Esc)"
+      data-tooltip="Close search (Esc)"
+    >
+      ×
+    </button>
   </div>
 </template>
 

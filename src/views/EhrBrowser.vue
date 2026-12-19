@@ -1622,7 +1622,8 @@ useFocusTrap(deleteDirectoryOverlayEl);
             type="button"
             class="clear-btn"
             @click="clearSearch"
-            title="Clear search"
+            aria-label="Clear search"
+            data-tooltip="Clear search"
           >
             &times;
           </button>
@@ -1631,7 +1632,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
             class="filter-btn"
             data-tour="ehr-search-filters"
             @click="showFilterModal = true"
-            title="Build filters — includes a shortcut-syntax reference"
+            data-tooltip="Build filters — includes a shortcut-syntax reference"
           >
             <FilterIcon />
             <span v-if="filterChips.length" class="filter-count-badge">{{
@@ -1660,7 +1661,8 @@ useFocusTrap(deleteDirectoryOverlayEl);
               type="button"
               class="chip-remove"
               @click="removeFilterChip(chip.key)"
-              :title="`Remove filter: ${chip.label}`"
+              :aria-label="`Remove filter: ${chip.label}`"
+              :data-tooltip="`Remove filter: ${chip.label}`"
             >
               &times;
             </button>
@@ -1735,7 +1737,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
             class="input sort-select"
             :value="ehrStore.sortBy"
             :disabled="!ehrStore.sortApplied"
-            :title="!ehrStore.sortApplied ? sortUnsupportedTitle : undefined"
+            :data-tooltip="!ehrStore.sortApplied ? sortUnsupportedTitle : undefined"
             @change="onSortFieldChange(($event.target as HTMLSelectElement).value)"
           >
             <option v-for="opt in sortFieldOptions" :key="opt.value" :value="opt.value">
@@ -1746,7 +1748,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
             type="button"
             class="btn btn-sm sort-dir-btn"
             :disabled="!ehrStore.sortApplied"
-            :title="
+            :data-tooltip="
               !ehrStore.sortApplied
                 ? sortUnsupportedTitle
                 : ehrStore.sortDir === 'asc'
@@ -1845,7 +1847,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
             <button
               type="button"
               class="btn btn-sm btn-danger delete-ehr-btn"
-              title="Delete EHR"
+              data-tooltip="Delete EHR"
               aria-label="Delete EHR"
               @click="openDeleteDialog"
             >
@@ -2238,14 +2240,11 @@ useFocusTrap(deleteDirectoryOverlayEl);
                   type="button"
                   class="activity-bar"
                   :aria-label="`${bucket.day}: ${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
+                  :data-tooltip="`${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
+                  :data-tooltip-desc="bucket.day"
+                  data-tooltip-placement="top"
                 >
                   <div class="activity-bar-fill" :style="{ height: bucket.pct + '%' }"></div>
-                  <div class="activity-bar-tooltip" role="tooltip">
-                    <span class="activity-bar-tooltip-value"
-                      >{{ bucket.count }} commit{{ bucket.count === 1 ? "" : "s" }}</span
-                    >
-                    <span class="activity-bar-tooltip-day">{{ bucket.day }}</span>
-                  </div>
                 </button>
               </div>
               <div class="version-list">
@@ -3219,66 +3218,6 @@ useFocusTrap(deleteDirectoryOverlayEl);
 .activity-bar:focus-visible .activity-bar-fill {
   background: var(--color-primary);
   box-shadow: 0 0 0 1px var(--color-primary-dim);
-}
-
-.activity-bar-tooltip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 6px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-bg);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
-  white-space: nowrap;
-  opacity: 0;
-  transform: translate(-50%, 4px);
-  transition:
-    opacity 0.12s ease,
-    transform 0.12s ease;
-  pointer-events: none;
-  z-index: 5;
-}
-/* Both pointer triangles share position/transform/border-style; only size,
-   vertical offset, and color actually differ between the border ring
-   (::after) and the fill on top of it (::before). */
-.activity-bar-tooltip::after,
-.activity-bar-tooltip::before {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  border-style: solid;
-  border-color: transparent;
-}
-.activity-bar-tooltip::after {
-  border-width: 5px;
-  border-top-color: var(--color-border);
-}
-.activity-bar-tooltip::before {
-  top: calc(100% - 1px);
-  border-width: 4px;
-  border-top-color: var(--color-bg);
-  z-index: 1;
-}
-.activity-bar:hover .activity-bar-tooltip,
-.activity-bar:focus-visible .activity-bar-tooltip {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-.activity-bar-tooltip-value {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text);
-}
-.activity-bar-tooltip-day {
-  font-size: 11px;
-  color: var(--color-text-muted);
 }
 
 /* Visually hidden but still reachable by screen readers — pairs the

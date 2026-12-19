@@ -138,7 +138,15 @@ useModalDialog(dialogRef);
   >
     <div class="dialog-header">
       <h2 id="terminology-modal-title">Describe code</h2>
-      <button type="button" class="close-btn" title="Close" @click="handleClose">&times;</button>
+      <button
+        type="button"
+        class="close-btn"
+        aria-label="Close dialog"
+        data-tooltip="Close"
+        @click="handleClose"
+      >
+        &times;
+      </button>
     </div>
 
     <div class="dialog-body">
@@ -147,7 +155,7 @@ useModalDialog(dialogRef);
           v-if="history.length"
           type="button"
           class="btn btn-ghost btn-sm"
-          title="Back to the previous code"
+          data-tooltip="Back to the previous code"
           @click="goBack"
         >
           ← Back

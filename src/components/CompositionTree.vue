@@ -337,7 +337,7 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
             "span",
             {
               class: ["badge", "term-badge", isInternal ? "term-internal" : "term-external"],
-              title: tooltip,
+              "data-tooltip": tooltip,
             },
             node.terminologyBadge,
           ),

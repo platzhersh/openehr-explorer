@@ -451,7 +451,7 @@ usePaletteCommands(() => [
             v-if="queryStore.savedQueries.length > 0"
             type="button"
             class="btn btn-sm"
-            title="Save these queries as openehr-explorer.json, to commit to git and share"
+            data-tooltip="Save these queries as openehr-explorer.json, to commit to git and share"
             @click="exportCollection"
           >
             Export
@@ -601,7 +601,7 @@ usePaletteCommands(() => [
                 class="btn btn-sm"
                 data-tour="aql-format"
                 @click="formatQuery"
-                title="Format query (Shift+Alt+F)"
+                data-tooltip="Format query (Shift+Alt+F)"
               >
                 <FormatIcon />
                 Format
@@ -613,7 +613,7 @@ usePaletteCommands(() => [
               <button
                 type="button"
                 class="btn btn-sm"
-                title="Copy a link to this query (the query text only, no server or results)"
+                data-tooltip="Copy a link to this query (the query text only, no server or results)"
                 @click="shareQuery"
               >
                 <ShareIcon />
