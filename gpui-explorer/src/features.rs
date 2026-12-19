@@ -5,7 +5,7 @@
 use super::{
     btn, is_inspector_shortcut, net, px, rgb, saved_queries, uniform_list, export, highlight, inspector_ui, AqlTable, ClipboardItem, Context, Div, ElementId, Ehr, Explorer, Field,
     FluentBuilder, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, ParentElement, Range, ScrollStrategy, SharedString, Stateful, StatefulInteractiveElement, Styled, UniformListScrollHandle, View, Window,
-    div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT,
+    div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT, TEXT2,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,6 +53,9 @@ pub struct State {
     pub status_err: Option<SharedString>,
     pub status_loading: bool,
     pub status_raw: bool,
+    pub comp_state: Option<net::CompositionState>,
+    pub comp_state_err: Option<SharedString>,
+    pub restoring: bool,
 }
 
 impl State {
@@ -67,6 +70,9 @@ impl State {
             status_err: None,
             status_loading: false,
             status_raw: false,
+            comp_state: None,
+            comp_state_err: None,
+            restoring: false,
             versions: Vec::new(),
             versions_err: None,
             versions_loading: false,
@@ -436,6 +442,93 @@ impl Explorer {
         div().flex().flex_col().gap_2().child(title.child(toggle)).child(card.child(body))
     }
 
+    // ---- composition state banner + restore (Better Platform) ---------------------------------------
+
+    /// Ask the server whether the open composition is deleted / superseded (Better Platform only; other types have no such call).
+    pub fn load_comp_state(&mut self, cx: &mut Context<Self>) {
+        self.x.comp_state = None;
+        self.x.comp_state_err = None;
+        let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else { return };
+        let Some(server) = self.server.clone() else { return };
+        let req = self.comp_req;
+        let uid = c.uid.to_string();
+        self.spawn_net(cx, async move { server.composition_state(&uid).await }, move |this, res, _cx| {
+            if this.comp_req != req {
+                return;
+            }
+            match res {
+                Ok(state) => this.x.comp_state = state,
+                Err(e) => this.x.comp_state_err = Some(e.into()),
+            }
+        });
+    }
+
+    /// Re-open the composition under a different version uid (after a restore, or "view latest").
+    fn reopen_composition_as(&mut self, uid: String, cx: &mut Context<Self>) {
+        let Some(i) = self.comp_sel else { return };
+        if let Some(c) = self.comps.get_mut(i) {
+            c.uid = uid.into();
+        }
+        self.open_composition(i, cx);
+    }
+
+    fn restore_open_composition(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.x.comp_state.clone() else { return };
+        let Some(server) = self.server.clone() else { return };
+        if self.x.restoring {
+            return;
+        }
+        self.x.restoring = true;
+        self.x.comp_state_err = None;
+        let req = self.comp_req;
+        self.analytics.track("composition_restored", None);
+        self.spawn_net(cx, async move { server.restore_composition(&state.latest_uid).await }, move |this, res, cx| {
+            this.x.restoring = false;
+            match res {
+                Ok(new_uid) if this.comp_req == req => {
+                    this.notify_ok("Composition restored");
+                    this.reopen_composition_as(new_uid, cx);
+                }
+                Ok(_) => this.notify_ok("Composition restored"),
+                Err(e) if this.comp_req == req => this.x.comp_state_err = Some(e.into()),
+                Err(e) => this.notify_err(e),
+            }
+        });
+    }
+
+    /// Banner above the composition tabs: "Deleted" (with Restore) or "Not latest version" (with View latest).
+    pub fn composition_state_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let st = self.x.comp_state.as_ref()?;
+        if !st.deleted && st.is_latest {
+            return None;
+        }
+        let badge = |t: &'static str| div().px_2().py(px(2.)).rounded(px(4.)).bg(rgb(BG3)).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(t);
+        let mut row = div().flex().flex_wrap().items_center().gap_2().px_3().py_2().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).text_size(px(13.)).text_color(rgb(TEXT2));
+        if st.deleted {
+            row = row.child(badge("Deleted"));
+        }
+        if !st.is_latest {
+            row = row.child(badge("Not latest version"));
+        }
+        row = row.child(if st.deleted { "This composition has been deleted. Restoring it creates a new version." } else { "A newer version of this composition exists." });
+        row = if st.deleted {
+            row.child(btn("comp-restore", if self.x.restoring { "Restoring…" } else { "Restore" }, true, cx.listener(|this, _, _, cx| {
+                this.restore_open_composition(cx);
+                cx.notify();
+            })))
+        } else {
+            let latest = st.latest_uid.clone();
+            row.child(btn("comp-latest", "View latest version", true, cx.listener(move |this, _, _, cx| {
+                this.reopen_composition_as(latest.clone(), cx);
+                cx.notify();
+            })))
+        };
+        if let Some(e) = &self.x.comp_state_err {
+            row = row.child(div().text_color(rgb(0xff7b7b)).child(e.clone()));
+        }
+        Some(row)
+    }
+
     // ---- composition versions + delete ---------------------------------------------------------------
 
     /// Fetch the revision history of the open composition.
@@ -559,6 +652,10 @@ impl Explorer {
 
     /// Delete button + inline confirmation for the composition header.
     pub fn composition_delete_controls(&self, cx: &mut Context<Self>) -> Div {
+        // A deleted composition can only be restored, not deleted again.
+        if self.x.comp_state.as_ref().is_some_and(|s| s.deleted) {
+            return div();
+        }
         if self.x.confirm_delete_comp {
             div()
                 .flex()

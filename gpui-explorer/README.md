@@ -219,6 +219,14 @@ Compared with the Tauri app's views and commands, these were missing and are now
 * **EHR: status view.** The EHR detail shows the current EHR_STATUS (`GET /ehr/{id}/ehr_status`; 404 = "no status", as in Tauri):
   status UID, subject id/namespace, queryable/modifiable and archetype node, with a *JSON* toggle for the raw body.
 
+* **Composition: state banner + restore (Better Platform only).** Opening a composition on a `better_platform` profile asks
+  `GET {server root}/rest/v1/composition/{versioned uid}/meta`; a *Deleted* and/or *Not latest version* banner offers **Restore**
+  (`PUT …/{latest uid}/restore`, then the composition reopens as the new version) or **View latest version**, and Delete is hidden
+  for a deleted composition. Other server types have no such call and show no banner. Same URLs as the Tauri backend, which marks
+  them "based on the Better 5.x spec, not verified against a live server" — and neither is this port (only the mock, which
+  gained the routes plus `MOCK_NOAUTH=1`). This port has no deep links, and the composition list is AQL-based (which I expect not to list deleted
+  compositions, unchecked), so the *Deleted* banner is only reachable here when the list is stale or the server still lists it.
+
 In demo mode these operate on the in-memory data (and saved queries still go to the real config file, so run with `XDG_CONFIG_HOME` set to a scratch dir if you don't want that).
 `bench/mock-cdr.mjs` gained revision history, EHR create/delete, composition delete and OPT XML so the flows can be tried without a CDR.
 
@@ -227,10 +235,13 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![New EHR](screenshots/gpui-new-ehr.png)
 ![Template OPT](screenshots/gpui-template-opt.png)
 ![EHR status](screenshots/gpui-ehr-status-network.png)
+![Deleted composition](screenshots/gpui-composition-deleted-restore.png)
+![Restored](screenshots/gpui-composition-restored.png)
+![Not latest](screenshots/gpui-composition-not-latest.png)
 
 ### Not ported (still missing vs. the Tauri app)
 
-Composition create/edit form and validation, restore of deleted compositions, composition state banner, contribution viewer;
+Composition create/edit form and validation, contribution viewer;
 EHR status update and status version history (the current EHR_STATUS is shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload,
 delete, retire/unretire, tags, example composition and OPT metadata; server-side stored queries and query parameters;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,

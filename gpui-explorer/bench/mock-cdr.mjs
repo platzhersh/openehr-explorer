@@ -126,7 +126,23 @@ function altFormats(path) {
 }
 
 // Writes + versions (used by the GPUI port): revision history, EHR create, composition/EHR delete (incl. EHRBase admin).
+// Better Platform composition API (meta/restore): every composition starts "deleted" until it is restored (MOCK_BETTER=1 not needed,
+// the routes only exist outside the openEHR root). In-memory state, reset on restart.
+const restored = new Set();
+function betterRoutes(req, path) {
+  const bm = /^\/rest\/v1\/composition\/([^/]+)\/(meta|restore)$/.exec(path);
+  if (!bm) return undefined;
+  const base = bm[1].split("::")[0];
+  if (bm[2] === "meta" && req.method === "GET") return restored.has(base)
+    ? [200, { compositionUid: `${base}::mock.example.org::4`, deleted: false }]
+    : [200, { compositionUid: `${base}::mock.example.org::3`, deleted: true }];
+  if (bm[2] === "restore" && req.method === "PUT") { restored.add(base); return [200, { compositionUid: `${base}::mock.example.org::4` }]; }
+  return [404, { error: "not found" }];
+}
+
 function writeRoutes(req, path, get, cm) {
+  const better = betterRoutes(req, path);
+  if (better) return better;
   const sm = new RegExp(`^${R}/ehr/([^/]+)/ehr_status$`).exec(path);
   if (sm && get) return [200, { _type: "EHR_STATUS", archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1", name: { _type: "DV_TEXT", value: "EHR Status" },
     uid: { _type: "OBJECT_VERSION_ID", value: `${sm[1]}::mock.example.org::1` },
@@ -193,7 +209,7 @@ http.createServer((req, res) => {
       log({ aptabase: true, app_key: req.headers["app-key"], body: JSON.parse(body || "[]") });
       return send(200, {});
     }
-    const ok = req.headers.authorization === AUTH;
+    const ok = process.env.MOCK_NOAUTH || req.headers.authorization === AUTH;
     log({ method: req.method, path, auth_ok: ok, accept: req.headers.accept, q: body ? JSON.parse(body).q : undefined });
     if (!ok) return send(401, { error: "Unauthorized" });
     const [code, obj] = route(req, path, body);

@@ -1642,6 +1642,9 @@ impl Explorer {
         self.comp_flat_err = None;
         self.comp_json_loading = false;
         self.comp_flat_loading = false;
+        self.x.comp_state = None;
+        self.x.comp_state_err = None;
+        self.x.restoring = false;
     }
 
     fn json_lines(v: &serde_json::Value) -> Vec<SharedString> {
@@ -1675,6 +1678,7 @@ impl Explorer {
         self.comp_json_err = None;
         self.comp_flat_err = None;
         self.load_versions(cx);
+        self.load_comp_state(cx);
         let Some(server) = self.server.clone() else {
             let (j, f) = Self::demo_composition(&c);
             self.comp_json = Self::json_lines(&j);
@@ -2034,6 +2038,7 @@ impl Explorer {
                     )
                     .child(div().flex().items_center().gap_3().child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx))),
             )
+            .children(self.composition_state_banner(cx))
             .child(tabs)
             .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(body))
     }
