@@ -9,6 +9,12 @@ use super::{
 use serde_json::Value;
 use std::collections::HashMap;
 
+/// The index of the pretty-printed FLAT line that writes `key` (`  "key": value,`).
+pub fn flat_line_for_key(lines: &[SharedString], key: &str) -> Option<usize> {
+    let quoted = serde_json::to_string(key).ok()?;
+    lines.iter().position(|l| l.trim_start().strip_prefix(quoted.as_str()).is_some_and(|rest| rest.starts_with(':')))
+}
+
 /// The sorted FLAT keys of a FLAT composition (empty when it is not an object).
 pub fn flat_keys(flat: &Value) -> Vec<String> {
     let mut keys: Vec<String> = flat.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
@@ -59,11 +65,13 @@ pub struct PathsUi {
     pub aql: HashMap<String, String>,
     pub tpl_err: Option<SharedString>,
     pub scroll: UniformListScrollHandle,
+    /// The FLAT key under the pointer; its line is highlighted in the FLAT tab.
+    pub hover: Option<String>,
 }
 
 impl PathsUi {
     pub fn new() -> Self {
-        Self { open: false, filter: None, keys: Vec::new(), shown: Vec::new(), tree: None, aql: HashMap::new(), tpl_err: None, scroll: UniformListScrollHandle::new() }
+        Self { open: false, filter: None, keys: Vec::new(), shown: Vec::new(), tree: None, aql: HashMap::new(), tpl_err: None, scroll: UniformListScrollHandle::new(), hover: None }
     }
 
     fn refilter(&mut self) {
@@ -77,6 +85,19 @@ impl PathsUi {
 }
 
 impl Explorer {
+    /// The pointer entered or left a paths row: highlight its FLAT line and bring it into view.
+    fn hover_flat_path(&mut self, key: &str, hovered: bool, cx: &mut Context<Self>) {
+        if hovered {
+            self.x.paths.hover = Some(key.to_string());
+            if let Some(i) = flat_line_for_key(&self.comp_flat, key) {
+                self.comp_scroll.scroll_to_item(i, super::ScrollStrategy::Center);
+            }
+        } else if self.x.paths.hover.as_deref() == Some(key) {
+            self.x.paths.hover = None;
+        }
+        cx.notify();
+    }
+
     /// A new composition was opened: forget the previous one's paths (the panel stays open if it was).
     pub fn reset_paths(&mut self) {
         let open = self.x.paths.open;
@@ -173,6 +194,10 @@ impl Explorer {
                         let aql = this.x.paths.aql.get(&key).cloned();
                         let (k2, a2) = (key.clone(), aql.clone());
                         let mut item = div().id(("flat-path", row)).w_full().h(px(46.)).px_3().py_1().flex().flex_col().justify_center().border_b_1().border_color(rgb(BORDER)).cursor_pointer().hover(|s| s.bg(rgb(super::SURFACE_HOVER)))
+                            .on_hover(cx.listener({
+                                let k = key.clone();
+                                move |this, hovered: &bool, _, cx| this.hover_flat_path(&k, *hovered, cx)
+                            }))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.copy_path(k2.clone(), "FLAT path", cx);
                                 cx.notify();
@@ -216,6 +241,14 @@ mod tests {
             { "id": "context", "aqlPath": "/context", "children": [{ "id": "start_time", "aqlPath": "/context/start_time" }] },
             { "id": "vital_signs", "aqlPath": "/content[openEHR-EHR-OBSERVATION.vital_signs.v2]", "children": [
                 { "id": "systolic", "aqlPath": "/content[x]/data/events/data/items[at0004]/value" } ] } ] })
+    }
+
+    #[test]
+    fn finds_the_flat_line_for_a_key() {
+        let lines: Vec<SharedString> = ["{", "  \"a/b|code\": \"x\",", "  \"a/b\": 1", "}"].iter().map(|l| SharedString::from(l.to_string())).collect();
+        assert_eq!(flat_line_for_key(&lines, "a/b"), Some(2));
+        assert_eq!(flat_line_for_key(&lines, "a/b|code"), Some(1));
+        assert_eq!(flat_line_for_key(&lines, "a"), None);
     }
 
     #[test]
