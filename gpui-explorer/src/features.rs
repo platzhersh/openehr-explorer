@@ -92,6 +92,8 @@ pub struct State {
     pub ehr_form: Option<EhrForm>,
     pub term: Option<super::terminology_view::TermUi>,
     pub tree: super::comp_tree_view::TreeUi,
+    /// Sidebar collapsed to the icon rail (remembered in `gpui-ui.json`).
+    pub rail: bool,
     pub compose: Option<super::comp_edit_view::CompEd>,
     pub dir: super::directory_view::DirUi,
     pub dir_form: Option<super::directory_view::DirForm>,
@@ -192,6 +194,7 @@ impl State {
             ehr_form: None,
             term: None,
             tree: Default::default(),
+            rail: super::ui_state::load().sidebar_collapsed,
             compose: None,
             dir: Default::default(),
             dir_form: None,
