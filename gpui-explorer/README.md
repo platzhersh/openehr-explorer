@@ -88,7 +88,7 @@ showing, or says "demo data" when no profile is active.
   * **Sort** by Created date / EHR ID / System ID with an Asc/Desc toggle (`ORDER BY` with an `e/ehr_id/value ASC`
     tiebreaker). If the CDR rejects `ORDER BY` (EHRBase does) the list is re-fetched unsorted, the controls dim and
     "Sorting isn't supported by this server — showing default order." appears.
-  Not ported: the Filters modal and search history (the query syntax covers the same criteria).
+  The **Filters** form and **History** are described under "Ported later" below.
 * **Composition screen** (opened from EHR Browser, like the Tauri app; there is no Compositions tab): click a composition to fetch it in canonical **JSON** and **FLAT**
   (FLAT media type chosen by server type, as in the Tauri backend); the two requests are independent, so JSON shows
   as soon as it arrives and a server/template without FLAT support only affects its own tab.
@@ -229,6 +229,13 @@ Compared with the Tauri app's views and commands, these were missing and are now
   gained the routes plus `MOCK_NOAUTH=1`). This port has no deep links, and the composition list is AQL-based (which I expect not to list deleted
   compositions, unchecked), so the *Deleted* banner is only reachable here when the list is stale or the server still lists it.
 
+* **EHR: Filters form, removable chips, search history.** *Filters* opens the structured form (EHR ID prefix, subject id, namespace,
+  system id; modifiable / has compositions / has directory entries as Any-Yes-No toggles; "has compositions: No" isn't offered, as in
+  Tauri) in the detail pane, seeded from the active criteria, with the folded-away shortcut-syntax table. *Apply* replaces the search-box
+  text with the criteria and runs the same search as the box. Every criterion shows as a chip; clicking a chip removes it and searches
+  again with the rest. *History* lists this session's last 10 searches typed in the box (in memory, newest first, like Tauri); a
+  click runs one again.
+
 * **Templates: delete, retire, unretire.** Buttons in the template header with an inline confirmation, shown only where the server type
   supports them (same routing as the Tauri `delete_target`/`retire_target`, with the profile's admin credentials, falling back to the normal ones):
   delete on EHRBase (`DELETE {server root}/rest/admin/template/{id}`), FerroEHR (`{api root}/admin/template/{id}`) and Better
@@ -275,11 +282,14 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![OPT metadata](screenshots/gpui-template-opt-technical.png)
 ![Template example](screenshots/gpui-template-example.png)
 ![Example via Better fallback](screenshots/gpui-template-example-better.png)
+![EHR filters form](screenshots/gpui-ehr-filters-form.png)
+![EHR filter chips](screenshots/gpui-ehr-filters-chips.png)
+![EHR search history](screenshots/gpui-ehr-search-history.png)
 
 ### Not ported (still missing vs. the Tauri app)
 
 Composition create/edit form and validation, contribution viewer;
-EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload;
+EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; template upload;
 server-side stored queries and query parameters;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.
