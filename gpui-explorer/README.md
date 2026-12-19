@@ -393,7 +393,21 @@ The sidebar and the main action buttons use the Tauri app's line icons (`src/com
 and embedded in the binary (`src/icons.rs`: an `AssetSource` plus `icon(name, size, colour)`; `ibtn` is a button with a leading icon).
 A unit test checks that every file is listed and every listed icon is embedded.
 
+Buttons get their icon from their label (`icons::icon_for_label`, e.g. Edit → pencil, Delete → trash, Run → play, Refresh → refresh, Test → plug,
+Save query → save, Export → download, Set default → star), so the same action has the same icon everywhere, as in the Tauri app. The dashboard's
+stat cards carry the Tauri 40px tinted icon tile (EHRs, Compositions, Templates), "Connected Server" has the server icon, and profile tiles show
+a star for the default and a check for the active server. The collapsed sidebar shows the openEHR Explorer logo mark (clicking it expands the
+sidebar).
+
 ![Icons](screenshots/gpui-icons.png)
+![Dashboard icons](screenshots/gpui-dashboard-icons.png)
+![Logo on the rail](screenshots/gpui-rail-logo.png)
+
+### Server profile tiles
+
+Clicking a profile tile makes it the active server (the same as its **Use** button); the buttons inside a tile keep their own action.
+
+![Server tiles](screenshots/gpui-servers-tiles.png)
 
 ## Sidebar collapse
 
