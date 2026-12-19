@@ -112,17 +112,17 @@ export const ArrowLeftUnderSearchGoesToParent: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const toggles = await canvas.findAllByRole("button", { name: /^(Expand|Collapse) /i });
-    const parentRowOf = (row: HTMLElement) =>
-      row
-        .closest("[data-tree-node]")
-        ?.parentElement?.closest("[data-tree-node]")
-        ?.querySelector<HTMLElement>("[data-tree-row]") ?? null;
-    const child = toggles.find((t) => parentRowOf(t) !== null);
-    await expect(child).toBeDefined();
-    const parent = parentRowOf(child!)!;
+    const rowOf = (node: Element | null | undefined) =>
+      node?.querySelector<HTMLElement>("[data-tree-row]") ?? null;
+    const parentNodeOf = (row: HTMLElement) =>
+      row.closest("[data-tree-node]")?.parentElement?.closest("[data-tree-node]");
+    const child = toggles.find((t) => parentNodeOf(t));
+    if (!child) throw new Error("expected a nested branch");
+    const parent = rowOf(parentNodeOf(child));
+    if (!parent) throw new Error("expected a parent row");
 
     await expect(child).toHaveAttribute("data-tree-locked");
-    child!.focus();
+    child.focus();
     await userEvent.keyboard("{ArrowLeft}");
     await expect(parent).toHaveFocus();
     // The branch itself was not collapsed.
