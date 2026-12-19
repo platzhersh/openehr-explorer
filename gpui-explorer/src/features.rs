@@ -80,6 +80,7 @@ pub struct State {
     pub versions_loading: bool,
     pub confirm_delete_comp: bool,
     pub ehr_form: Option<EhrForm>,
+    pub upload: Option<super::template_upload::TplUpload>,
     /// The EHR id the delete confirmation was opened for (a different selection never inherits it).
     pub confirm_delete_ehr: Option<String>,
     pub form_seq: u64,
@@ -159,6 +160,7 @@ impl State {
             versions_loading: false,
             confirm_delete_comp: false,
             ehr_form: None,
+            upload: None,
             confirm_delete_ehr: None,
             form_seq: 0,
             busy: false,
@@ -210,7 +212,7 @@ impl Explorer {
         )
     }
 
-    fn paste_for(ks: &Keystroke, cx: &mut Context<Self>) -> Option<String> {
+    pub(crate) fn paste_for(ks: &Keystroke, cx: &mut Context<Self>) -> Option<String> {
         if (ks.modifiers.control || ks.modifiers.platform) && ks.key == "v" {
             cx.read_from_clipboard().and_then(|c| c.text())
         } else {

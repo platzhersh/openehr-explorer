@@ -6,7 +6,7 @@
 //! Without `--server` the data is in-process demo data. With `--server URL` it talks to a real openEHR CDR
 //! (credentials via env: OEH_USER/OEH_PASSWORD or OEH_TOKEN; never on the command line).
 //!
-//! Flags:  --view dashboard|ehrs|templates|aql   --ehrs N   --rows N
+//! Flags:  --view dashboard|ehrs|templates|aql   --server-type ehrbase|better_platform|ferro_ehr|generic   --ehrs N   --rows N
 //!         --server URL  [--api-prefix /rest/openehr/v1]  [--query "AQL..."]
 //!         --analytics   [--analytics-host URL]   (opt-in Aptabase events; needs APTABASE_APP_KEY)
 //!         --select              (open first EHR / first template detail)
@@ -40,6 +40,7 @@ mod settings;
 mod saved_queries;
 mod export;
 mod features;
+mod template_upload;
 
 use analytics::Analytics;
 use search::{Criteria, SortDir, SortField};
@@ -1269,6 +1270,7 @@ impl Explorer {
                 self.server = Some(net::Profile::from_server(&p));
                 // Drop everything still in flight for the previous server.
                 self.server_epoch += 1;
+                self.x.upload = None;
                 self.aql_req += 1;
                 self.tmpl_req += 1;
                 self.list_req += 1;
@@ -2931,6 +2933,7 @@ impl Explorer {
                     .border_r_1()
                     .border_color(rgb(BORDER))
                     .child(div().p_4().child(Self::page_title("Templates", format!("{} templates · {}", self.templates.len(), self.server_label()))))
+                    .child(self.upload_panel(window, cx))
                     .child(self.tag_filter_bar(window, cx))
                     .child(list),
             )
@@ -3148,7 +3151,12 @@ fn server_from_env() -> Option<net::Profile> {
     } else {
         net::Auth::None
     };
-    Some(net::Profile::new(&url, arg("--api-prefix"), auth))
+    let mut profile = net::Profile::new(&url, arg("--api-prefix"), auth);
+    // `--server-type ehrbase|better_platform|ferro_ehr|generic` (default generic): selects the vendor-specific routes without a stored profile.
+    if let Some(t) = arg("--server-type").and_then(|n| profiles::ServerType::ALL.into_iter().find(|t| t.as_str() == n)) {
+        profile.set_server_type(t);
+    }
+    Some(profile)
 }
 
 fn main() {

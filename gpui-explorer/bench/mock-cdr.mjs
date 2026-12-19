@@ -150,6 +150,25 @@ function statusRoutes(path, get) {
 // Template admin APIs (delete: EHRBase + Better; retire/unretire: Better). Deleted templates disappear from the list; the
 // template "IDCR - Problem List.v1" answers 409 ("still used") so the error path can be tried. Reset on restart.
 const goneTemplates = new Set();
+// OPT upload: POST /definition/template/adl1.4 (409 when the id exists) and EHRBase's admin PUT /rest/admin/template/{id} (replace).
+function optTemplateId(xml) {
+  return /<template_id>\s*<value>([^<]*)<\/value>/.exec(xml)?.[1]?.trim();
+}
+const optTemplates = (body, replace) => {
+  const id = optTemplateId(body);
+  if (!id) return [400, { error: "no template_id in the OPT" }];
+  const known = TEMPLATES.find((t) => t.template_id === id);
+  if (known && !replace) return [409, { error: `template ${id} already exists` }];
+  if (!known && replace) return [404, { error: "no such template" }];
+  if (!known) TEMPLATES.push({ template_id: id, concept: id.replace(/[._]/g, " "), archetype_id: "openEHR-EHR-COMPOSITION.uploaded.v1" });
+  goneTemplates.delete(id);
+  return [replace ? 200 : 201, { __raw: "", type: "application/json" }];
+};
+function templateUploadRoutes(req, path, body) {
+  if (path === `${R}/definition/template/adl1.4` && req.method === "POST") return optTemplates(body, false);
+  const m = /^\/rest\/admin\/template\/[^/]+$/.exec(path);
+  return m && req.method === "PUT" ? optTemplates(body, true) : undefined;
+}
 function templateAdminRoutes(req, path) {
   const m = /^(?:\/rest\/admin\/template|\/admin\/rest\/v1\/templates)\/([^/]+)(?:\/(retire|unretire))?$/.exec(path);
   if (!m) return undefined;
@@ -196,12 +215,12 @@ function betterRoutes(req, path) {
 }
 
 // The self-contained route groups above, first match wins.
-function vendorRoutes(req, path, get) {
-  return templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? statusRoutes(path, get) ?? undefined;
+function vendorRoutes(req, path, get, body) {
+  return templateUploadRoutes(req, path, body) ?? templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? statusRoutes(path, get) ?? undefined;
 }
 
-function writeRoutes(req, path, get, cm) {
-  const vendor = vendorRoutes(req, path, get);
+function writeRoutes(req, path, get, cm, body) {
+  const vendor = vendorRoutes(req, path, get, body);
   if (vendor) return vendor;
   const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
   if (vm && get) return [200, [
@@ -248,7 +267,7 @@ function route(req, path, body) {
   const alt = altFormats(path);
   if (alt) return alt;
   if (path === "/rest/status") return [200, { ehrbase_version: "2.7.0", openehr_sdk_version: "2.19.0" }];
-  if (path === `${R}/definition/template/adl1.4`) return [200, TEMPLATES.filter((t) => !goneTemplates.has(t.template_id))];
+  if (path === `${R}/definition/template/adl1.4` && req.method === "GET") return [200, TEMPLATES.filter((t) => !goneTemplates.has(t.template_id))];
   const tpl = templateRoute(req, path);
   if (tpl) return tpl;
   const get = req.method === "GET";
@@ -256,10 +275,19 @@ function route(req, path, body) {
   if (dir) return dir;
   const cm = new RegExp(`^${R}/ehr/([^/]+)/composition/([^/]+)$`).exec(path);
   if (cm && get) return [200, /flat/.test(req.headers.accept || "") ? COMPOSITION_FLAT : compositionJson(cm[2])];
-  const written = writeRoutes(req, path, get, cm);
+  const written = writeRoutes(req, path, get, cm, body);
   if (written) return written;
   if (path === `${R}/query/aql` && req.method === "POST") return aql(JSON.parse(body).q);
   return [404, { error: "Not Found", path }];
+}
+
+// The AQL of a JSON request body, for the request log (bodies can be XML, e.g. OPT uploads).
+function queryOf(body) {
+  try {
+    return body ? JSON.parse(body).q : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 http.createServer((req, res) => {
@@ -277,7 +305,7 @@ http.createServer((req, res) => {
       return send(200, {});
     }
     const ok = process.env.MOCK_NOAUTH || req.headers.authorization === AUTH;
-    log({ method: req.method, path, auth_ok: ok, accept: req.headers.accept, q: body ? JSON.parse(body).q : undefined });
+    log({ method: req.method, path, auth_ok: ok, accept: req.headers.accept, q: queryOf(body) });
     if (!ok) return send(401, { error: "Unauthorized" });
     const [code, obj] = route(req, path, body);
     send(code, obj);
