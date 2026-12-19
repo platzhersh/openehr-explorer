@@ -101,7 +101,7 @@ function onItemClick(objectRef: ObjectRef) {
         "
         class="dir-item"
         :class="{ clickable: isCompositionRef(item) }"
-        :title="isCompositionRef(item) ? 'Open composition' : undefined"
+        :data-tooltip="isCompositionRef(item) ? 'Open composition' : undefined"
         @click.stop="onItemClick(item)"
       >
         <span class="item-icon">📄</span>

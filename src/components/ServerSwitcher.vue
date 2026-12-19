@@ -53,11 +53,12 @@ const noOptionsText = computed(() =>
           ? (serverStore.connectionStatus[serverStore.activeServer.id] ?? 'unknown')
           : 'unknown'
       "
-      :data-rail-tip="
+      :data-tooltip="
         serverStore.activeServer
           ? `${serverStore.activeServer.name} (${serverStore.connectionStatus[serverStore.activeServer.id] ?? 'unknown'}) — click to switch server`
           : 'No server configured'
       "
+      data-tooltip-placement="right"
       :aria-label="
         serverStore.activeServer
           ? `Server: ${serverStore.activeServer.name}. Expand sidebar to switch`

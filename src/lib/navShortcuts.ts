@@ -5,15 +5,25 @@
 export interface NavItem {
   path: string;
   label: string;
+  /** One short sentence for the tooltip: where the tab takes you. */
+  description: string;
 }
 
 export const navItems: readonly NavItem[] = [
-  { path: "/dashboard", label: "Overview" },
-  { path: "/ehrs", label: "EHR Browser" },
-  { path: "/templates", label: "Templates" },
-  { path: "/aql", label: "AQL Runner" },
-  { path: "/terminology", label: "Terminology" },
-  { path: "/servers", label: "Servers" },
+  {
+    path: "/dashboard",
+    label: "Overview",
+    description: "Counts and status of the connected server",
+  },
+  { path: "/ehrs", label: "EHR Browser", description: "Browse EHRs and their compositions" },
+  { path: "/templates", label: "Templates", description: "Inspect, upload and retire templates" },
+  { path: "/aql", label: "AQL Runner", description: "Write and run AQL queries" },
+  {
+    path: "/terminology",
+    label: "Terminology",
+    description: "Look up codes in terminology servers",
+  },
+  { path: "/servers", label: "Servers", description: "Add, edit and switch server profiles" },
 ];
 
 /** Settings lives in the sidebar footer, bound to Ctrl/Cmd+, */

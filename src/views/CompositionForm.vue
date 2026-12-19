@@ -1024,7 +1024,7 @@ watch(
           type="button"
           class="btn"
           :disabled="!isReady || validating || loading || (isEditMode && editLoadFailed)"
-          title="Check this composition on the server without saving it"
+          data-tooltip="Check this composition on the server without saving it"
           @click="handleValidate"
         >
           {{ validating ? "Validating..." : "Validate" }}
@@ -1033,7 +1033,7 @@ watch(
           class="btn btn-primary"
           @click="handleSubmit"
           :disabled="!selectedEhrId || !composerName || loading || (isEditMode && editLoadFailed)"
-          :title="
+          :data-tooltip="
             !selectedEhrId
               ? 'Please select an EHR'
               : !composerName
