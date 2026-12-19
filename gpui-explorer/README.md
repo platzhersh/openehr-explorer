@@ -213,8 +213,10 @@ Compared with the Tauri app's views and commands, these were missing and are now
 * **Composition: FLAT paths panel.** *Show paths* (composition screen) lists every FLAT key of the open composition (sorted, filterable,
   click a row to copy it) with the AQL path of the Web Template node it writes to (`src/flat_paths.rs`, a port of `FlatPathPanel.vue` and
   `aqlPathsForFlatPaths`: `:0` occurrence indexes and `|attribute` suffixes are ignored, camelCase and Better's snake_case templates both
-  work, keys such as `ctx/…` have no AQL path). The template is fetched once per composition and only while the panel is open. Not ported:
-  hover-highlighting the matching line, and the Tauri composition *tree* body viewer.
+  work, keys such as `ctx/…` have no AQL path). The template is fetched once per composition and only while the panel is open. Hovering a
+  row highlights the matching line of the FLAT tab and scrolls it into view (`flat_line_for_key`).
+
+![Hovering a path row highlights its FLAT line](screenshots/paths-hover.png)
 
 * **Horizontal scrolling for wide content.** The line viewers (composition JSON/FLAT, OPT XML, example composition, Request Inspector
   bodies) scroll sideways with the wheel's horizontal axis / Shift+wheel / a trackpad (`ListHorizontalSizingBehavior::Unconstrained`).
@@ -227,8 +229,10 @@ Compared with the Tauri app's views and commands, these were missing and are now
   directory answers 412/409 instead of being overwritten) and *Delete directory* (`DELETE ?version_uid=`, with confirmation) work on a form of
   nested folders and items (`+ Folder`, `+ Item`, `Remove`; items without an id are dropped; every FOLDER carries the mandatory
   `archetype_node_id`, only the root `archetype_details`). Each write re-reads the directory so the card shows what the server stored. Model and
-  wire conversion are in `src/directory.rs` (a port of `DirectoryTree.vue` and `directoryEdit.ts`). Not ported: the directory's revision history,
-  "at time" lookup and version preview, and picking compositions from a list when adding an item (type or paste the uid). Needs a server.
+  wire conversion are in `src/directory.rs` (a port of `DirectoryTree.vue` and `directoryEdit.ts`). *History* lists the directory's versions
+  (`versioned_directory/revision_history`) and opens one read-only; *At time* takes a UTC date and time and shows the version that was current
+  then (`GET …/directory?version_at_time=`); *Back to current* leaves the preview, which never affects editing (`src/directory_history.rs`).
+  Not ported: picking compositions from a list when adding an item (type or paste the uid). Needs a server.
 * **Composition: delete** with inline confirmation (`DELETE …/composition/{uid}`, uid as listed, like Tauri).
 * **EHR: create** (`POST /ehr`, subject namespace + id, queryable/modifiable, optional custom id; the id is read from the `Location` header)
   **and delete.** Delete routes like Tauri: EHRBase `…/rest/admin/ehr/{id}` and FerroEHR `{api root}/admin/ehr/{id}` with the profile's
@@ -330,6 +334,8 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![Directory tree](screenshots/gpui-directory-tree.png)
 ![Directory edit](screenshots/gpui-directory-edit.png)
 ![Directory updated](screenshots/gpui-directory-updated.png)
+![Directory history](screenshots/directory-history.png)
+![Directory at time](screenshots/directory-at-time.png)
 ![No directory](screenshots/gpui-directory-none.png)
 ![Not latest](screenshots/gpui-composition-not-latest.png)
 ![Template retired](screenshots/gpui-template-retired.png)

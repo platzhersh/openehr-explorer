@@ -335,6 +335,18 @@ pub fn parse_versions(body: &Value) -> Vec<VersionRow> {
         .collect()
 }
 
+/// The directory URL for a version uid and/or a `version_at_time` instant (`base` is `…/ehr/{ehr}/directory`).
+pub fn directory_at_url(base: &str, version_uid: Option<&str>, at_time: Option<&str>) -> Result<String, String> {
+    let mut url = reqwest::Url::parse(base).map_err(|e| format!("Invalid server URL: {e}"))?;
+    if let Some(v) = version_uid {
+        url.path_segments_mut().map_err(|_| "Invalid server URL".to_string())?.push(v);
+    }
+    if let Some(t) = at_time {
+        url.query_pairs_mut().append_pair("version_at_time", t);
+    }
+    Ok(url.to_string())
+}
+
 /// Index of the newest revision, judged by `time_committed` (ISO-8601 sorts lexicographically) rather than list position,
 /// since servers disagree on the order of a revision history. Falls back to the first entry when no times are present.
 pub fn latest_version_index(v: &[VersionRow]) -> usize {
@@ -792,7 +804,13 @@ impl Profile {
 
     /// `GET /ehr/{ehr}/directory`; a 404 means "no directory" (`None`).
     pub async fn directory(&self, ehr_id: &str) -> Result<Option<Value>, String> {
-        let url = self.directory_url(ehr_id)?;
+        self.directory_at(ehr_id, None, None).await
+    }
+
+    /// `GET /ehr/{ehr}/directory[/{version_uid}][?version_at_time=…]` (`None` = 404: no such directory or version).
+    pub async fn directory_at(&self, ehr_id: &str, version_uid: Option<&str>, at_time: Option<&str>) -> Result<Option<Value>, String> {
+        let base = self.directory_url(ehr_id)?;
+        let url = directory_at_url(&base, version_uid, at_time)?;
         let resp = self.send_logged(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
         if resp.status == 404 {
             return Ok(None);
@@ -1346,6 +1364,15 @@ pub(crate) fn urlencode(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn directory_url_takes_a_version_and_or_a_time() {
+        let b = "http://h/rest/openehr/v1/ehr/e1/directory";
+        assert_eq!(super::directory_at_url(b, None, None).unwrap(), b);
+        assert_eq!(super::directory_at_url(b, Some("e1::sys::2"), None).unwrap(), format!("{b}/e1::sys::2"));
+        assert_eq!(super::directory_at_url(b, None, Some("2026-08-20T09:15:00Z")).unwrap(), format!("{b}?version_at_time=2026-08-20T09%3A15%3A00Z"));
+        assert!(super::directory_at_url("not a url", None, None).is_err());
+    }
+
     use super::*;
 
     #[test]

@@ -58,6 +58,7 @@ mod comp_edit_view;
 mod terminology;
 mod terminology_view;
 mod directory;
+mod directory_history;
 mod directory_view;
 mod hscroll;
 mod flat_paths;
@@ -368,6 +369,8 @@ struct Explorer {
     table: Option<AqlTable>,
     row_target: usize,
     ehr_scroll: UniformListScrollHandle,
+    /// The EHR detail pane's scroll position (reset when another EHR is selected).
+    detail_scroll: ScrollHandle,
     aql_scroll: UniformListScrollHandle,
     tree_scroll: UniformListScrollHandle,
     tpl_scroll: UniformListScrollHandle,
@@ -797,6 +800,7 @@ impl Explorer {
             table: None,
             row_target: o.rows,
             ehr_scroll: UniformListScrollHandle::new(),
+            detail_scroll: ScrollHandle::new(),
             aql_scroll: UniformListScrollHandle::new(),
             tree_scroll: UniformListScrollHandle::new(),
             tpl_scroll: UniformListScrollHandle::new(),
@@ -2101,7 +2105,8 @@ impl Explorer {
                     n,
                     cx.processor(|this, range: Range<usize>, _w, _cx| {
                         let lines = if this.comp_tab == CompTab::Json { &this.comp_json } else { &this.comp_flat };
-                        range.map(|i| div().h(px(20.)).px_3().font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)).whitespace_nowrap().child(inspector_ui::highlighted(&lines[i], &highlight::json_line(&lines[i])))).collect()
+                        let marked = this.x.paths.hover.as_deref().filter(|_| this.comp_tab == CompTab::Flat).and_then(|k| flat_paths::flat_line_for_key(lines, k));
+                        range.map(|i| div().h(px(20.)).px_3().when(marked == Some(i), |d| d.bg(rgb(SURFACE_HOVER))).font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)).whitespace_nowrap().child(inspector_ui::highlighted(&lines[i], &highlight::json_line(&lines[i])))).collect()
                     }),
                 )
                 .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
@@ -2217,6 +2222,7 @@ impl Explorer {
         self.comps.clear();
         self.reset_composition();
         self.reset_status();
+        self.detail_scroll.set_offset(gpui::point(px(0.), px(0.)));
     }
 
     fn clear_search(&mut self) {
@@ -2903,9 +2909,15 @@ impl Explorer {
                             ),
                     );
                 }
+                div().flex_1().min_w_0().flex().flex_col().child(
                 div()
+                    .id("ehr-detail")
+                    .track_scroll(&self.detail_scroll)
                     .flex_1()
+                    .min_h_0()
                     .min_w_0()
+                    // The raw status JSON, directory and compositions can be taller than the window: scroll the whole pane.
+                    .overflow_y_scroll()
                     .p_6()
                     .flex()
                     .flex_col()
@@ -2921,10 +2933,11 @@ impl Explorer {
                             .child(kv("Subject", e.subject.clone().unwrap_or_else(|| "—".into()))),
                     )
                     .child(self.ehr_status_card(cx))
-                    .child(self.directory_card(cx))
+                    .child(self.directory_card(window, cx))
                     .child(self.contributions_card(cx))
                     .child(self.compositions_heading(cx))
                     .child(comps)
+                )
             }
         };
         let detail = if self.x.ehr_form.is_some() { self.ehr_form_view(window, cx) } else if self.x.status_form.is_some() { self.status_form_view(window, cx) } else if self.x.filter_form.is_some() { self.filter_form_view(window, cx) } else if self.x.dir_form.is_some() { self.directory_form_view(window, cx) } else { detail };

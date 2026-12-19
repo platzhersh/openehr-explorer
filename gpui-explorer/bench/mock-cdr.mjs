@@ -241,7 +241,8 @@ function contributionRoutes(req, path) {
   if (dm) {
     const idx = BY_ID.get(dm[1]);
     if (idx === undefined || !hasDirectory(idx)) return [404, { error: "Not Found" }];
-    return [200, [{ version_id: { value: `${dm[1]}-dir::mock.example.org::1` }, audits: [{ change_type: { value: "creation" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-20T09:15:02Z" } }] }]];
+    const d = directoryState(dm[1]);
+    return [200, d.versions.map((v) => ({ version_id: { value: `${dm[1]}::mock.example.org::${v.n}` }, audits: [{ change_type: { value: v.n === 1 ? "creation" : "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: v.time } }] }))];
   }
   const cm = new RegExp(`^${R}/ehr/([^/]+)/contribution/ctr-(\\d+)-([^/]+)$`).exec(path);
   if (!cm) return undefined;
@@ -378,14 +379,33 @@ const directories = new Map();
 const defaultDirectory = () => ({ _type: "FOLDER", name: { value: "Patient Record" },
   items: [{ _type: "OBJECT_REF", id: { _type: "HIER_OBJECT_ID", value: "c1a2b3c4-0001::hospital.example.org::1" }, namespace: "local", type: "COMPOSITION" }],
   folders: [{ _type: "FOLDER", name: { value: "Visits" }, items: [{ _type: "OBJECT_REF", id: { _type: "HIER_OBJECT_ID", value: "c1a2b3c4-0002::hospital.example.org::1" }, namespace: "local", type: "COMPOSITION" }] }] });
+// The seeded directory has two versions: 1 (no Visits folder, 2026-08-20) and 2 (current, 2026-08-21), so History and "At time" have something to show.
+const seededDirectory = () => {
+  const cur = defaultDirectory();
+  const v1 = { ...cur, folders: [] };
+  return { n: 2, folder: cur, versions: [{ n: 1, folder: v1, time: "2026-08-20T09:15:02Z" }, { n: 2, folder: cur, time: "2026-08-21T10:00:00Z" }] };
+};
 function directoryState(ehr) {
   const idx = BY_ID.get(ehr);
   if (idx === undefined) return undefined;
-  if (!directories.has(ehr) && hasDirectory(idx) && !directories.has(`${ehr}#deleted`)) directories.set(ehr, { n: 1, folder: defaultDirectory() });
+  if (!directories.has(ehr) && hasDirectory(idx) && !directories.has(`${ehr}#deleted`)) directories.set(ehr, seededDirectory());
   return directories.get(ehr) ?? null;
 }
 const directoryBody = (ehr, d) => ({ ...d.folder, uid: { _type: "OBJECT_VERSION_ID", value: `${ehr}::mock.example.org::${d.n}` } });
+// GET /directory/{version uid} or GET /directory?version_at_time=… (undefined = not such a request).
+function directoryVersionRoute(req, path) {
+  const vm = new RegExp(`^${R}/ehr/([^/]+)/directory/([^/]+)$`).exec(path);
+  const at = new URL(req.url, "http://x").searchParams.get("version_at_time");
+  const ehr = (vm ?? new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path))?.[1];
+  if (!ehr || !(vm || at)) return undefined;
+  const d = directoryState(ehr);
+  const wanted = vm && decodeURIComponent(vm[2]);
+  const hit = d && (vm ? d.versions.find((v) => `${ehr}::mock.example.org::${v.n}` === wanted) : [...d.versions].reverse().find((v) => v.time <= at));
+  return hit ? [200, directoryBody(ehr, { n: hit.n, folder: hit.folder })] : [404, { error: "Not Found" }];
+}
 function directoryRoute(req, path, get, body) {
+  const versioned = get && directoryVersionRoute(req, path);
+  if (versioned) return versioned;
   const dm = new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path);
   if (!dm) return undefined;
   const ehr = dm[1];
@@ -397,14 +417,14 @@ function directoryRoute(req, path, get, body) {
   if (get) return d ? [200, directoryBody(ehr, d)] : none;
   if (req.method === "POST") {
     if (d) return [409, { error: "directory already exists" }];
-    directories.set(ehr, { n: 1, folder: JSON.parse(body) });
+    { const f = JSON.parse(body); directories.set(ehr, { n: 1, folder: f, versions: [{ n: 1, folder: f, time: new Date().toISOString() }] }); }
     directories.delete(`${ehr}#deleted`);
     return [201, { __raw: "", type: "application/json" }];
   }
   if (!d) return none;
   if (guard !== current) return [412, { error: `version ${guard} does not match ${current}` }];
   if (req.method === "PUT") {
-    directories.set(ehr, { n: d.n + 1, folder: JSON.parse(body) });
+    { const f = JSON.parse(body); directories.set(ehr, { n: d.n + 1, folder: f, versions: [...d.versions, { n: d.n + 1, folder: f, time: new Date().toISOString() }] }); }
     return [200, { __raw: "", type: "application/json" }];
   }
   if (req.method !== "DELETE") return undefined;
