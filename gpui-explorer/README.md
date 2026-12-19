@@ -229,8 +229,10 @@ Compared with the Tauri app's views and commands, these were missing and are now
   directory answers 412/409 instead of being overwritten) and *Delete directory* (`DELETE ?version_uid=`, with confirmation) work on a form of
   nested folders and items (`+ Folder`, `+ Item`, `Remove`; items without an id are dropped; every FOLDER carries the mandatory
   `archetype_node_id`, only the root `archetype_details`). Each write re-reads the directory so the card shows what the server stored. Model and
-  wire conversion are in `src/directory.rs` (a port of `DirectoryTree.vue` and `directoryEdit.ts`). Not ported: the directory's revision history,
-  "at time" lookup and version preview, and picking compositions from a list when adding an item (type or paste the uid). Needs a server.
+  wire conversion are in `src/directory.rs` (a port of `DirectoryTree.vue` and `directoryEdit.ts`). *History* lists the directory's versions
+  (`versioned_directory/revision_history`) and opens one read-only; *At time* takes a UTC date and time and shows the version that was current
+  then (`GET …/directory?version_at_time=`); *Back to current* leaves the preview, which never affects editing (`src/directory_history.rs`).
+  Not ported: picking compositions from a list when adding an item (type or paste the uid). Needs a server.
 * **Composition: delete** with inline confirmation (`DELETE …/composition/{uid}`, uid as listed, like Tauri).
 * **EHR: create** (`POST /ehr`, subject namespace + id, queryable/modifiable, optional custom id; the id is read from the `Location` header)
   **and delete.** Delete routes like Tauri: EHRBase `…/rest/admin/ehr/{id}` and FerroEHR `{api root}/admin/ehr/{id}` with the profile's
@@ -330,6 +332,8 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![Directory tree](screenshots/gpui-directory-tree.png)
 ![Directory edit](screenshots/gpui-directory-edit.png)
 ![Directory updated](screenshots/gpui-directory-updated.png)
+![Directory history](screenshots/directory-history.png)
+![Directory at time](screenshots/directory-at-time.png)
 ![No directory](screenshots/gpui-directory-none.png)
 ![Not latest](screenshots/gpui-composition-not-latest.png)
 ![Template retired](screenshots/gpui-template-retired.png)

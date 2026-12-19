@@ -20,6 +20,7 @@ pub struct DirUi {
     pub collapsed: HashSet<Vec<usize>>,
     pub confirm_delete: bool,
     pub busy: bool,
+    pub hist: crate::directory_history::DirHist,
 }
 
 pub struct EdItem {
@@ -112,6 +113,7 @@ impl Explorer {
         self.x.dir.uid = v.and_then(directory::version_uid).map(String::from);
         self.x.dir.folder = v.map(directory::parse);
         self.x.dir.collapsed.clear();
+        self.reset_dir_history();
     }
 
     fn open_composition_ref(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -236,7 +238,7 @@ impl Explorer {
     // ---- views ---------------------------------------------------------------------------------------
 
     /// The Directory card of the EHR detail.
-    pub fn directory_card(&self, cx: &mut Context<Self>) -> Div {
+    pub fn directory_card(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let d = &self.x.dir;
         let title = div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("Directory");
         let card = div().flex().flex_col().gap_1().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden().flex_none();
@@ -248,11 +250,13 @@ impl Explorer {
         } else if let Some(e) = &d.err {
             card.child(note(format!("Directory unavailable: {e}"), 0xff7b7b))
         } else if let Some(folder) = &d.folder {
-            let mut card = card;
-            for (i, row) in directory::rows(folder, &d.collapsed).into_iter().enumerate() {
+            let preview = d.hist.preview.as_ref();
+            let shown = preview.map_or(Some(folder), |p| p.folder.as_ref());
+            let mut card = card.child(self.directory_history_panel(window, cx));
+            for (i, row) in shown.map(|f| directory::rows(f, &d.collapsed)).unwrap_or_default().into_iter().enumerate() {
                 card = card.child(self.directory_row(i, row, cx));
             }
-            card.child(self.directory_controls(cx))
+            card.child(self.directory_controls(preview.is_some(), cx))
         } else {
             card.child(note("This EHR has no directory.".into(), MUTED)).child(div().pt_1().flex().child(btn("dir-create", "Create directory", true, cx.listener(|this, _, window, cx| {
                 this.open_directory_form(true, window, cx);
@@ -291,8 +295,11 @@ impl Explorer {
         }
     }
 
-    fn directory_controls(&self, cx: &mut Context<Self>) -> Div {
+    fn directory_controls(&self, previewing: bool, cx: &mut Context<Self>) -> Div {
         let row = div().pt_2().flex().items_center().gap_2();
+        if previewing {
+            return row.child(self.directory_history_buttons(cx));
+        }
         if self.x.dir.confirm_delete {
             return row
                 .child(div().text_size(px(12.)).text_color(rgb(0xff7b7b)).child("Delete this directory?"))
@@ -313,6 +320,7 @@ impl Explorer {
             this.x.dir.confirm_delete = true;
             cx.notify();
         })))
+        .child(self.directory_history_buttons(cx))
     }
 
     /// The edit/create form (replaces the EHR detail while open).
