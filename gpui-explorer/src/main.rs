@@ -45,6 +45,8 @@ mod settings;
 mod saved_queries;
 mod export;
 mod features;
+mod comp_edit;
+mod comp_edit_view;
 mod terminology;
 mod terminology_view;
 mod directory;
@@ -87,6 +89,7 @@ enum View {
     Dashboard,
     Ehrs,
     Composition,
+    Compose,
     Templates,
     Aql,
     Terminology,
@@ -2077,7 +2080,10 @@ impl Explorer {
                             .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(match &self.x.viewing_uid { Some(u) if !u.is_empty() => u.clone(), _ if c.uid.is_empty() => c.template.clone(), _ => c.uid.clone() }))
                             .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
                     )
-                    .child(div().flex().items_center().gap_3().child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx))),
+                    .child(div().flex().items_center().gap_3().children((self.server.is_some() && !self.x.comp_state.as_ref().is_some_and(|s| s.deleted)).then(|| btn("comp-edit", "Edit", false, cx.listener(|this, _, _, cx| {
+                        this.open_compose_edit(cx);
+                        cx.notify();
+                    })))).child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx))),
             )
             .children(self.composition_state_banner(cx))
             .child(div().flex().items_center().justify_between().child(tabs).child(self.paths_button(cx)))
@@ -2568,7 +2574,7 @@ impl Explorer {
 
     fn nav_item(&self, label: &'static str, view: View, cx: &mut Context<Self>) -> Stateful<Div> {
         // The composition viewer is a screen inside EHR Browser (as in the Tauri app), not a tab of its own.
-        let active = self.view == view || (view == View::Ehrs && self.view == View::Composition);
+        let active = self.view == view || (view == View::Ehrs && matches!(self.view, View::Composition | View::Compose));
         div()
             .id(label)
             .flex()
@@ -2883,7 +2889,19 @@ impl Explorer {
                     .child(self.ehr_status_card(cx))
                     .child(self.directory_card(cx))
                     .child(self.contributions_card(cx))
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(if self.comps_loading { "Compositions (loading…)".to_string() } else { format!("Compositions ({}{})", self.comps.len(), if self.comps.len() >= COMPS_LIMIT { "+" } else { "" }) }))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(if self.comps_loading { "Compositions (loading…)".to_string() } else { format!("Compositions ({}{})", self.comps.len(), if self.comps.len() >= COMPS_LIMIT { "+" } else { "" }) }))
+                            .children(self.server.is_some().then(|| {
+                                btn("comp-new", "+ New composition", false, cx.listener(|this, _, _, cx| {
+                                    this.open_compose_create(cx);
+                                    cx.notify();
+                                }))
+                            })),
+                    )
                     .child(comps)
             }
         };
@@ -3091,6 +3109,7 @@ impl Render for Explorer {
             View::Templates => self.template_browser(window, cx),
             View::Aql => self.aql_runner(window, cx),
             View::Terminology => self.terminology_view(window, cx),
+            View::Compose => self.compose_view(window, cx),
             View::Servers => self.servers_view(window, cx),
             View::Settings => self.settings_view(window, cx),
         };

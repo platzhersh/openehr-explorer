@@ -298,9 +298,39 @@ function fhirRoutes(req, path) {
   return undefined;
 }
 
+// Composition commits (FLAT): POST creates, PUT needs If-Match = the current version (412 otherwise). The stored FLAT is served back by GET.
+const flatStore = new Map();
+const versionOf = (uid) => Number(uid.split("::")[2] ?? 1);
+const newComps = { n: 0 };
+
+function commitReply(code, ehr, uid) {
+  return [code, { __raw: "", type: "application/json", location: `http://127.0.0.1:${port}${R}/ehr/${ehr}/composition/${uid}` }];
+}
+
+function compositionCommitRoutes(req, path, body) {
+  const coll = new RegExp(`^${R}/ehr/([^/]+)/composition$`).exec(path);
+  if (coll && req.method === "POST") {
+    if (!/flat/.test(req.headers["content-type"] || "")) return [415, { error: "FLAT media type expected" }];
+    if (!req.headers["openehr-template-id"] || !new URL(req.url, "http://x").searchParams.get("templateId")) return [400, { error: "Template id is missing" }];
+    const uid = `new-${++newComps.n}-0000-4000-8000-000000000000::mock.example.org::1`;
+    flatStore.set(uid.split("::")[0], JSON.parse(body));
+    return commitReply(201, coll[1], uid);
+  }
+  const one = new RegExp(`^${R}/ehr/([^/]+)/composition/([^/:]+)$`).exec(path);
+  if (!one || req.method !== "PUT") return undefined;
+  const ifMatch = (req.headers["if-match"] || "").replaceAll('"', "");
+  if (!ifMatch) return [428, { error: "If-Match header required" }];
+  const cur = flatVersions.get(one[2]) ?? versionOf(ifMatch); // the first edit of a seeded composition is accepted as is
+  if (versionOf(ifMatch) !== cur) return [412, { error: `If-Match ${ifMatch} does not match version ${cur}` }];
+  flatStore.set(one[2], JSON.parse(body));
+  flatVersions.set(one[2], cur + 1);
+  return commitReply(200, one[1], `${one[2]}::${ifMatch.split("::")[1] ?? "mock.example.org"}::${cur + 1}`);
+}
+const flatVersions = new Map();
+
 // The self-contained route groups above, first match wins.
 function vendorRoutes(req, path, get, body) {
-  return templateUploadRoutes(req, path, body) ?? templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? contributionRoutes(req, path) ?? statusRoutes(req, path, get, body) ?? fhirRoutes(req, path) ?? undefined;
+  return compositionCommitRoutes(req, path, body) ?? templateUploadRoutes(req, path, body) ?? templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? contributionRoutes(req, path) ?? statusRoutes(req, path, get, body) ?? fhirRoutes(req, path) ?? undefined;
 }
 
 function writeRoutes(req, path, get, cm, body) {
@@ -413,7 +443,7 @@ function route(req, path, body) {
   const dir = directoryRoute(req, path, get, body);
   if (dir) return dir;
   const cm = new RegExp(`^${R}/ehr/([^/]+)/composition/([^/]+)$`).exec(path);
-  if (cm && get) return [200, /flat/.test(req.headers.accept || "") ? COMPOSITION_FLAT : compositionJson(cm[2])];
+  if (cm && get) return [200, /flat/.test(req.headers.accept || "") ? (flatStore.get(cm[2].split("::")[0]) ?? COMPOSITION_FLAT) : compositionJson(cm[2])];
   const written = writeRoutes(req, path, get, cm, body);
   if (written) return written;
   const stored = storedRoutes(req, path, body);
