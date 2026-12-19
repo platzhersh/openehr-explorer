@@ -107,6 +107,7 @@ function compositionLabel(uid: string): string {
         v-if="!isRoot"
         type="button"
         class="btn-icon-remove"
+        aria-label="Remove this folder"
         data-tooltip="Remove this folder"
         @click="handleRemoveSelf"
       >
@@ -139,6 +140,7 @@ function compositionLabel(uid: string): string {
         <button
           type="button"
           class="btn-icon-remove"
+          aria-label="Remove item"
           data-tooltip="Remove item"
           @click="handleRemoveItem(item.key)"
         >

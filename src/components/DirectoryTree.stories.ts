@@ -99,7 +99,9 @@ export const ArrowKeyNavigation: Story = {
     const records = await canvas.findByRole("button", { name: /patient records/i });
     const year = canvas.getByRole("button", { name: /2026/ });
     const august = canvas.getByRole("button", { name: /august/i });
-    const composition = canvas.getByTitle("Open composition");
+    const composition = canvasElement.querySelector<HTMLElement>(
+      '[data-tooltip="Open composition"]',
+    )!;
 
     const rows = [records, year, august, composition];
     await expect(rows.filter((r) => r.tabIndex === 0)).toEqual([records]);

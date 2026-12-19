@@ -138,7 +138,13 @@ useModalDialog(dialogRef);
   >
     <div class="dialog-header">
       <h2 id="terminology-modal-title">Describe code</h2>
-      <button type="button" class="close-btn" data-tooltip="Close" @click="handleClose">
+      <button
+        type="button"
+        class="close-btn"
+        aria-label="Close"
+        data-tooltip="Close"
+        @click="handleClose"
+      >
         &times;
       </button>
     </div>

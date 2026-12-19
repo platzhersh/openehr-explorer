@@ -281,6 +281,7 @@ function doClear() {
         <button
           type="button"
           class="tour-trigger-btn"
+          aria-label="Take a tour of the Request Inspector"
           data-tooltip="Take a tour of the Request Inspector"
           @click="replayTour"
         >
@@ -318,6 +319,7 @@ function doClear() {
             type="button"
             class="state-btn"
             :class="{ active: drawerState === option.state }"
+            :aria-label="option.label"
             :data-tooltip="option.label"
             :aria-pressed="drawerState === option.state"
             @click="setDrawerState(option.state)"

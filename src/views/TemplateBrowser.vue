@@ -872,6 +872,7 @@ usePaletteCommands(() => {
                 class="help-toggle"
                 :class="{ active: showBoundConceptsHelp }"
                 @click="showBoundConceptsHelp = !showBoundConceptsHelp"
+                aria-label="What are bound concepts?"
                 data-tooltip="What are bound concepts?"
               >
                 ?

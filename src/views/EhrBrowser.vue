@@ -1622,6 +1622,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
             type="button"
             class="clear-btn"
             @click="clearSearch"
+            aria-label="Clear search"
             data-tooltip="Clear search"
           >
             &times;
@@ -1660,6 +1661,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
               type="button"
               class="chip-remove"
               @click="removeFilterChip(chip.key)"
+              :aria-label="`Remove filter: ${chip.label}`"
               :data-tooltip="`Remove filter: ${chip.label}`"
             >
               &times;

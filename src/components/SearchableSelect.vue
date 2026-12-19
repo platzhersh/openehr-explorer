@@ -228,6 +228,7 @@ onUnmounted(() => {
         v-if="clearable && selectedOption && !disabled"
         type="button"
         class="searchable-select-clear"
+        aria-label="Clear selection"
         data-tooltip="Clear selection"
         @click="clearSelection"
       >
