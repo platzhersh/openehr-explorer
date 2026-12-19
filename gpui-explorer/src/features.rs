@@ -90,6 +90,7 @@ pub struct State {
     pub versions_loading: bool,
     pub confirm_delete_comp: bool,
     pub ehr_form: Option<EhrForm>,
+    pub paths: super::flat_paths::PathsUi,
     pub upload: Option<super::template_upload::TplUpload>,
     pub status_form: Option<super::status_edit::StatusForm>,
     /// The EHR Filters form (shown in the detail pane, like the create form).
@@ -184,6 +185,7 @@ impl State {
             versions_loading: false,
             confirm_delete_comp: false,
             ehr_form: None,
+            paths: super::flat_paths::PathsUi::new(),
             upload: None,
             status_form: None,
             filter_form: None,
