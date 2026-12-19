@@ -1642,6 +1642,10 @@ impl Explorer {
         self.comp_flat_err = None;
         self.comp_json_loading = false;
         self.comp_flat_loading = false;
+        self.x.comp_state = None;
+        self.x.comp_state_err = None;
+        self.x.restoring = None;
+        self.x.viewing_uid = None;
     }
 
     fn json_lines(v: &serde_json::Value) -> Vec<SharedString> {
@@ -1671,10 +1675,12 @@ impl Explorer {
         self.comp_req += 1;
         let req = self.comp_req;
         self.comp_sel = Some(i);
+        self.x.viewing_uid = Some(c.uid.clone());
         self.x.confirm_delete_comp = false;
         self.comp_json_err = None;
         self.comp_flat_err = None;
         self.load_versions(cx);
+        self.load_comp_state(cx);
         let Some(server) = self.server.clone() else {
             let (j, f) = Self::demo_composition(&c);
             self.comp_json = Self::json_lines(&j);
@@ -1691,13 +1697,17 @@ impl Explorer {
         // Two independent requests: JSON shows as soon as it arrives, and FLAT (optional per server/template)
         // reports its own error without blocking or failing the other.
         let (s2, e2, u2) = (server.clone(), ehr.clone(), uid.clone());
+        let (row, uid_for_row) = (i, uid.clone());
         self.spawn_net(cx, async move { server.composition(&ehr, &uid).await }, move |this, res, _cx| {
             if this.comp_req != req {
                 return;
             }
             this.comp_json_loading = false;
             match res {
-                Ok(v) => this.comp_json = Self::json_lines(&v),
+                Ok(v) => {
+                    this.refresh_comp_row(row, &uid_for_row, &v);
+                    this.comp_json = Self::json_lines(&v);
+                }
                 Err(e) => this.comp_json_err = Some(e.into()),
             }
         });
@@ -2029,11 +2039,12 @@ impl Explorer {
                             .flex_col()
                             .gap_1()
                             .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(c.name))
-                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(if c.uid.is_empty() { c.template.clone() } else { c.uid.clone() }))
+                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(match &self.x.viewing_uid { Some(u) if !u.is_empty() => u.clone(), _ if c.uid.is_empty() => c.template.clone(), _ => c.uid.clone() }))
                             .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
                     )
                     .child(div().flex().items_center().gap_3().child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx))),
             )
+            .children(self.composition_state_banner(cx))
             .child(tabs)
             .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(body))
     }
@@ -2813,6 +2824,7 @@ impl Explorer {
                 }
                 div()
                     .flex_1()
+                    .min_w_0()
                     .p_6()
                     .flex()
                     .flex_col()

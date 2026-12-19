@@ -125,6 +125,27 @@ function altFormats(path) {
   return undefined;
 }
 
+// EHR_STATUS (latest + specific version) and its revision history.
+function statusRoutes(path, get) {
+  if (!get) return null;
+  const statusBody = (ehr, n, queryable) => ({ _type: "EHR_STATUS", archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1", name: { _type: "DV_TEXT", value: "EHR Status" },
+    uid: { _type: "OBJECT_VERSION_ID", value: `${ehr}::mock.example.org::${n}` },
+    subject: { external_ref: { id: { _type: "HIER_OBJECT_ID", value: "patient-0042" }, namespace: "mock-ns", type: "PERSON" } },
+    is_queryable: queryable, is_modifiable: false });
+  const sm = new RegExp(`^${R}/ehr/([^/]+)/ehr_status(?:/([^/]+))?$`).exec(path);
+  if (sm) {
+    const n = sm[2] ? Number(sm[2].split("::").pop()) : 2;
+    return [200, statusBody(sm[1], n, n !== 1)];
+  }
+  const hm = new RegExp(`^${R}/ehr/([^/]+)/versioned_ehr_status/revision_history$`).exec(path);
+  if (!hm) return null;
+  const ehr = hm[1];
+  return [200, [
+    { version_id: { value: `${ehr}::mock.example.org::2` }, preceding_version_uid: `${ehr}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Made queryable" } }] },
+    { version_id: { value: `${ehr}::mock.example.org::1` }, audits: [{ change_type: { value: "creation" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-20T09:15:00Z" } }] },
+  ]];
+}
+
 // Writes + versions (used by the GPUI port): revision history, EHR create, composition/EHR delete (incl. EHRBase admin).
 // Template admin APIs (delete: EHRBase + Better; retire/unretire: Better). Deleted templates disappear from the list; the
 // template "IDCR - Problem List.v1" answers 409 ("still used") so the error path can be tried. Reset on restart.
@@ -143,14 +164,27 @@ function templateAdminRoutes(req, path) {
   return [405, { error: "method not allowed" }];
 }
 
+// Better Platform composition API (meta/restore): every composition starts "deleted" until it is restored (MOCK_BETTER=1 not needed,
+// the routes only exist outside the openEHR root). In-memory state, reset on restart.
+const restored = new Set();
+function betterRoutes(req, path) {
+  const bm = /^\/rest\/v1\/composition\/([^/]+)\/(meta|restore)$/.exec(path);
+  if (!bm) return undefined;
+  const base = bm[1].split("::")[0];
+  if (bm[2] === "meta" && req.method === "GET") return restored.has(base)
+    ? [200, { compositionUid: `${base}::mock.example.org::4`, deleted: false }]
+    : [200, { compositionUid: `${base}::mock.example.org::3`, deleted: true }];
+  if (bm[2] === "restore" && req.method === "PUT") { restored.add(base); return [200, { compositionUid: `${base}::mock.example.org::4` }]; }
+  return [404, { error: "not found" }];
+}
+
 function writeRoutes(req, path, get, cm) {
   const adminTpl = templateAdminRoutes(req, path);
   if (adminTpl) return adminTpl;
-  const sm = new RegExp(`^${R}/ehr/([^/]+)/ehr_status$`).exec(path);
-  if (sm && get) return [200, { _type: "EHR_STATUS", archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1", name: { _type: "DV_TEXT", value: "EHR Status" },
-    uid: { _type: "OBJECT_VERSION_ID", value: `${sm[1]}::mock.example.org::1` },
-    subject: { external_ref: { id: { _type: "HIER_OBJECT_ID", value: "patient-0042" }, namespace: "mock-ns", type: "PERSON" } },
-    is_queryable: true, is_modifiable: false }];
+  const better = betterRoutes(req, path);
+  if (better) return better;
+  const st = statusRoutes(path, get);
+  if (st) return st;
   const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
   if (vm && get) return [200, [
     { version_id: { value: `${vm[2]}::mock.example.org::2` }, preceding_version_uid: `${vm[2]}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Corrected value" } }] },
