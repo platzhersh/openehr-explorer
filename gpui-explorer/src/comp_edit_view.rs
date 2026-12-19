@@ -157,7 +157,7 @@ impl Explorer {
     }
 
     /// Pick a template for a new composition and load its example FLAT document.
-    fn compose_pick_template(&mut self, template_id: String, cx: &mut Context<Self>) {
+    pub(crate) fn compose_pick_template(&mut self, template_id: String, cx: &mut Context<Self>) {
         let Some(ce) = self.x.compose.as_mut() else { return };
         ce.template_id = template_id.clone();
         let Some(server) = self.server.clone() else {

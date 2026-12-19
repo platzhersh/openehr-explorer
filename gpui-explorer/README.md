@@ -404,3 +404,16 @@ dot) with hover labels, like the Tauri app. The choice is remembered across laun
 ![Collapsed sidebar](screenshots/gpui-sidebar-rail.png)
 ![Expanded sidebar](screenshots/gpui-sidebar-expanded.png)
 
+## Command palette
+
+**Ctrl/Cmd+K** opens the palette: type to filter (the Tauri matcher: prefix, word-start, substring and subsequence scores; every word must
+match the label or a keyword), Up/Down to move, Enter to run, Esc to close. Commands: go to any screen, search EHRs, open an EHR or template
+by ID, new composition from a template, run a saved query, switch server, add server, test the connection, toggle the sidebar, toggle or clear
+the Request Inspector, open the documentation. Commands that need a value turn the input into a prompt (Backspace on an empty one goes back);
+"Run saved query", "Switch server" and "New composition" turn it into a filterable list. The list and matcher are `src/palette.rs`
+(unit-tested), the overlay is `src/palette_view.rs`. Not ported: the tour, What's New and update commands, which belong to the skipped
+shell features.
+
+![Command palette](screenshots/gpui-palette.png)
+![Template pick](screenshots/gpui-palette-pick.png)
+

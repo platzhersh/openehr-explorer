@@ -178,6 +178,14 @@ impl Explorer {
         };
     }
 
+    /// "Clear Request Inspector history" from the command palette: open the drawer on its confirmation, like the Clear button.
+    pub(crate) fn inspector_request_clear(&mut self) {
+        if self.inspector.drawer == Drawer::Collapsed {
+            self.inspector.drawer = Drawer::Half;
+        }
+        self.inspector.confirm_clear = true;
+    }
+
     pub(crate) fn inspector_open(&mut self, to: Drawer) {
         self.inspector.drawer = to;
     }
