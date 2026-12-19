@@ -6,8 +6,26 @@ use super::{
     opt_meta,
     btn, is_inspector_shortcut, net, px, rgb, saved_queries, uniform_list, export, highlight, inspector_ui, AqlTable, ClipboardItem, Context, Div, ElementId, Ehr, Explorer, Field,
     FluentBuilder, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, ParentElement, Range, ScrollStrategy, SharedString, Stateful, StatefulInteractiveElement, Styled, UniformListScrollHandle, View, Window,
-    div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT,
+    div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT, TEXT2,
 };
+
+/// A template lifecycle action awaiting confirmation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TplAction {
+    Delete,
+    Retire,
+    Unretire,
+}
+
+impl TplAction {
+    fn question(self) -> &'static str {
+        match self {
+            TplAction::Delete => "Delete this template permanently?",
+            TplAction::Retire => "Retire this template?",
+            TplAction::Unretire => "Unretire this template?",
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TplTab {
@@ -39,6 +57,19 @@ pub struct State {
     pub ex_scroll: UniformListScrollHandle,
     pub opt_meta: Option<opt_meta::OptMeta>,
     pub opt_tech_open: bool,
+    /// Template tag filter box (Better Platform only; `None` elsewhere).
+    pub tag_filter: Option<Field>,
+    /// The unfiltered template list while a tag filter is applied (`templates` then holds the matching subset).
+    pub tpl_all: Option<Vec<super::Template>>,
+    pub tag_active: Option<String>,
+    pub tag_busy: bool,
+    pub tag_err: Option<SharedString>,
+    pub tag_req: u64,
+    /// Tags of the selected template (name to values).
+    pub tpl_tags: std::collections::BTreeMap<String, Vec<String>>,
+    pub tpl_tags_err: Option<SharedString>,
+    /// Template id + action the confirmation row is asking about (a different selection never inherits it).
+    pub confirm_tpl: Option<(TplAction, String)>,
     pub saved: Vec<saved_queries::SavedQuery>,
     pub saved_open: bool,
     pub save_name: Option<Field>,
@@ -64,7 +95,25 @@ pub struct State {
     pub status_json: Vec<SharedString>,
     pub status_err: Option<SharedString>,
     pub status_loading: bool,
-    pub status_raw: bool,
+    pub comp_state: Option<net::CompositionState>,
+    pub comp_state_err: Option<SharedString>,
+    /// `comp_req` of the composition whose restore is in flight (a restore only counts as busy for that open composition).
+    pub restoring: Option<u64>,
+    /// Uid of the version the viewer actually loaded (the list row's uid can change under an open viewer).
+    pub viewing_uid: Option<SharedString>,
+    pub status_tab: StatusTab,
+    pub status_hist: Vec<net::VersionRow>,
+    pub status_hist_err: Option<SharedString>,
+    pub status_hist_loading: bool,
+    /// Version id currently shown instead of the latest status.
+    pub status_viewing: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum StatusTab {
+    Summary,
+    Json,
+    History,
 }
 
 impl State {
@@ -79,6 +128,15 @@ impl State {
             ex_scroll: UniformListScrollHandle::new(),
             opt_meta: None,
             opt_tech_open: false,
+            tag_filter: None,
+            tpl_all: None,
+            tag_active: None,
+            tag_busy: false,
+            tag_err: None,
+            tag_req: 0,
+            tpl_tags: Default::default(),
+            tpl_tags_err: None,
+            confirm_tpl: None,
             saved: saved_queries::load_from(&saved_queries::path()).unwrap_or_default(),
             saved_open: false,
             save_name: None,
@@ -87,7 +145,15 @@ impl State {
             status_json: Vec::new(),
             status_err: None,
             status_loading: false,
-            status_raw: false,
+            comp_state: None,
+            comp_state_err: None,
+            restoring: None,
+            viewing_uid: None,
+            status_tab: StatusTab::Summary,
+            status_hist: Vec::new(),
+            status_hist_err: None,
+            status_hist_loading: false,
+            status_viewing: None,
             versions: Vec::new(),
             versions_err: None,
             versions_loading: false,
@@ -376,7 +442,26 @@ impl Explorer {
         self.x.status_json.clear();
         self.x.status_err = None;
         self.x.status_loading = false;
-        self.x.status_raw = false;
+        self.x.status_tab = StatusTab::Summary;
+        self.x.status_hist.clear();
+        self.x.status_hist_err = None;
+        self.x.status_hist_loading = false;
+        self.x.status_viewing = None;
+    }
+
+    fn demo_status(e: &Ehr, n: u32) -> serde_json::Value {
+        serde_json::json!({
+            "_type": "EHR_STATUS", "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
+            "name": { "_type": "DV_TEXT", "value": "EHR Status" },
+            "uid": { "_type": "OBJECT_VERSION_ID", "value": format!("{}::local.demo.org::{n}", e.id) },
+            "subject": { "external_ref": { "id": { "_type": "HIER_OBJECT_ID", "value": e.subject.clone().map(|s| s.to_string()).unwrap_or_default() }, "namespace": "demo", "type": "PERSON" } },
+            "is_queryable": n > 1, "is_modifiable": true,
+        })
+    }
+
+    fn set_status(&mut self, v: &serde_json::Value) {
+        self.x.status = Some(net::parse_ehr_status(v));
+        self.x.status_json = Self::json_lines(v);
     }
 
     /// Fetch the EHR_STATUS of the EHR that was just selected (stale answers are dropped via `ehr_req`).
@@ -384,15 +469,7 @@ impl Explorer {
         self.reset_status();
         let Some(e) = self.selected_ehr_ref().cloned() else { return };
         let Some(server) = self.server.clone() else {
-            let v = serde_json::json!({
-                "_type": "EHR_STATUS", "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-                "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-                "uid": { "_type": "OBJECT_VERSION_ID", "value": format!("{}::local.demo.org::1", e.id) },
-                "subject": { "external_ref": { "id": { "_type": "HIER_OBJECT_ID", "value": e.subject.clone().map(|s| s.to_string()).unwrap_or_default() }, "namespace": "demo", "type": "PERSON" } },
-                "is_queryable": true, "is_modifiable": true,
-            });
-            self.x.status = Some(net::parse_ehr_status(&v));
-            self.x.status_json = Self::json_lines(&v);
+            self.set_status(&Self::demo_status(&e, 2));
             return;
         };
         self.x.status_loading = true;
@@ -404,57 +481,305 @@ impl Explorer {
             }
             this.x.status_loading = false;
             match res {
-                Ok(Some(v)) => {
-                    this.x.status = Some(net::parse_ehr_status(&v));
-                    this.x.status_json = Self::json_lines(&v);
-                }
+                Ok(Some(v)) => this.set_status(&v),
                 Ok(None) => {}
                 Err(e) => this.x.status_err = Some(e.into()),
             }
         });
     }
 
-    pub fn ehr_status_card(&self, cx: &mut Context<Self>) -> Div {
-        let title = div().flex().items_center().justify_between().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("EHR Status"));
-        let card = div().flex().flex_col().gap_2().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER));
-        let note = |t: String, c: u32| card_note(t, c);
-        if self.x.status_loading {
-            return div().flex().flex_col().gap_2().child(title).child(card.child(note("Loading…".into(), MUTED)));
-        }
-        if let Some(e) = &self.x.status_err {
-            return div().flex().flex_col().gap_2().child(title).child(card.child(note(format!("EHR status unavailable: {e}"), 0xff7b7b)));
-        }
-        let Some(s) = &self.x.status else {
-            return div().flex().flex_col().gap_2().child(title).child(card.child(note("The server has no EHR_STATUS for this EHR.".into(), MUTED)));
+    /// Fetch the status revision history (on first opening of the History tab).
+    fn load_status_history(&mut self, cx: &mut Context<Self>) {
+        self.x.status_hist.clear();
+        self.x.status_hist_err = None;
+        let Some(e) = self.selected_ehr_ref().cloned() else { return };
+        let Some(server) = self.server.clone() else {
+            let mk = |n: u32, ct: &str, d: Option<&str>, t: &str| net::VersionRow {
+                version_id: format!("{}::local.demo.org::{n}", e.id),
+                preceding: (n > 1).then(|| format!("{}::local.demo.org::{}", e.id, n - 1)),
+                change_type: Some(ct.into()),
+                committer: Some("Dr. A. Kessler".into()),
+                time_committed: Some(t.into()),
+                description: d.map(String::from),
+            };
+            self.x.status_hist = vec![mk(2, "modification", Some("Made queryable"), "2026-08-21T10:00:00Z"), mk(1, "creation", None, "2026-08-20T09:15:00Z")];
+            return;
         };
+        self.x.status_hist_loading = true;
+        let req = self.ehr_req;
+        let id = e.id.to_string();
+        self.spawn_net(cx, async move { server.ehr_status_versions(&id).await }, move |this, res, _cx| {
+            if this.ehr_req != req {
+                return;
+            }
+            this.x.status_hist_loading = false;
+            match res {
+                Ok(v) => this.x.status_hist = v,
+                Err(e) => this.x.status_hist_err = Some(e.into()),
+            }
+        });
+    }
+
+    /// Show a historical version of the status (`None` = back to the latest one).
+    fn view_status_version(&mut self, version: Option<String>, cx: &mut Context<Self>) {
+        let Some(version) = version else {
+            self.x.status_tab = StatusTab::Summary;
+            self.load_ehr_status(cx);
+            return;
+        };
+        let Some(e) = self.selected_ehr_ref().cloned() else { return };
+        self.x.status_viewing = Some(version.clone());
+        self.x.status_tab = StatusTab::Summary;
+        self.x.status_err = None;
+        let Some(server) = self.server.clone() else {
+            let n: u32 = version.rsplit("::").next().and_then(|n| n.parse().ok()).unwrap_or(1);
+            self.set_status(&Self::demo_status(&e, n));
+            return;
+        };
+        self.x.status_loading = true;
+        let req = self.ehr_req;
+        let id = e.id.to_string();
+        self.spawn_net(cx, async move { server.ehr_status_at(&id, Some(&version)).await }, move |this, res, _cx| {
+            if this.ehr_req != req {
+                return;
+            }
+            this.x.status_loading = false;
+            match res {
+                Ok(Some(v)) => this.set_status(&v),
+                Ok(None) => {
+                    this.x.status = None;
+                    this.x.status_json.clear();
+                }
+                Err(e) => this.x.status_err = Some(e.into()),
+            }
+        });
+    }
+
+    fn history_row(&self, i: usize, latest: usize, v: &net::VersionRow, cx: &mut Context<Self>) -> Stateful<Div> {
+        let id = v.version_id.clone();
+        let shown = self.x.status_viewing.as_deref() == Some(id.as_str()) || (self.x.status_viewing.is_none() && i == latest);
+        let cell = |w: f32, t: String| div().w(px(w)).flex_none().px_2().whitespace_nowrap().text_ellipsis().overflow_hidden().child(t);
+        let short = v.version_id.split_once("::").map_or(v.version_id.as_str(), |(_, rest)| rest);
+        let label = if i == latest { format!("{short}  (latest)") } else { short.to_string() };
+        let dash = |o: &Option<String>| o.clone().unwrap_or_else(|| "—".into());
+        div()
+            .id(("status-ver", i))
+            .flex()
+            .w_full()
+            .overflow_hidden()
+            .h(px(30.))
+            .items_center()
+            .rounded(px(4.))
+            .cursor_pointer()
+            .text_size(px(12.))
+            .text_color(rgb(TEXT))
+            .bg(rgb(if shown { BG3 } else { SURFACE }))
+            .hover(|s| s.bg(rgb(BG3)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.view_status_version(Some(id.clone()), cx);
+                cx.notify();
+            }))
+            .child(div().flex_1().min_w_0().px_2().whitespace_nowrap().text_ellipsis().overflow_hidden().font_family(MONO).child(label))
+            .child(cell(100., dash(&v.change_type)))
+            .child(cell(130., dash(&v.committer)))
+            .child(cell(170., dash(&v.time_committed)))
+    }
+
+    fn history_body(&self, cx: &mut Context<Self>) -> Div {
+        if self.x.status_hist_loading {
+            return card_note("Loading…".into(), MUTED);
+        }
+        if let Some(e) = &self.x.status_hist_err {
+            return card_note(format!("Version history unavailable: {e}"), 0xff7b7b);
+        }
+        if self.x.status_hist.is_empty() {
+            return card_note("The server reported no versions.".into(), MUTED);
+        }
+        let latest = net::latest_version_index(&self.x.status_hist);
+        let mut col = div().flex().flex_col().gap_1().w_full().min_w_0();
+        for (i, v) in self.x.status_hist.iter().enumerate() {
+            col = col.child(self.history_row(i, latest, v, cx));
+        }
+        col.child(card_note("Click a version to view it.".into(), MUTED))
+    }
+
+    fn status_tabs(&self, cx: &mut Context<Self>) -> Div {
+        let tab = self.x.status_tab;
+        div().flex().gap_2()
+            .child(btn("status-tab-summary", "Summary", tab == StatusTab::Summary, cx.listener(|this, _, _, cx| {
+                this.x.status_tab = StatusTab::Summary;
+                cx.notify();
+            })))
+            .child(btn("status-tab-json", "JSON", tab == StatusTab::Json, cx.listener(|this, _, _, cx| {
+                this.x.status_tab = StatusTab::Json;
+                cx.notify();
+            })))
+            .child(btn("status-tab-history", "History", tab == StatusTab::History, cx.listener(|this, _, _, cx| {
+                this.x.status_tab = StatusTab::History;
+                if this.x.status_hist.is_empty() && !this.x.status_hist_loading {
+                    this.load_status_history(cx);
+                }
+                cx.notify();
+            })))
+    }
+
+    /// Summary / JSON body of the status card once a status is loaded.
+    fn status_loaded_body(&self, s: &net::EhrStatusSummary, cx: &mut Context<Self>) -> Div {
         let kv = |k: &'static str, v: String| {
             div().flex().gap_3().child(div().w(px(130.)).flex_none().text_size(px(13.)).text_color(rgb(MUTED)).child(k)).child(div().text_size(px(13.)).font_family(MONO).text_color(rgb(TEXT)).child(v))
         };
         let flag = |b: Option<bool>| b.map_or("—".to_string(), |b| b.to_string());
-        let raw = self.x.status_raw;
-        let toggle = btn("status-raw", if raw { "Summary" } else { "JSON" }, false, cx.listener(|this, _, _, cx| {
-            this.x.status_raw = !this.x.status_raw;
-            cx.notify();
-        }));
-        let body = if raw {
-            let mut col = div().flex().flex_col().font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT));
-            for l in &self.x.status_json {
-                col = col.child(div().child(l.clone()));
-            }
-            col
+        let dash = |o: &Option<String>| o.clone().unwrap_or_else(|| "—".into());
+        let mut body = div().flex().flex_col().gap_1();
+        if let Some(v) = &self.x.status_viewing {
+            body = body.child(
+                div().flex().items_center().gap_3().pb_1().text_size(px(12.)).text_color(rgb(TEXT2))
+                    .child(format!("Viewing version {v}"))
+                    .child(btn("status-latest", "Back to latest", true, cx.listener(|this, _, _, cx| {
+                        this.view_status_version(None, cx);
+                        cx.notify();
+                    }))),
+            );
+        }
+        if self.x.status_tab == StatusTab::Json {
+            let col = self.x.status_json.iter().fold(div().flex().flex_col().font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)), |col, l| col.child(div().child(l.clone())));
+            return body.child(col);
+        }
+        body.child(kv("Status UID", dash(&s.uid)))
+            .child(kv("Subject ID", dash(&s.subject_id)))
+            .child(kv("Namespace", dash(&s.subject_namespace)))
+            .child(kv("Queryable", flag(s.is_queryable)))
+            .child(kv("Modifiable", flag(s.is_modifiable)))
+            .child(kv("Archetype node", dash(&s.archetype_node_id)))
+    }
+
+    pub fn ehr_status_card(&self, cx: &mut Context<Self>) -> Div {
+        let title = div().flex().items_center().justify_between().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("EHR Status")).child(self.status_tabs(cx));
+        let card = div().flex().flex_col().gap_2().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden();
+        let body = if self.x.status_tab == StatusTab::History {
+            self.history_body(cx)
+        } else if self.x.status_loading {
+            card_note("Loading…".into(), MUTED)
+        } else if let Some(e) = &self.x.status_err {
+            card_note(format!("EHR status unavailable: {e}"), 0xff7b7b)
+        } else if let Some(s) = &self.x.status {
+            self.status_loaded_body(s, cx)
         } else {
-            div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(kv("Status UID", s.uid.clone().unwrap_or_else(|| "—".into())))
-                .child(kv("Subject ID", s.subject_id.clone().unwrap_or_else(|| "—".into())))
-                .child(kv("Namespace", s.subject_namespace.clone().unwrap_or_else(|| "—".into())))
-                .child(kv("Queryable", flag(s.is_queryable)))
-                .child(kv("Modifiable", flag(s.is_modifiable)))
-                .child(kv("Archetype node", s.archetype_node_id.clone().unwrap_or_else(|| "—".into())))
+            card_note("The server has no EHR_STATUS for this EHR.".into(), MUTED)
         };
-        div().flex().flex_col().gap_2().child(title.child(toggle)).child(card.child(body))
+        div().flex().flex_col().gap_2().child(title).child(card.child(body))
+    }
+
+    // ---- composition state banner + restore (Better Platform) ---------------------------------------
+
+    /// Ask the server whether the open composition is deleted / superseded (Better Platform only; other types have no such call).
+    pub fn load_comp_state(&mut self, cx: &mut Context<Self>) {
+        self.x.comp_state = None;
+        self.x.comp_state_err = None;
+        let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else { return };
+        let Some(server) = self.server.clone() else { return };
+        let req = self.comp_req;
+        let uid = c.uid.to_string();
+        self.spawn_net(cx, async move { server.composition_state(&uid).await }, move |this, res, _cx| {
+            if this.comp_req != req {
+                return;
+            }
+            match res {
+                Ok(state) => this.x.comp_state = state,
+                Err(e) => this.x.comp_state_err = Some(e.into()),
+            }
+        });
+    }
+
+    /// Keep the listed row in step with the version that was actually loaded (name, composer and start time can differ
+    /// between versions, e.g. after "View latest"). Uses the same fields the list query selects.
+    pub fn refresh_comp_row(&mut self, i: usize, uid: &str, v: &serde_json::Value) {
+        let text = |p: &[&str]| p.iter().try_fold(v, |n, k| n.get(*k)).and_then(|n| n.as_str()).map(String::from);
+        if let Some(c) = self.comps.get_mut(i).filter(|c| c.uid.as_ref() == uid) {
+            if let Some(t) = text(&["name", "value"]) { c.name = t.into(); }
+            if let Some(t) = text(&["composer", "name"]) { c.composer = t.into(); }
+            if let Some(t) = text(&["context", "start_time", "value"]) { c.committed = t.into(); }
+        }
+    }
+
+    /// Re-open the composition under a different version uid (after a restore, or "view latest").
+    fn reopen_composition_as(&mut self, uid: String, cx: &mut Context<Self>) {
+        let Some(i) = self.comp_sel else { return };
+        if let Some(c) = self.comps.get_mut(i) {
+            c.uid = uid.into();
+        }
+        self.open_composition(i, cx);
+    }
+
+    fn restore_open_composition(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.x.comp_state.clone() else { return };
+        let Some(server) = self.server.clone() else { return };
+        let req = self.comp_req;
+        if self.x.restoring == Some(req) {
+            return;
+        }
+        self.x.restoring = Some(req);
+        self.x.comp_state_err = None;
+        // The listed row that holds the superseded uid; matched by uid so it still resolves if the user navigated away.
+        let old_uid = self.comp_sel.and_then(|i| self.comps.get(i)).map(|c| c.uid.clone());
+        self.analytics.track("composition_restored", None);
+        self.spawn_net(cx, async move { server.restore_composition(&state.latest_uid).await }, move |this, res, cx| {
+            // Only the restore that owns the flag may clear it (a newer restore for another composition keeps its own).
+            if this.x.restoring == Some(req) {
+                this.x.restoring = None;
+            }
+            if let (Ok(new_uid), Some(old)) = (&res, &old_uid) {
+                if let Some(row) = this.comps.iter_mut().find(|c| &c.uid == old) {
+                    row.uid = new_uid.clone().into();
+                }
+            }
+            match res {
+                Ok(new_uid) if this.comp_req == req && this.view == View::Composition => {
+                    this.notify_ok("Composition restored");
+                    this.reopen_composition_as(new_uid, cx);
+                }
+                Ok(_) => this.notify_ok("Composition restored"),
+                Err(e) if this.comp_req == req => this.x.comp_state_err = Some(e.into()),
+                Err(e) => this.notify_err(e),
+            }
+        });
+    }
+
+    /// Banner above the composition tabs: "Deleted" (with Restore) or "Not latest version" (with View latest).
+    pub fn composition_state_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let Some(st) = self.x.comp_state.as_ref() else {
+            // The metadata lookup itself failed: say so instead of silently showing no banner.
+            let e = self.x.comp_state_err.as_ref()?;
+            return Some(div().px_3().py_2().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).text_size(px(13.)).text_color(rgb(0xff7b7b)).child(format!("Composition state unavailable: {e}")));
+        };
+        if !st.deleted && st.is_latest {
+            return None;
+        }
+        let badge = |t: &'static str| div().px_2().py(px(2.)).rounded(px(4.)).bg(rgb(BG3)).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(t);
+        let mut row = div().flex().flex_wrap().items_center().gap_2().px_3().py_2().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).text_size(px(13.)).text_color(rgb(TEXT2));
+        if st.deleted {
+            row = row.child(badge("Deleted"));
+        }
+        if !st.is_latest {
+            row = row.child(badge("Not latest version"));
+        }
+        row = row.child(if st.deleted { "This composition has been deleted. Restoring it creates a new version." } else { "A newer version of this composition exists." });
+        row = if st.deleted {
+            row.child(btn("comp-restore", if self.x.restoring == Some(self.comp_req) { "Restoring…" } else { "Restore" }, true, cx.listener(|this, _, _, cx| {
+                this.restore_open_composition(cx);
+                cx.notify();
+            })))
+        } else {
+            let latest = st.latest_uid.clone();
+            row.child(btn("comp-latest", "View latest version", true, cx.listener(move |this, _, _, cx| {
+                this.reopen_composition_as(latest.clone(), cx);
+                cx.notify();
+            })))
+        };
+        if let Some(e) = &self.x.comp_state_err {
+            row = row.child(div().text_color(rgb(0xff7b7b)).child(e.clone()));
+        }
+        Some(row)
     }
 
     // ---- composition versions + delete ---------------------------------------------------------------
@@ -580,6 +905,10 @@ impl Explorer {
 
     /// Delete button + inline confirmation for the composition header.
     pub fn composition_delete_controls(&self, cx: &mut Context<Self>) -> Div {
+        // A deleted composition can only be restored, not deleted again.
+        if self.x.comp_state.as_ref().is_some_and(|s| s.deleted) {
+            return div();
+        }
         if self.x.confirm_delete_comp {
             div()
                 .flex()
@@ -600,6 +929,264 @@ impl Explorer {
                 cx.notify();
             })))
         }
+    }
+
+    // ---- template tags (Better Platform) -------------------------------------------------------------
+
+    /// Called after the template list was (re)loaded: the filter box exists only where the server has tags, and a fresh list is unfiltered.
+    pub fn init_tag_filter(&mut self, cx: &mut Context<Self>) {
+        self.x.tpl_all = None;
+        self.x.tag_active = None;
+        self.x.tag_err = None;
+        self.x.tag_busy = false;
+        self.x.tag_req += 1;
+        let supported = self.server.as_ref().is_some_and(|s| s.supports_template_tags());
+        match (supported, self.x.tag_filter.is_some()) {
+            (true, false) => self.x.tag_filter = Some(Field::new(cx, "", false, "Filter by tag, e.g. ward:icu|ward:er & wound")),
+            (false, _) => self.x.tag_filter = None,
+            _ => {}
+        }
+        if let Some(f) = self.x.tag_filter.as_mut() {
+            f.text.clear();
+            f.cursor = 0;
+        }
+    }
+
+    /// Fetch the tags of the selected template (called whenever the selection changes).
+    pub fn load_template_tags(&mut self, cx: &mut Context<Self>) {
+        self.x.tpl_tags.clear();
+        self.x.tpl_tags_err = None;
+        let Some(server) = self.server.clone().filter(|s| s.supports_template_tags()) else { return };
+        let Some(id) = self.templates.get(self.selected_template).map(|t| t.id.to_string()) else { return };
+        let req = self.tmpl_req;
+        self.spawn_net(cx, async move { server.template_tags(&id).await }, move |this, res, _cx| {
+            if this.tmpl_req != req {
+                return;
+            }
+            match res {
+                Ok(t) => this.x.tpl_tags = t,
+                Err(e) => this.x.tpl_tags_err = Some(e.into()),
+            }
+        });
+    }
+
+    fn apply_tag_filter(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = self.x.tag_filter.as_ref().map(|f| f.text.clone()) else { return };
+        let tags = net::parse_tag_filter(&text);
+        if tags.is_empty() {
+            self.clear_tag_filter(cx);
+            return;
+        }
+        let Some(server) = self.server.clone() else { return };
+        self.x.tag_busy = true;
+        self.x.tag_err = None;
+        self.x.tag_req += 1;
+        let req = self.x.tag_req;
+        let shown = tags.join(" & ");
+        self.spawn_net(cx, async move { server.template_ids_by_tags(&tags).await }, move |this, res, cx| {
+            if this.x.tag_req != req {
+                return;
+            }
+            this.x.tag_busy = false;
+            match res {
+                Ok(ids) => {
+                    let all = this.x.tpl_all.take().unwrap_or_else(|| this.templates.clone());
+                    this.templates = all.iter().filter(|t| ids.iter().any(|i| i.as_str() == t.id.as_ref())).cloned().collect();
+                    this.x.tpl_all = Some(all);
+                    this.x.tag_active = Some(shown);
+                    this.reselect_first_template(cx);
+                }
+                Err(e) => this.x.tag_err = Some(e.into()),
+            }
+        });
+    }
+
+    fn clear_tag_filter(&mut self, cx: &mut Context<Self>) {
+        self.x.tag_req += 1;
+        self.x.tag_busy = false;
+        self.x.tag_err = None;
+        self.x.tag_active = None;
+        if let Some(f) = self.x.tag_filter.as_mut() {
+            f.text.clear();
+            f.cursor = 0;
+        }
+        if let Some(all) = self.x.tpl_all.take() {
+            self.templates = all;
+            self.reselect_first_template(cx);
+        }
+    }
+
+    fn reselect_first_template(&mut self, cx: &mut Context<Self>) {
+        self.selected_template = 0;
+        if self.templates.is_empty() {
+            self.tree.clear();
+            self.x.tpl_tags.clear();
+        } else {
+            self.select_template(0, cx);
+        }
+    }
+
+    // ---- template delete / retire / unretire ---------------------------------------------------------
+
+    fn selected_template_id(&self) -> Option<String> {
+        self.templates.get(self.selected_template).map(|t| t.id.to_string())
+    }
+
+    /// Delete / Retire / Unretire buttons for the selected template, with an inline confirmation. Only what the server type supports:
+    /// delete on EHRBase, FerroEHR and Better; retire/unretire on Better. Demo data supports delete (in memory) only.
+    pub fn template_lifecycle_controls(&self, cx: &mut Context<Self>) -> Div {
+        let (can_delete, can_retire) = match &self.server {
+            Some(s) => (s.can_delete_templates(), s.can_retire_templates()),
+            None => (true, false),
+        };
+        let Some(id) = self.selected_template_id() else { return div() };
+        if let Some((action, tid)) = self.x.confirm_tpl.clone().filter(|(_, t)| *t == id) {
+            let _ = tid;
+            return div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().text_size(px(12.)).text_color(rgb(if action == TplAction::Delete { 0xff7b7b } else { TEXT })).child(action.question()))
+                .child(btn("tpl-confirm-yes", if self.x.busy { "Working…" } else { "Confirm" }, true, cx.listener(move |this, _, _, cx| {
+                    this.run_template_action(action, cx);
+                    cx.notify();
+                })))
+                .child(btn("tpl-confirm-no", "Cancel", false, cx.listener(|this, _, _, cx| {
+                    this.x.confirm_tpl = None;
+                    cx.notify();
+                })));
+        }
+        let ask = |id: &'static str, label: &'static str, action: TplAction, cx: &mut Context<Self>| {
+            btn(id, label, false, cx.listener(move |this, _, _, cx| {
+                this.x.confirm_tpl = this.selected_template_id().map(|t| (action, t));
+                cx.notify();
+            }))
+        };
+        let mut row = div().flex().items_center().gap_2();
+        if can_retire {
+            row = row.child(ask("tpl-retire", "Retire", TplAction::Retire, cx)).child(ask("tpl-unretire", "Unretire", TplAction::Unretire, cx));
+        }
+        if can_delete {
+            row = row.child(ask("tpl-delete", "Delete", TplAction::Delete, cx));
+        }
+        row
+    }
+
+    fn run_template_action(&mut self, action: TplAction, cx: &mut Context<Self>) {
+        let Some((_, id)) = self.x.confirm_tpl.take() else { return };
+        let Some(server) = self.server.clone() else {
+            // Demo data: delete from the in-memory list.
+            if action == TplAction::Delete {
+                self.templates.retain(|t| t.id.as_ref() != id.as_str());
+                self.after_template_removed(cx);
+                self.notify_ok(format!("Template {id} deleted (demo data)"));
+            }
+            return;
+        };
+        self.x.busy = true;
+        self.analytics.track("template_lifecycle_changed", Some(serde_json::json!({ "action": match action { TplAction::Delete => "delete", TplAction::Retire => "retire", TplAction::Unretire => "unretire" } })));
+        let s2 = server.clone();
+        self.spawn_net(
+            cx,
+            async move {
+                let msg = match action {
+                    TplAction::Delete => server.delete_template(&id).await?,
+                    TplAction::Retire => server.set_template_retired(&id, false).await?,
+                    TplAction::Unretire => server.set_template_retired(&id, true).await?,
+                };
+                // After a delete the list is re-read, so it reflects what the server really has.
+                let list = if action == TplAction::Delete { Some(s2.list_templates().await) } else { None };
+                Ok::<_, String>((msg, list))
+            },
+            move |this, res, cx| {
+                this.x.busy = false;
+                match res {
+                    Ok((msg, list)) => {
+                        if let Some(Ok(rows)) = list {
+                            this.templates = rows.into_iter().map(|t| super::Template { id: t.id.into(), concept: t.concept.into(), archetype: t.archetype.into() }).collect();
+                            this.after_template_removed(cx);
+                        }
+                        this.notify_ok(msg);
+                    }
+                    Err(e) => this.notify_err(e),
+                }
+            },
+        );
+    }
+
+    /// The selected template is gone: select the first remaining one (or show nothing).
+    fn after_template_removed(&mut self, cx: &mut Context<Self>) {
+        self.selected_template = 0;
+        self.x.confirm_tpl = None;
+        if self.templates.is_empty() {
+            self.tree.clear();
+            self.x.tpl_tags.clear();
+        } else {
+            self.select_template(0, cx);
+        }
+    }
+
+    fn tag_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let ks = &ev.keystroke;
+        if is_inspector_shortcut(ks) {
+            return;
+        }
+        let paste = Self::paste_for(ks, cx);
+        let Some(f) = self.x.tag_filter.as_mut() else { return };
+        if !f.focus.is_focused(window) {
+            return;
+        }
+        match ks.key.as_str() {
+            "enter" => self.apply_tag_filter(cx),
+            "escape" => self.clear_tag_filter(cx),
+            _ => f.handle_key(ks, paste),
+        }
+        cx.notify();
+        cx.stop_propagation();
+    }
+
+    /// The filter box above the template list (nothing where the server has no tags).
+    pub fn tag_filter_bar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let Some(f) = self.x.tag_filter.as_ref() else { return div() };
+        let active = self.x.tag_active.is_some();
+        let go = btn("tag-apply", if self.x.tag_busy { "…" } else { "Filter" }, true, cx.listener(|this, _, _, cx| {
+            this.apply_tag_filter(cx);
+            cx.notify();
+        }));
+        let clear = (active || !f.text.is_empty()).then(|| {
+            btn("tag-clear", "Clear", false, cx.listener(|this, _, _, cx| {
+                this.clear_tag_filter(cx);
+                cx.notify();
+            }))
+        });
+        div()
+            .px_4()
+            .pb_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.tag_key(ev, window, cx)))
+            .child(div().flex().gap_2().child(div().flex_1().min_w_0().child(Self::input_box(f, ElementId::from("tpl-tag-filter"), window))).child(go).children(clear))
+            .children(self.x.tag_err.clone().map(|e| div().text_size(px(12.)).text_color(rgb(0xff7b7b)).child(format!("Tag filter failed: {e}"))))
+            .children(self.x.tag_active.clone().map(|t| {
+                div().text_size(px(12.)).text_color(rgb(TEXT2)).child(format!("Tags: {t} · {} of {} templates", self.templates.len(), self.x.tpl_all.as_ref().map_or(self.templates.len(), |a| a.len())))
+            }))
+    }
+
+    /// `name: v1, v2` chips of the selected template.
+    pub fn template_tag_chips(&self) -> Option<Div> {
+        if self.x.tpl_tags.is_empty() && self.x.tpl_tags_err.is_none() {
+            return None;
+        }
+        let mut row = div().flex().flex_wrap().gap_1();
+        for (name, values) in &self.x.tpl_tags {
+            let text = if values.is_empty() { name.clone() } else { format!("{name}: {}", values.join(", ")) };
+            row = row.child(div().px_2().h(px(22.)).flex().items_center().rounded(px(11.)).bg(rgb(BG3)).text_size(px(11.)).text_color(rgb(PRIMARY)).child(text));
+        }
+        if let Some(e) = &self.x.tpl_tags_err {
+            row = row.child(div().text_size(px(12.)).text_color(rgb(0xff7b7b)).child(format!("Tags unavailable: {e}")));
+        }
+        Some(row)
     }
 
     // ---- EHR create / delete -------------------------------------------------------------------------
@@ -1064,5 +1651,5 @@ fn home_dir() -> std::path::PathBuf {
 }
 
 fn card_note(text: String, color: u32) -> Div {
-    div().text_size(px(13.)).text_color(rgb(color)).child(text)
+    div().text_size(px(13.)).whitespace_nowrap().text_color(rgb(color)).child(text)
 }

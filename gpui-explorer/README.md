@@ -217,7 +217,33 @@ Compared with the Tauri app's views and commands, these were missing and are now
 * **Templates: OPT (XML) tab** (`Accept: application/xml`), pretty-printed and syntax-highlighted with the same XML highlighter as the Request Inspector.
 
 * **EHR: status view.** The EHR detail shows the current EHR_STATUS (`GET /ehr/{id}/ehr_status`; 404 = "no status", as in Tauri):
-  status UID, subject id/namespace, queryable/modifiable and archetype node, with a *JSON* toggle for the raw body.
+  status UID, subject id/namespace, queryable/modifiable and archetype node, with *Summary / JSON / History* tabs. *History* lists
+  `GET /ehr/{id}/versioned_ehr_status/revision_history`; clicking a version loads `GET /ehr/{id}/ehr_status/{version_uid}`
+  ("Viewing version …" with *Back to latest*).
+
+* **Composition: state banner + restore (Better Platform only).** Opening a composition on a `better_platform` profile asks
+  `GET {server root}/rest/v1/composition/{versioned uid}/meta`; a *Deleted* and/or *Not latest version* banner offers **Restore**
+  (`PUT …/{latest uid}/restore`, then the composition reopens as the new version) or **View latest version**, and Delete is hidden
+  for a deleted composition. Other server types have no such call and show no banner. Same URLs as the Tauri backend, which marks
+  them "based on the Better 5.x spec, not verified against a live server" — and neither is this port (only the mock, which
+  gained the routes plus `MOCK_NOAUTH=1`). This port has no deep links, and the composition list is AQL-based (which I expect not to list deleted
+  compositions, unchecked), so the *Deleted* banner is only reachable here when the list is stale or the server still lists it.
+
+* **Templates: delete, retire, unretire.** Buttons in the template header with an inline confirmation, shown only where the server type
+  supports them (same routing as the Tauri `delete_target`/`retire_target`, with the profile's admin credentials, falling back to the normal ones):
+  delete on EHRBase (`DELETE {server root}/rest/admin/template/{id}`), FerroEHR (`{api root}/admin/template/{id}`) and Better
+  (`{server root}/admin/rest/v1/templates/{id}`); retire/unretire on Better only (`PUT …/{id}/retire|unretire`). Refusals use the
+  Tauri wording (e.g. 409 "still used by at least one composition"). After a delete the template list is re-read. Like Tauri, retire and
+  unretire are both offered because the retired state isn't known. Demo data supports delete (in memory) only.
+  Only tried against `bench/mock-cdr.mjs` (admin routes added; "IDCR - Problem List.v1" answers 409); the Better routes are unverified
+  against a live server in the Tauri app too (OEH-132).
+
+* **Templates: tags (Better Platform only).** The selected template's tags show as `name: v1, v2` chips
+  (`GET {server root}/rest/v1/template/tags?templateId=…`). A filter box above the list takes the Tauri syntax (`&` ANDs criteria, `|` inside
+  one means either, e.g. `ward:icu|ward:er & wound`; `parse_tag_filter` is a port of `parseTagFilter`) and narrows the list to the matching
+  ids (`GET …/rest/v1/template?tags=…`, one `tags=` per criterion, 204 = nothing). Enter or *Filter* applies, Esc or *Clear* restores the full list.
+  Other server types have no tags and show no box. Same URLs as the Tauri backend, which marks them unverified against a live server; this port
+  was only tried against the mock (tags routes added with the same AND/OR semantics).
 
 * **Templates: example composition + OPT metadata.** A third *Example* tab fetches an example composition (format JSON / XML / FLAT /
   STRUCTURED, detail required / medium / complete; defaults FLAT + medium like the Tauri composition form) with the Tauri `Accept`
@@ -236,14 +262,24 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![New EHR](screenshots/gpui-new-ehr.png)
 ![Template OPT](screenshots/gpui-template-opt.png)
 ![EHR status](screenshots/gpui-ehr-status-network.png)
+![EHR status history](screenshots/gpui-ehr-status-history.png)
+![EHR status old version](screenshots/gpui-ehr-status-old-version.png)
+![Deleted composition](screenshots/gpui-composition-deleted-restore.png)
+![Restored](screenshots/gpui-composition-restored.png)
+![Not latest](screenshots/gpui-composition-not-latest.png)
+![Template retired](screenshots/gpui-template-retired.png)
+![Template delete refused](screenshots/gpui-template-delete-refused.png)
+![Template deleted](screenshots/gpui-template-deleted.png)
+![Template tags](screenshots/gpui-template-tags.png)
+![Template tag filter](screenshots/gpui-template-tag-filter.png)
 ![OPT metadata](screenshots/gpui-template-opt-technical.png)
 ![Template example](screenshots/gpui-template-example.png)
 ![Example via Better fallback](screenshots/gpui-template-example-better.png)
 
 ### Not ported (still missing vs. the Tauri app)
 
-Composition create/edit form and validation, restore of deleted compositions, composition state banner, contribution viewer;
-EHR status update and status version history (the current EHR_STATUS is shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload,
-delete, retire/unretire, tags; server-side stored queries and query parameters;
+Composition create/edit form and validation, contribution viewer;
+EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload;
+server-side stored queries and query parameters;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.

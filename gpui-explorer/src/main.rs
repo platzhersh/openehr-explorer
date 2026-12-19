@@ -896,6 +896,7 @@ impl Explorer {
         if !problems.is_empty() {
             self.error = Some(problems.join(" — ").into());
         }
+        self.init_tag_filter(cx);
         if !self.templates.is_empty() {
             self.select_template(0, cx);
         }
@@ -968,6 +969,7 @@ impl Explorer {
         // Show nothing (not the previous template's tree) until this template's answer arrives.
         self.tree.clear();
         self.tmpl_req += 1;
+        self.load_template_tags(cx);
         let req = self.tmpl_req;
         self.spawn_net(cx, async move { server.web_template(&id).await }, move |this, res, _cx| {
             if this.tmpl_req != req {
@@ -1643,6 +1645,10 @@ impl Explorer {
         self.comp_flat_err = None;
         self.comp_json_loading = false;
         self.comp_flat_loading = false;
+        self.x.comp_state = None;
+        self.x.comp_state_err = None;
+        self.x.restoring = None;
+        self.x.viewing_uid = None;
     }
 
     fn json_lines(v: &serde_json::Value) -> Vec<SharedString> {
@@ -1672,10 +1678,12 @@ impl Explorer {
         self.comp_req += 1;
         let req = self.comp_req;
         self.comp_sel = Some(i);
+        self.x.viewing_uid = Some(c.uid.clone());
         self.x.confirm_delete_comp = false;
         self.comp_json_err = None;
         self.comp_flat_err = None;
         self.load_versions(cx);
+        self.load_comp_state(cx);
         let Some(server) = self.server.clone() else {
             let (j, f) = Self::demo_composition(&c);
             self.comp_json = Self::json_lines(&j);
@@ -1692,13 +1700,17 @@ impl Explorer {
         // Two independent requests: JSON shows as soon as it arrives, and FLAT (optional per server/template)
         // reports its own error without blocking or failing the other.
         let (s2, e2, u2) = (server.clone(), ehr.clone(), uid.clone());
+        let (row, uid_for_row) = (i, uid.clone());
         self.spawn_net(cx, async move { server.composition(&ehr, &uid).await }, move |this, res, _cx| {
             if this.comp_req != req {
                 return;
             }
             this.comp_json_loading = false;
             match res {
-                Ok(v) => this.comp_json = Self::json_lines(&v),
+                Ok(v) => {
+                    this.refresh_comp_row(row, &uid_for_row, &v);
+                    this.comp_json = Self::json_lines(&v);
+                }
                 Err(e) => this.comp_json_err = Some(e.into()),
             }
         });
@@ -2030,11 +2042,12 @@ impl Explorer {
                             .flex_col()
                             .gap_1()
                             .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(c.name))
-                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(if c.uid.is_empty() { c.template.clone() } else { c.uid.clone() }))
+                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(match &self.x.viewing_uid { Some(u) if !u.is_empty() => u.clone(), _ if c.uid.is_empty() => c.template.clone(), _ => c.uid.clone() }))
                             .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
                     )
                     .child(div().flex().items_center().gap_3().child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx))),
             )
+            .children(self.composition_state_banner(cx))
             .child(tabs)
             .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(body))
     }
@@ -2814,6 +2827,7 @@ impl Explorer {
                 }
                 div()
                     .flex_1()
+                    .min_w_0()
                     .p_6()
                     .flex()
                     .flex_col()
@@ -2837,7 +2851,7 @@ impl Explorer {
         div().flex().size_full().child(list_pane).child(detail)
     }
 
-    fn template_browser(&mut self, cx: &mut Context<Self>) -> Div {
+    fn template_browser(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
         let list = uniform_list(
             "tpl-list",
             self.templates.len(),
@@ -2917,6 +2931,7 @@ impl Explorer {
                     .border_r_1()
                     .border_color(rgb(BORDER))
                     .child(div().p_4().child(Self::page_title("Templates", format!("{} templates · {}", self.templates.len(), self.server_label()))))
+                    .child(self.tag_filter_bar(window, cx))
                     .child(list),
             )
             .child(
@@ -2926,7 +2941,8 @@ impl Explorer {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(format!("{concept} — {}", match self.x.tpl_tab { features::TplTab::Opt => "OPT", features::TplTab::Example => "Example", features::TplTab::Tree => "Web Template" })))
+                    .child(div().flex().items_center().justify_between().gap_3().child(div().min_w_0().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(format!("{concept} — {}", match self.x.tpl_tab { features::TplTab::Opt => "OPT", features::TplTab::Example => "Example", features::TplTab::Tree => "Web Template" }))).child(self.template_lifecycle_controls(cx)))
+                    .children(self.template_tag_chips())
                     .child(self.template_tabs(cx))
                     .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(match self.x.tpl_tab { features::TplTab::Opt => opt, features::TplTab::Example => self.example_body(cx), features::TplTab::Tree => div().flex().flex_col().flex_1().child(tree) })),
             )
@@ -3031,7 +3047,7 @@ impl Render for Explorer {
             View::Dashboard => self.dashboard(cx),
             View::Ehrs => self.ehr_browser(window, cx),
             View::Composition => self.compositions_view(cx),
-            View::Templates => self.template_browser(cx),
+            View::Templates => self.template_browser(window, cx),
             View::Aql => self.aql_runner(window, cx),
             View::Servers => self.servers_view(window, cx),
             View::Settings => self.settings_view(window, cx),
