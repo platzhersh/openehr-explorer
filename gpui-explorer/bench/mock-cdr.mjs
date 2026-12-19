@@ -218,8 +218,20 @@ function writeRoutes(req, path, get, cm) {
 }
 
 // Template definition endpoints: OPT XML when asked for, Web Template JSON otherwise.
+function exampleBody(id, q, via) {
+  const fmt = q.get("format") || "FLAT";
+  if (fmt === "XML") return [200, { __raw: `<?xml version="1.0"?><composition xmlns="http://schemas.openehr.org/v1"><name><value>${id}</value></name><composer><name>Example (${via}, ${q.get("detail_level") || "n/a"})</name></composer></composition>`, type: "application/xml" }];
+  if (fmt === "FLAT") return [200, { "ctx/language": "en", "ctx/territory": "DE", "ctx/composer_name": `Example (${via}, ${q.get("detail_level") || "n/a"})`, [`${id.split(".")[0]}/vital_signs/systolic|magnitude`]: 120, [`${id.split(".")[0]}/vital_signs/systolic|unit`]: "mm[Hg]" }];
+  return [200, { _type: "COMPOSITION", name: { value: id }, via, format: fmt, detail_level: q.get("detail_level") }];
+}
 function templateRoute(req, path) {
-  if (path.startsWith(`${R}/definition/template/adl1.4/`) && /xml/.test(req.headers.accept || "")) return [200, { __raw: '<?xml version="1.0"?><template xmlns="http://schemas.openehr.org/v1"><template_id><value>' + decodeURIComponent(path.split("/").pop()) + '</value></template_id><definition><rm_type_name>COMPOSITION</rm_type_name></definition></template>', type: "application/xml" }];
+  // Example compositions: standard endpoint (404 with MOCK_NO_STD_EXAMPLE=1, like Better) and Better's own /rest/v1/template/{id}/example.
+  const ex = new RegExp(`^${R}/definition/template/adl1.4/([^/]+)/example$`).exec(path);
+  if (ex && !process.env.MOCK_NO_STD_EXAMPLE) return exampleBody(decodeURIComponent(ex[1]), new URL(req.url, "http://x").searchParams, "standard");
+  const bex = /^\/rest\/v1\/template\/([^/]+)\/example$/.exec(path);
+  if (bex) return exampleBody(decodeURIComponent(bex[1]), new URL(req.url, "http://x").searchParams, "better");
+  if (ex) return [404, { error: "no standard example endpoint" }];
+  if (path.startsWith(`${R}/definition/template/adl1.4/`) && /xml/.test(req.headers.accept || "")) return [200, { __raw: '<?xml version="1.0"?><template xmlns="http://schemas.openehr.org/v1"><description><original_author id="name">Dr. A. Kessler</original_author><original_author id="organisation">Mock Hospital</original_author><original_author id="email">kessler@example.org</original_author><original_author id="date">2025-03-19</original_author><other_contributors>J. Bucher (Reviewer), A. Lee</other_contributors><lifecycle_state>Initial</lifecycle_state><other_details id="licence">CC-BY-SA</other_details><other_details id="MD5-CAM-1.0.1">0b1daab37a9a6d809d5dcc875960cddf</other_details><other_details id="sem_ver">1.1.0</other_details><other_details id="original_namespace">org.example.mock</other_details><details><purpose>Records vital signs at an encounter</purpose></details></description><template_id><value>' + decodeURIComponent(path.split("/").pop()) + '</value></template_id><definition><rm_type_name>COMPOSITION</rm_type_name></definition></template>', type: "application/xml" }];
   if (path.startsWith(`${R}/definition/template/adl1.4/`)) return [200, WEB_TEMPLATE(decodeURIComponent(path.split("/").pop()))];
   return undefined;
 }

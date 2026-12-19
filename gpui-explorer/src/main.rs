@@ -33,6 +33,7 @@ mod search;
 mod aql_syntax;
 mod editor;
 mod highlight;
+mod opt_meta;
 mod inspector;
 mod inspector_ui;
 mod settings;
@@ -2916,7 +2917,6 @@ impl Explorer {
         .track_scroll(self.tree_scroll.clone())
         .w_full()
         .flex_1();
-        let opt_tab = self.x.tpl_tab == features::TplTab::Opt;
         let opt = self.opt_body(cx);
         div()
             .flex()
@@ -2941,10 +2941,10 @@ impl Explorer {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(div().flex().items_center().justify_between().gap_3().child(div().min_w_0().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(format!("{concept} — {}", if opt_tab { "OPT" } else { "Web Template" }))).child(self.template_lifecycle_controls(cx)))
+                    .child(div().flex().items_center().justify_between().gap_3().child(div().min_w_0().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(format!("{concept} — {}", match self.x.tpl_tab { features::TplTab::Opt => "OPT", features::TplTab::Example => "Example", features::TplTab::Tree => "Web Template" }))).child(self.template_lifecycle_controls(cx)))
                     .children(self.template_tag_chips())
                     .child(self.template_tabs(cx))
-                    .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(if opt_tab { opt } else { div().flex().flex_col().flex_1().child(tree) })),
+                    .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(match self.x.tpl_tab { features::TplTab::Opt => opt, features::TplTab::Example => self.example_body(cx), features::TplTab::Tree => div().flex().flex_col().flex_1().child(tree) })),
             )
     }
 

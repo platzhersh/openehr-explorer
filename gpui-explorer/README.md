@@ -8,7 +8,7 @@ A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port 
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
 real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
-directory/contributions/EHR status, composition create/edit, template upload/delete/retire/tags, server-side stored queries,
+directory/contributions/EHR status, composition create/edit, template upload, server-side stored queries,
 the Terminology view, tours, What's New and the in-app updater.
 
 ```bash
@@ -245,6 +245,15 @@ Compared with the Tauri app's views and commands, these were missing and are now
   Other server types have no tags and show no box. Same URLs as the Tauri backend, which marks them unverified against a live server; this port
   was only tried against the mock (tags routes added with the same AND/OR semantics).
 
+* **Templates: example composition + OPT metadata.** A third *Example* tab fetches an example composition (format JSON / XML / FLAT /
+  STRUCTURED, detail required / medium / complete; defaults FLAT + medium like the Tauri composition form) with the Tauri `Accept`
+  and URL rules (`…/definition/template/adl1.4/{id}/example?format=&detail_level=`; FerroEHR gets the spec FLAT media type; on Better a 404
+  falls back to `{server root}/rest/v1/template/{id}/example`). The *OPT (XML)* tab gets a metadata panel parsed from the OPT's first
+  `<description>` (`src/opt_meta.rs`, a port of `OptMetadata.vue` / PRD-0008): author, date, email, contributors, lifecycle (flagging values
+  outside the openEHR vocabulary, e.g. `Initial`), purpose, and a *Technical details* toggle (MD5 checksums, semantic version, namespaces,
+  other `other_details`). Input/output example types and the tree/FLAT-path views of the Tauri tab are not ported. Example needs a server (no demo data).
+  Tried only against the mock (`MOCK_NO_STD_EXAMPLE=1` makes its standard endpoint 404 to exercise the Better fallback).
+
 In demo mode these operate on the in-memory data (and saved queries still go to the real config file, so run with `XDG_CONFIG_HOME` set to a scratch dir if you don't want that).
 `bench/mock-cdr.mjs` gained revision history, EHR create/delete, composition delete and OPT XML so the flows can be tried without a CDR.
 
@@ -263,11 +272,14 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![Template deleted](screenshots/gpui-template-deleted.png)
 ![Template tags](screenshots/gpui-template-tags.png)
 ![Template tag filter](screenshots/gpui-template-tag-filter.png)
+![OPT metadata](screenshots/gpui-template-opt-technical.png)
+![Template example](screenshots/gpui-template-example.png)
+![Example via Better fallback](screenshots/gpui-template-example-better.png)
 
 ### Not ported (still missing vs. the Tauri app)
 
 Composition create/edit form and validation, contribution viewer;
-EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload,
-example composition and OPT metadata; server-side stored queries and query parameters;
+EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload;
+server-side stored queries and query parameters;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.

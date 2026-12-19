@@ -3,6 +3,7 @@
 //! `export.rs` and `net.rs` (all unit-tested); this file is the GPUI glue.
 
 use super::{
+    opt_meta,
     btn, is_inspector_shortcut, net, px, rgb, saved_queries, uniform_list, export, highlight, inspector_ui, AqlTable, ClipboardItem, Context, Div, ElementId, Ehr, Explorer, Field,
     FluentBuilder, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, ParentElement, Range, ScrollStrategy, SharedString, Stateful, StatefulInteractiveElement, Styled, UniformListScrollHandle, View, Window,
     div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT, TEXT2,
@@ -30,6 +31,7 @@ impl TplAction {
 pub enum TplTab {
     Tree,
     Opt,
+    Example,
 }
 
 /// "New EHR" form (same inputs as `EhrCreateDialog.vue`).
@@ -45,6 +47,16 @@ pub struct EhrForm {
 }
 
 pub struct State {
+    /// Index into `net::EXAMPLE_FORMATS` / `net::EXAMPLE_DETAIL_LEVELS` (defaults: FLAT, medium — what the Tauri composition form asks for).
+    pub ex_format: usize,
+    pub ex_detail: usize,
+    pub ex: Vec<(SharedString, f32, highlight::Runs)>,
+    pub ex_err: Option<SharedString>,
+    pub ex_loading: bool,
+    pub ex_req: u64,
+    pub ex_scroll: UniformListScrollHandle,
+    pub opt_meta: Option<opt_meta::OptMeta>,
+    pub opt_tech_open: bool,
     /// Template tag filter box (Better Platform only; `None` elsewhere).
     pub tag_filter: Option<Field>,
     /// The unfiltered template list while a tag filter is applied (`templates` then holds the matching subset).
@@ -107,6 +119,15 @@ pub enum StatusTab {
 impl State {
     pub fn new() -> Self {
         Self {
+            ex_format: 2,
+            ex_detail: 1,
+            ex: Vec::new(),
+            ex_err: None,
+            ex_loading: false,
+            ex_req: 0,
+            ex_scroll: UniformListScrollHandle::new(),
+            opt_meta: None,
+            opt_tech_open: false,
             tag_filter: None,
             tpl_all: None,
             tag_active: None,
@@ -1389,8 +1410,16 @@ impl Explorer {
         self.x.opt_err = None;
         self.x.opt_loading = false;
         self.x.opt_req += 1;
+        self.x.opt_meta = None;
+        self.x.ex.clear();
+        self.x.ex_err = None;
+        self.x.ex_loading = false;
+        self.x.ex_req += 1;
         if self.x.tpl_tab == TplTab::Opt {
             self.load_opt(cx);
+        }
+        if self.x.tpl_tab == TplTab::Example {
+            self.load_example(cx);
         }
     }
 
@@ -1418,13 +1447,148 @@ impl Explorer {
         });
     }
 
-    fn set_opt(&mut self, xml: &str) {
-        // Indentation is drawn as padding so highlight byte ranges stay valid.
-        let lines: Vec<String> = highlight::format_markup(xml);
+    /// Display lines for a highlighted body: indentation is drawn as padding so highlight byte ranges stay valid.
+    fn display_lines(lines: Vec<String>, lang: highlight::Lang) -> Vec<(SharedString, f32, highlight::Runs)> {
         let indents: Vec<usize> = lines.iter().map(|l| l.len() - l.trim_start().len()).collect();
         let trimmed: Vec<String> = lines.iter().map(|l| l.trim_start().to_string()).collect();
-        let runs = highlight::highlight_lines(highlight::Lang::Xml, &trimmed);
-        self.x.opt = trimmed.into_iter().zip(indents).zip(runs).map(|((t, ind), r)| (SharedString::from(t), ind as f32 * 7.2, r)).collect();
+        let runs = highlight::highlight_lines(lang, &trimmed);
+        trimmed.into_iter().zip(indents).zip(runs).map(|((t, ind), r)| (SharedString::from(t), ind as f32 * 7.2, r)).collect()
+    }
+
+    fn set_opt(&mut self, xml: &str) {
+        self.x.opt = Self::display_lines(highlight::format_markup(xml), highlight::Lang::Xml);
+        self.x.opt_meta = opt_meta::parse(xml);
+    }
+
+    /// Metadata panel above the OPT XML (author, lifecycle, purpose; technical details behind a toggle). Nothing when the OPT has no `<description>`.
+    fn opt_meta_panel(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let m = self.x.opt_meta.as_ref()?;
+        let row = |k: &str, v: String, mono: bool| {
+            let val = div().flex_1().min_w_0().text_size(px(12.)).text_color(rgb(TEXT)).child(v);
+            div().flex().gap_3().child(div().w(px(150.)).flex_none().text_size(px(12.)).text_color(rgb(MUTED)).child(k.to_string())).child(if mono { val.font_family(MONO) } else { val })
+        };
+        let mut col = div().flex().flex_col().gap_1().p_3().border_b_1().border_color(rgb(BORDER)).bg(rgb(BG2));
+        if let Some(t) = self.templates.get(self.selected_template) {
+            col = col.child(row("Template ID", t.id.to_string(), true));
+        }
+        if let Some(a) = m.author() {
+            col = col.child(row("Author", a, false));
+        }
+        if let Some(d) = &m.date {
+            col = col.child(row("Authored", d.clone(), false));
+        }
+        if let Some(e) = &m.email {
+            col = col.child(row("Email", e.clone(), false));
+        }
+        if !m.contributors.is_empty() {
+            col = col.child(row("Contributors", m.contributors.join(", "), false));
+        }
+        if let Some(l) = &m.lifecycle {
+            let note = if opt_meta::lifecycle_is_non_standard(l) { "  (not an openEHR lifecycle value)" } else { "" };
+            col = col.child(row("Lifecycle", format!("{l}{note}"), false));
+        }
+        if let Some(p) = &m.purpose {
+            col = col.child(row("Purpose", p.clone(), false));
+        }
+        let tech = m.technical();
+        if !tech.is_empty() {
+            let open = self.x.opt_tech_open;
+            col = col.child(div().flex().child(btn("opt-tech", if open { "Hide technical details" } else { "Technical details" }, false, cx.listener(|this, _, _, cx| {
+                this.x.opt_tech_open = !this.x.opt_tech_open;
+                cx.notify();
+            }))));
+            if open {
+                for (k, v) in tech {
+                    col = col.child(row(&k, v, true));
+                }
+            }
+        }
+        Some(col)
+    }
+
+    // ---- example composition -------------------------------------------------------------------------
+
+    pub fn load_example(&mut self, cx: &mut Context<Self>) {
+        self.x.ex.clear();
+        self.x.ex_err = None;
+        let Some(t) = self.templates.get(self.selected_template).cloned() else { return };
+        let Some(server) = self.server.clone() else {
+            self.x.ex_err = Some("Example compositions come from the server: pick one in Servers.".into());
+            return;
+        };
+        self.x.ex_req += 1;
+        let req = self.x.ex_req;
+        self.x.ex_loading = true;
+        let (format, detail) = (net::EXAMPLE_FORMATS[self.x.ex_format], net::EXAMPLE_DETAIL_LEVELS[self.x.ex_detail]);
+        let id = t.id.to_string();
+        self.spawn_net(cx, async move { server.template_example(&id, format, detail).await }, move |this, res, _cx| {
+            if this.x.ex_req != req {
+                return;
+            }
+            this.x.ex_loading = false;
+            match res {
+                Ok(body) => {
+                    let (lines, lang) = if format == "XML" {
+                        (highlight::format_markup(&body), highlight::Lang::Xml)
+                    } else {
+                        match serde_json::from_str::<serde_json::Value>(&body) {
+                            Ok(v) => (serde_json::to_string_pretty(&v).unwrap_or(body.clone()).lines().map(str::to_string).collect(), highlight::Lang::Json),
+                            Err(_) => (body.lines().map(str::to_string).collect(), highlight::Lang::Json),
+                        }
+                    };
+                    this.x.ex = Self::display_lines(lines, lang);
+                }
+                Err(e) => this.x.ex_err = Some(e.into()),
+            }
+        });
+    }
+
+    pub fn example_body(&self, cx: &mut Context<Self>) -> Div {
+        let chips = |ids: &'static str, labels: Vec<&'static str>, current: usize, set: fn(&mut Self, usize), cx: &mut Context<Self>| {
+            let mut row = div().flex().items_center().gap_1();
+            for (i, l) in labels.into_iter().enumerate() {
+                row = row.child(btn(SharedString::from(format!("{ids}-{i}")), l, i == current, cx.listener(move |this, _, _, cx| {
+                    if i != current_of(this, ids) {
+                        set(this, i);
+                        this.load_example(cx);
+                    }
+                    cx.notify();
+                })));
+            }
+            row
+        };
+        fn current_of(this: &Explorer, ids: &str) -> usize {
+            if ids == "ex-fmt" { this.x.ex_format } else { this.x.ex_detail }
+        }
+        let bar = div().flex().flex_wrap().items_center().gap_4().p_3().border_b_1().border_color(rgb(BORDER))
+            .child(div().flex().items_center().gap_2().child(div().text_size(px(12.)).text_color(rgb(MUTED)).child("Format")).child(chips("ex-fmt", net::EXAMPLE_FORMATS.to_vec(), self.x.ex_format, |t, i| t.x.ex_format = i, cx)))
+            .child(div().flex().items_center().gap_2().child(div().text_size(px(12.)).text_color(rgb(MUTED)).child("Detail")).child(chips("ex-det", net::EXAMPLE_DETAIL_LEVELS.to_vec(), self.x.ex_detail, |t, i| t.x.ex_detail = i, cx)));
+        let body = if self.x.ex_loading {
+            div().p_4().text_color(rgb(MUTED)).child("Loading…")
+        } else if let Some(e) = &self.x.ex_err {
+            div().p_4().text_size(px(13.)).text_color(rgb(0xff7b7b)).child(format!("Example unavailable: {e}"))
+        } else if self.x.ex.is_empty() {
+            div().p_4().text_color(rgb(MUTED)).child("No example loaded")
+        } else {
+            div().flex().flex_col().flex_1().child(
+                uniform_list(
+                    "example-lines",
+                    self.x.ex.len(),
+                    cx.processor(|this, range: Range<usize>, _w, _cx| {
+                        range
+                            .map(|i| {
+                                let (text, indent, runs) = &this.x.ex[i];
+                                div().h(px(20.)).pl(px(12. + *indent)).font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)).whitespace_nowrap().child(inspector_ui::highlighted(text, runs))
+                            })
+                            .collect()
+                    }),
+                )
+                .track_scroll(self.x.ex_scroll.clone())
+                .w_full()
+                .flex_1(),
+            )
+        };
+        div().flex().flex_col().flex_1().child(bar).child(body)
     }
 
     pub fn opt_body(&self, cx: &mut Context<Self>) -> Div {
@@ -1437,7 +1601,7 @@ impl Explorer {
         if self.x.opt.is_empty() {
             return div().p_4().text_color(rgb(MUTED)).child("No OPT loaded");
         }
-        div().flex().flex_col().flex_1().child(
+        div().flex().flex_col().flex_1().children(self.opt_meta_panel(cx)).child(
             uniform_list(
                 "opt-lines",
                 self.x.opt.len(),
@@ -1469,6 +1633,13 @@ impl Explorer {
                 this.x.tpl_tab = TplTab::Opt;
                 if this.x.opt.is_empty() && !this.x.opt_loading {
                     this.load_opt(cx);
+                }
+                cx.notify();
+            })))
+            .child(btn("tpl-tab-example", "Example", tab == TplTab::Example, cx.listener(|this, _, _, cx| {
+                this.x.tpl_tab = TplTab::Example;
+                if this.x.ex.is_empty() && !this.x.ex_loading {
+                    this.load_example(cx);
                 }
                 cx.notify();
             })))
