@@ -46,6 +46,24 @@ pub struct EhrForm {
     pub error: Option<SharedString>,
 }
 
+/// What a demo-mode "New EHR" form submitted, so the demo EHR_STATUS shows it back.
+pub struct DemoEhr {
+    pub namespace: String,
+    pub queryable: bool,
+    pub modifiable: bool,
+}
+
+/// The synthetic EHR_STATUS shown in demo mode (version `n`).
+fn demo_status_json(e: &Ehr, n: u32, namespace: &str, queryable: bool, modifiable: bool) -> serde_json::Value {
+    serde_json::json!({
+        "_type": "EHR_STATUS", "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
+        "name": { "_type": "DV_TEXT", "value": "EHR Status" },
+        "uid": { "_type": "OBJECT_VERSION_ID", "value": format!("{}::local.demo.org::{n}", e.id) },
+        "subject": { "external_ref": { "id": { "_type": "HIER_OBJECT_ID", "value": e.subject.clone().map(|s| s.to_string()).unwrap_or_default() }, "namespace": namespace, "type": "PERSON" } },
+        "is_queryable": queryable, "is_modifiable": modifiable,
+    })
+}
+
 pub struct State {
     /// Index into `net::EXAMPLE_FORMATS` / `net::EXAMPLE_DETAIL_LEVELS` (defaults: FLAT, medium — what the Tauri composition form asks for).
     pub ex_format: usize,
@@ -94,6 +112,8 @@ pub struct State {
     pub tree: super::comp_tree_view::TreeUi,
     /// Sidebar collapsed to the icon rail (remembered in `gpui-ui.json`).
     pub rail: bool,
+    /// Demo-mode EHRs created in this session, by id.
+    pub demo_created: std::collections::HashMap<String, DemoEhr>,
     /// Ctrl (Cmd on macOS) is held: the sidebar shows its shortcut chips.
     pub mod_held: bool,
     pub palette: Option<super::palette_view::PaletteUi>,
@@ -198,6 +218,7 @@ impl State {
             term: None,
             tree: Default::default(),
             rail: super::ui_state::load().sidebar_collapsed,
+            demo_created: Default::default(),
             mod_held: false,
             palette: None,
             compose: None,
@@ -504,14 +525,12 @@ impl Explorer {
         self.x.status_form = None;
     }
 
-    pub(crate) fn demo_status(e: &Ehr, n: u32) -> serde_json::Value {
-        serde_json::json!({
-            "_type": "EHR_STATUS", "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
-            "name": { "_type": "DV_TEXT", "value": "EHR Status" },
-            "uid": { "_type": "OBJECT_VERSION_ID", "value": format!("{}::local.demo.org::{n}", e.id) },
-            "subject": { "external_ref": { "id": { "_type": "HIER_OBJECT_ID", "value": e.subject.clone().map(|s| s.to_string()).unwrap_or_default() }, "namespace": "demo", "type": "PERSON" } },
-            "is_queryable": n > 1, "is_modifiable": true,
-        })
+    pub(crate) fn demo_status(&self, e: &Ehr, n: u32) -> serde_json::Value {
+        // A demo EHR created in this session keeps the namespace and flags it was created with; seeded ones use the synthetic defaults.
+        match self.x.demo_created.get(e.id.as_ref()) {
+            Some(m) => demo_status_json(e, n, &m.namespace, m.queryable, m.modifiable),
+            None => demo_status_json(e, n, "demo", n > 1, true),
+        }
     }
 
     pub(crate) fn set_status(&mut self, v: &serde_json::Value) {
@@ -525,7 +544,7 @@ impl Explorer {
         self.load_directory(cx);
         let Some(e) = self.selected_ehr_ref().cloned() else { return };
         let Some(server) = self.server.clone() else {
-            self.set_status(&Self::demo_status(&e, 2));
+            self.set_status(&self.demo_status(&e, 2));
             return;
         };
         self.x.status_loading = true;
@@ -589,7 +608,7 @@ impl Explorer {
         self.x.status_err = None;
         let Some(server) = self.server.clone() else {
             let n: u32 = version.rsplit("::").next().and_then(|n| n.parse().ok()).unwrap_or(1);
-            self.set_status(&Self::demo_status(&e, n));
+            self.set_status(&self.demo_status(&e, n));
             return;
         };
         self.x.status_loading = true;
@@ -1316,6 +1335,8 @@ impl Explorer {
         let Some(server) = self.server.clone() else {
             let mut seed = (self.ehrs.len() as u64 + 1) * 7919;
             let id = req.ehr_id.clone().unwrap_or_else(|| fake_uuid(&mut seed));
+            let namespace = req.subject_namespace.clone().unwrap_or_else(|| "demo".to_string());
+            self.x.demo_created.insert(id.clone(), DemoEhr { namespace, queryable: req.is_queryable, modifiable: req.is_modifiable });
             self.add_created_ehr(id, subject, cx);
             return;
         };
@@ -1720,4 +1741,22 @@ fn home_dir() -> std::path::PathBuf {
 
 fn card_note(text: String, color: u32) -> Div {
     div().text_size(px(13.)).whitespace_nowrap().text_color(rgb(color)).child(text)
+}
+
+#[cfg(test)]
+mod demo_status_tests {
+    use super::*;
+
+    fn ehr() -> Ehr {
+        Ehr { id: "e1".into(), created: "".into(), subject: Some("P-1".into()), system: "".into(), compositions: 0 }
+    }
+
+    #[test]
+    fn demo_status_shows_the_submitted_namespace_and_flags() {
+        let v = demo_status_json(&ehr(), 1, "hospital", false, false);
+        assert_eq!(v["subject"]["external_ref"]["namespace"], "hospital");
+        assert_eq!(v["is_queryable"], false);
+        assert_eq!(v["is_modifiable"], false);
+        assert_eq!(v["subject"]["external_ref"]["id"]["value"], "P-1");
+    }
 }
