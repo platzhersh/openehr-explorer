@@ -4,7 +4,7 @@
 
 use super::{
     opt_meta,
-    btn, is_inspector_shortcut, net, px, rgb, saved_queries, uniform_list, export, highlight, inspector_ui, AqlTable, ClipboardItem, Context, Div, ElementId, Ehr, Explorer, Field,
+    btn, ibtn, is_inspector_shortcut, net, px, rgb, saved_queries, uniform_list, export, highlight, inspector_ui, AqlTable, ClipboardItem, Context, Div, ElementId, Ehr, Explorer, Field,
     FluentBuilder, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, ParentElement, Range, ScrollStrategy, SharedString, Stateful, StatefulInteractiveElement, Styled, UniformListScrollHandle, View, Window,
     hscroll, ListHorizontalSizingBehavior, div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT, TEXT2,
 };
@@ -700,7 +700,7 @@ impl Explorer {
             .child(kv("Queryable", flag(s.is_queryable)))
             .child(kv("Modifiable", flag(s.is_modifiable)))
             .child(kv("Archetype node", dash(&s.archetype_node_id)))
-            .when(editable, |d| d.child(div().pt_1().flex().child(btn("status-edit", "Edit status", false, cx.listener(|this, _, window, cx| {
+            .when(editable, |d| d.child(div().pt_1().flex().child(ibtn("status-edit", "pencil", "Edit status", false, cx.listener(|this, _, window, cx| {
                 this.open_status_form(window, cx);
                 cx.notify();
             })))))
@@ -977,7 +977,7 @@ impl Explorer {
                     cx.notify();
                 })))
         } else {
-            div().child(btn("comp-del", "Delete", false, cx.listener(|this, _, _, cx| {
+            div().child(ibtn("comp-del", "trash", "Delete", false, cx.listener(|this, _, _, cx| {
                 this.x.confirm_delete_comp = true;
                 cx.notify();
             })))
@@ -1372,7 +1372,7 @@ impl Explorer {
     }
 
     pub fn ehr_actions_bar(&self, cx: &mut Context<Self>) -> Div {
-        div().px_4().pb_3().flex().child(btn("ehr-new", "+ New EHR", true, cx.listener(|this, _, window, cx| {
+        div().px_4().pb_3().flex().child(ibtn("ehr-new", "plus-circle", "New EHR", true, cx.listener(|this, _, window, cx| {
             this.open_ehr_form(window, cx);
             cx.notify();
         })))

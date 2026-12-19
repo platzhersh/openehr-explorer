@@ -2,7 +2,7 @@
 //! Pure logic is in `contributions.rs`; the (many) requests are made in `net.rs`.
 
 use super::{
-    btn, px, rgb, Context, Div, Explorer, FontWeight, InteractiveElement, ParentElement, SharedString, StatefulInteractiveElement, Styled,
+    btn, ibtn, px, rgb, Context, Div, Explorer, FontWeight, InteractiveElement, ParentElement, SharedString, StatefulInteractiveElement, Styled,
     div, BG3, BORDER, MONO, MUTED, PRIMARY, SURFACE, TEXT, TEXT2,
 };
 use crate::contributions::{Detail, Row};
@@ -118,7 +118,7 @@ impl Explorer {
         } else if !c.loaded {
             card = card
                 .child(note("openEHR has no “list contributions” call, so they are rebuilt from the revision histories of the EHR_STATUS, the DIRECTORY and every composition (one request per version).".into(), MUTED))
-                .child(div().flex().child(btn("contrib-load", "Load contributions", false, cx.listener(|this, _, _, cx| {
+                .child(div().flex().child(ibtn("contrib-load", "download", "Load contributions", false, cx.listener(|this, _, _, cx| {
                     this.load_contributions(cx);
                     cx.notify();
                 }))));

@@ -45,6 +45,7 @@ mod settings;
 mod saved_queries;
 mod export;
 mod features;
+mod icons;
 mod comp_edit;
 mod comp_tree;
 mod comp_tree_view;
@@ -222,13 +223,13 @@ fn demo_tree() -> Vec<TreeRow> {
     DEMO_TREE.iter().map(|(d, l, r, p)| TreeRow { depth: *d, label: (*l).into(), rm: (*r).into(), path: (*p).into() }).collect()
 }
 
-const NAV: [(View, &str); 6] = [
-    (View::Dashboard, "Dashboard"),
-    (View::Ehrs, "EHR Browser"),
-    (View::Templates, "Templates"),
-    (View::Aql, "AQL Runner"),
-    (View::Terminology, "Terminology"),
-    (View::Servers, "Servers"),
+const NAV: [(View, &str, &str); 6] = [
+    (View::Dashboard, "Dashboard", "dashboard"),
+    (View::Ehrs, "EHR Browser", "database"),
+    (View::Templates, "Templates", "template"),
+    (View::Aql, "AQL Runner", "query"),
+    (View::Terminology, "Terminology", "book"),
+    (View::Servers, "Servers", "server"),
 ];
 
 const QUERY: &str = "SELECT c/uid/value,\n       o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic\nFROM EHR e\nCONTAINS COMPOSITION c\nCONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.vital_signs.v2]";
@@ -534,12 +535,28 @@ fn btn<F>(id: impl Into<ElementId>, label: impl Into<SharedString>, accent: bool
 where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
+    btn_with(id, None, label, accent, on_click)
+}
+
+/// A button with a leading icon (see `icons.rs`).
+fn ibtn<F>(id: impl Into<ElementId>, icon: &'static str, label: impl Into<SharedString>, accent: bool, on_click: F) -> Stateful<Div>
+where
+    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+{
+    btn_with(id, Some(icon), label, accent, on_click)
+}
+
+fn btn_with<F>(id: impl Into<ElementId>, icon: Option<&'static str>, label: impl Into<SharedString>, accent: bool, on_click: F) -> Stateful<Div>
+where
+    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+{
     div()
         .id(id)
         .h(px(28.))
         .px_3()
         .flex()
         .items_center()
+        .gap_2()
         .rounded(px(6.))
         .cursor_pointer()
         .text_size(px(12.))
@@ -548,6 +565,7 @@ where
         .bg(rgb(if accent { PRIMARY } else { SURFACE_HOVER }))
         .hover(|s| s.opacity(0.85))
         .on_click(on_click)
+        .children(icon.map(|i| icons::icon(i, px(14.), if accent { BG } else { TEXT2 })))
         .child(label.into())
 }
 
@@ -2029,7 +2047,7 @@ impl Explorer {
                             .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(self.composition_id_label(&c)))
                             .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
                     )
-                    .child(div().flex().items_center().gap_3().children(self.can_edit_composition().then(|| btn("comp-edit", "Edit", false, cx.listener(|this, _, _, cx| {
+                    .child(div().flex().items_center().gap_3().children(self.can_edit_composition().then(|| ibtn("comp-edit", "pencil", "Edit", false, cx.listener(|this, _, _, cx| {
                         this.open_compose_edit(cx);
                         cx.notify();
                     })))).child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx)))
@@ -2603,7 +2621,7 @@ impl Explorer {
             let more = if self.comps.len() >= COMPS_LIMIT { "+" } else { "" };
             format!("Compositions ({}{})", self.comps.len(), more)
         };
-        let new = btn("comp-new", "+ New composition", false, cx.listener(|this, _, _, cx| {
+        let new = ibtn("comp-new", "plus-circle", "New composition", false, cx.listener(|this, _, _, cx| {
             this.open_compose_create(cx);
             cx.notify();
         }));
@@ -2615,7 +2633,7 @@ impl Explorer {
             .children(self.server.is_some().then_some(new))
     }
 
-    fn nav_item(&self, label: &'static str, view: View, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn nav_item(&self, label: &'static str, icon: &'static str, view: View, cx: &mut Context<Self>) -> Stateful<Div> {
         // The composition viewer is a screen inside EHR Browser (as in the Tauri app), not a tab of its own.
         let active = self.view == view || (view == View::Ehrs && matches!(self.view, View::Composition | View::Compose));
         div()
@@ -2624,6 +2642,7 @@ impl Explorer {
             .items_center()
             .h(px(38.))
             .px_3()
+            .gap_3()
             .rounded(px(6.))
             .cursor_pointer()
             .text_size(px(14.))
@@ -2635,13 +2654,14 @@ impl Explorer {
                 this.analytics.track("view_opened", Some(json!({ "view": label })));
                 cx.notify();
             }))
+            .child(icons::icon(icon, px(18.), if active { PRIMARY } else { TEXT2 }))
             .child(label)
     }
 
     fn sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let mut nav = div().flex().flex_col().gap_1().p_3();
-        for (view, label) in NAV {
-            nav = nav.child(self.nav_item(label, view, cx));
+        for (view, label, icon) in NAV {
+            nav = nav.child(self.nav_item(label, icon, view, cx));
         }
         let (dot, text) = match &self.conn {
             Conn::Demo => (MUTED, SharedString::from("Demo data (no server)")),
@@ -2652,7 +2672,7 @@ impl Explorer {
         let footer = div()
             .flex()
             .flex_col()
-            .child(div().px_3().pb_1().child(self.nav_item("Settings", View::Settings, cx)))
+            .child(div().px_3().pb_1().child(self.nav_item("Settings", "settings", View::Settings, cx)))
             .child(
                 div()
                     .p_4()
@@ -3289,7 +3309,7 @@ fn main() {
     // Opt-in only (Settings toggle or --analytics); never during benchmarks.
     let analytics = Analytics::init((flag("--analytics") || settings.analytics_enabled) && !bench_scroll, arg("--analytics-host"));
     let max_seconds: Option<u64> = arg("--max-seconds").and_then(|s| s.parse().ok()).or(bench_scroll.then_some(120));
-    Application::new().run(move |cx: &mut App| {
+    Application::new().with_assets(icons::Assets).run(move |cx: &mut App| {
         let bounds = Bounds { origin: point(px(0.), px(0.)), size: size(px(1440.), px(960.)) };
         let opts = Opts { boot, view, ehr_count: ehrs, rows, select, run, bench_scroll, server, server_name, active_profile, startup_error, query, analytics: analytics.clone(), settings: settings.clone() };
         let handle = cx

@@ -386,3 +386,12 @@ child counts, RM type / archetype node id / name tags on every node, coloured le
 
 ![Composition tree](screenshots/gpui-composition-tree.png)
 ![Collapsed tree](screenshots/gpui-composition-tree-collapsed.png)
+
+## Icons
+
+The sidebar and the main action buttons use the Tauri app's line icons (`src/components/*Icon.vue`), copied as static SVGs into `assets/icons/`
+and embedded in the binary (`src/icons.rs`: an `AssetSource` plus `icon(name, size, colour)`; `ibtn` is a button with a leading icon).
+A unit test checks that every file is listed and every listed icon is embedded.
+
+![Icons](screenshots/gpui-icons.png)
+
