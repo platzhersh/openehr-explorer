@@ -2586,6 +2586,26 @@ impl Explorer {
         )
     }
 
+    /// "Compositions (n)" with the New composition button (server mode only).
+    fn compositions_heading(&self, cx: &mut Context<Self>) -> Div {
+        let title = if self.comps_loading {
+            "Compositions (loading…)".to_string()
+        } else {
+            let more = if self.comps.len() >= COMPS_LIMIT { "+" } else { "" };
+            format!("Compositions ({}{})", self.comps.len(), more)
+        };
+        let new = btn("comp-new", "+ New composition", false, cx.listener(|this, _, _, cx| {
+            this.open_compose_create(cx);
+            cx.notify();
+        }));
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(title))
+            .children(self.server.is_some().then_some(new))
+    }
+
     fn nav_item(&self, label: &'static str, view: View, cx: &mut Context<Self>) -> Stateful<Div> {
         // The composition viewer is a screen inside EHR Browser (as in the Tauri app), not a tab of its own.
         let active = self.view == view || (view == View::Ehrs && matches!(self.view, View::Composition | View::Compose));
@@ -2903,19 +2923,7 @@ impl Explorer {
                     .child(self.ehr_status_card(cx))
                     .child(self.directory_card(cx))
                     .child(self.contributions_card(cx))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(if self.comps_loading { "Compositions (loading…)".to_string() } else { format!("Compositions ({}{})", self.comps.len(), if self.comps.len() >= COMPS_LIMIT { "+" } else { "" }) }))
-                            .children(self.server.is_some().then(|| {
-                                btn("comp-new", "+ New composition", false, cx.listener(|this, _, _, cx| {
-                                    this.open_compose_create(cx);
-                                    cx.notify();
-                                }))
-                            })),
-                    )
+                    .child(self.compositions_heading(cx))
                     .child(comps)
             }
         };
