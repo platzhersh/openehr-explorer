@@ -77,7 +77,10 @@ onMounted(async () => {
         class="nav-item"
         :class="{ active: isActive(item.path) }"
         :aria-current="isActive(item.path) ? 'page' : undefined"
-        :data-rail-tip="collapsed ? item.label : undefined"
+        :data-tooltip="item.label"
+        :data-tooltip-desc="item.description"
+        :data-tooltip-keys="`Mod+${shortcutKeyForIndex(index)}`"
+        data-tooltip-placement="right"
         :aria-label="item.label"
       >
         <span class="nav-icon"><component :is="navIcons[item.path]" /></span>
@@ -93,8 +96,9 @@ onMounted(async () => {
         type="button"
         @click="openWhatsNew"
         class="version-display"
-        :data-rail-tip="collapsed ? `What's New (v${appVersion})` : undefined"
-        :title="collapsed ? undefined : 'View What\'s New'"
+        :data-tooltip="`What's New (v${appVersion})`"
+        data-tooltip-desc="See what changed in this version"
+        data-tooltip-placement="right"
       >
         {{ collapsed ? appVersion : `v${appVersion}` }}
       </button>
@@ -105,7 +109,9 @@ onMounted(async () => {
         role="button"
         tabindex="0"
         data-tour="nav-docs"
-        :data-rail-tip="collapsed ? 'Documentation' : undefined"
+        data-tooltip="Documentation"
+        data-tooltip-desc="Open the docs in your browser"
+        data-tooltip-placement="right"
         aria-label="Documentation"
       >
         <span class="nav-icon doc-icon">
@@ -152,7 +158,10 @@ onMounted(async () => {
         class="nav-item"
         :class="{ active: isActive('/settings') }"
         data-tour="nav-settings"
-        :data-rail-tip="collapsed ? 'Settings' : undefined"
+        data-tooltip="Settings"
+        data-tooltip-desc="Preferences, updates and tours"
+        data-tooltip-keys="Mod+,"
+        data-tooltip-placement="right"
         aria-label="Settings"
       >
         <span class="nav-icon gear-icon">

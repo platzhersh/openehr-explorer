@@ -27,18 +27,26 @@ function formatCount(n: number | undefined): string {
 }
 
 const statCards = computed(() => [
-  { label: "EHRs", value: dashboardStore.counts?.ehr_count, to: "/ehrs", icon: DatabaseIcon },
+  {
+    label: "EHRs",
+    value: dashboardStore.counts?.ehr_count,
+    to: "/ehrs",
+    icon: DatabaseIcon,
+    hint: "Open the EHR Browser to browse all EHRs",
+  },
   {
     label: "Compositions",
     value: dashboardStore.counts?.composition_count,
     to: "/ehrs",
     icon: DocumentIcon,
+    hint: "Open the EHR Browser — compositions live inside EHRs",
   },
   {
     label: "Templates",
     value: dashboardStore.counts?.template_count,
     to: "/templates",
     icon: TemplateIcon,
+    hint: "Open the Template Browser to inspect, upload or retire templates",
   },
 ]);
 
@@ -83,7 +91,7 @@ watch(
     <div class="view-header">
       <h2>Overview</h2>
       <div class="header-actions">
-        <TourReplayButton tour-id="dashboard" view-label="Overview" data-tooltip-align="end" />
+        <TourReplayButton tour-id="dashboard" view-label="Overview" />
         <span v-if="lastUpdated" class="last-updated">
           Updated {{ lastUpdated.toLocaleTimeString() }}
         </span>
@@ -132,6 +140,9 @@ watch(
           v-for="card in statCards"
           :key="card.label"
           :to="card.to"
+          :data-tooltip="`Go to ${card.to === '/templates' ? 'Templates' : 'EHR Browser'}`"
+          :data-tooltip-desc="card.hint"
+          data-tooltip-placement="bottom"
           class="stat-card"
           :class="{ loading: dashboardStore.loading && card.value === undefined }"
         >

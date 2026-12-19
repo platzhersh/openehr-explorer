@@ -562,21 +562,6 @@ async function openApiRoot(profile: ServerProfile) {
   border-color: var(--color-primary);
   color: var(--color-primary);
 }
-/* The URL in the tooltip can be long: anchor it to the badge's left edge
-   (the default centering pokes out of the card) and let it wrap. */
-.prefix-badge[data-tooltip]::after {
-  left: 0;
-  transform: translateY(-2px);
-  font-family: var(--font-sans);
-  width: max-content;
-  max-width: min(480px, 70vw);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.prefix-badge[data-tooltip]:hover::after,
-.prefix-badge[data-tooltip]:focus-visible::after {
-  transform: translateY(0);
-}
 .auth-badge {
   gap: 5px;
 }

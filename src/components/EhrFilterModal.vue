@@ -134,7 +134,9 @@ useFocusTrap(dialogOverlayEl);
     <dialog open class="dialog" aria-modal="true" aria-labelledby="ehr-filter-title">
       <div class="dialog-header">
         <h2 id="ehr-filter-title">Filter EHRs</h2>
-        <button type="button" class="close-btn" title="Close" @click="handleClose">&times;</button>
+        <button type="button" class="close-btn" data-tooltip="Close" @click="handleClose">
+          &times;
+        </button>
       </div>
 
       <div class="dialog-body">

@@ -35,7 +35,7 @@ function clear() {
         class="input tag-input"
         aria-label="Filter by template tags"
         placeholder="Tags, e.g. ward:icu|ward:er & wound"
-        title="& means and, | means or. Press Enter to apply."
+        data-tooltip="& means and, | means or. Press Enter to apply."
       />
       <button type="submit" class="btn btn-sm" :disabled="loading">
         {{ loading ? "Filtering..." : "Filter" }}

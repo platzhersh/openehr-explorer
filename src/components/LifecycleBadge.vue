@@ -150,7 +150,7 @@ const warningTooltip =
       <span
         v-if="classification !== 'spec'"
         class="warn-icon"
-        :title="warningTooltip"
+        :data-tooltip="warningTooltip"
         aria-label="Non-standard lifecycle value"
       >
         ⚠
@@ -164,7 +164,7 @@ const warningTooltip =
       :class="{ active: popoverOpen }"
       :aria-expanded="popoverOpen"
       aria-label="About template lifecycle states"
-      title="About template lifecycle states"
+      data-tooltip="About template lifecycle states"
       @click="togglePopover"
     >
       <svg

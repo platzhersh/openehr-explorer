@@ -281,7 +281,7 @@ function doClear() {
         <button
           type="button"
           class="tour-trigger-btn"
-          title="Take a tour of the Request Inspector"
+          data-tooltip="Take a tour of the Request Inspector"
           @click="replayTour"
         >
           <CompassIcon />
@@ -318,7 +318,7 @@ function doClear() {
             type="button"
             class="state-btn"
             :class="{ active: drawerState === option.state }"
-            :title="option.label"
+            :data-tooltip="option.label"
             :aria-pressed="drawerState === option.state"
             @click="setDrawerState(option.state)"
           >
@@ -350,12 +350,12 @@ function doClear() {
             <span :class="['method-badge', methodClass(entry.method)]">
               {{ entry.method }}
             </span>
-            <span class="entry-path" :title="entry.url">
+            <span class="entry-path" :data-tooltip="entry.url">
               {{ extractPath(entry.url) }}
             </span>
             <span
               :class="['entry-status', entryStatusClass(entry)]"
-              :title="entry.error ?? entryStatusLabel(entry)"
+              :data-tooltip="entry.error ?? entryStatusLabel(entry)"
             >
               {{ entryStatusLabel(entry) }}
             </span>

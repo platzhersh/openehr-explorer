@@ -620,7 +620,7 @@ usePaletteCommands(() => {
         <button
           type="button"
           class="btn btn-sm sort-dir-btn"
-          :title="
+          :data-tooltip="
             sortDir === 'asc'
               ? 'Ascending — click for descending'
               : 'Descending — click for ascending'
@@ -671,7 +671,7 @@ usePaletteCommands(() => {
             <button
               class="btn btn-sm btn-primary new-composition-btn"
               @click.stop="createComposition(tmpl.template_id)"
-              title="Create new composition"
+              data-tooltip="Create new composition"
             >
               <PlusIcon />
               New Composition
@@ -872,7 +872,7 @@ usePaletteCommands(() => {
                 class="help-toggle"
                 :class="{ active: showBoundConceptsHelp }"
                 @click="showBoundConceptsHelp = !showBoundConceptsHelp"
-                title="What are bound concepts?"
+                data-tooltip="What are bound concepts?"
               >
                 ?
               </button>
@@ -899,7 +899,7 @@ usePaletteCommands(() => {
                 <button
                   type="button"
                   class="term-binding-describe"
-                  title="Describe this code without leaving the template"
+                  data-tooltip="Describe this code without leaving the template"
                   @click="describeBinding(binding)"
                 >
                   Describe →
@@ -1641,37 +1641,6 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* The copy button now sits at the row's right edge (the path fills the row).
-   Its tooltip is centered under the button by default and, although hidden,
-   still counts as scrollable overflow — which stretched the panel sideways.
-   Anchor it to the button's right edge so it grows inward instead. */
-:deep(.wt-node-header .copy-tooltip) {
-  left: auto;
-  right: 0;
-  transform: translateY(-2px);
-}
-:deep(.wt-node-header .copy-icon-wrap:hover .copy-tooltip),
-:deep(.wt-node-header .copy-icon-wrap:focus-within .copy-tooltip),
-:deep(.wt-node-header .copy-tooltip.show) {
-  transform: translateY(0);
-}
-
-/* Same for the [data-tooltip] chips on the buttons hugging the panel's right
-   edge (floating search button, header download button): centered under the
-   button they'd poke out of the panel. */
-.panel-header [data-tooltip]::after,
-:deep(.panel-actions [data-tooltip]::after) {
-  left: auto;
-  right: 0;
-  transform: translateY(-2px);
-}
-.panel-header [data-tooltip]:hover::after,
-.panel-header [data-tooltip]:focus-visible::after,
-:deep(.panel-actions [data-tooltip]:hover::after),
-:deep(.panel-actions [data-tooltip]:focus-visible::after) {
-  transform: translateY(0);
 }
 
 /* Terminology badges */

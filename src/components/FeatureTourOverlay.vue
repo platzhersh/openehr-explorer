@@ -226,7 +226,7 @@ onUnmounted(() => {
         <span class="tour-step-count">
           Step {{ tourStore.stepIndex + 1 }} of {{ tourStore.activeTour.steps.length }}
         </span>
-        <button class="tour-close" type="button" @click="requestSkip" title="Skip tour">
+        <button class="tour-close" type="button" @click="requestSkip" data-tooltip="Skip tour">
           &times;
         </button>
       </div>
