@@ -3,7 +3,9 @@
 //! loads the open composition's FLAT form and PUTs it back with the shown version as `If-Match`. Request rules and parsing are in
 //! `comp_edit.rs`.
 
-use super::*;
+use super::{
+    btn, px, rgb, point, App, Context, Div, Explorer, FocusHandle, InteractiveElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, editor, highlight, inspector_ui, AqlEd, View, BG3, BORDER, MONO, MUTED, PRIMARY, SURFACE, SURFACE_HOVER, TEXT, ClipboardItem,
+};
 use crate::comp_edit;
 
 #[derive(Clone, PartialEq)]
