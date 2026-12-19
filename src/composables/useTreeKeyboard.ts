@@ -129,7 +129,7 @@ export function useTreeKeyboard(
       expanded: readExpanded(row),
       parentIndex: parentRow ? all.indexOf(parentRow) : null,
       firstChildIndex: next && node?.contains(next) ? index + 1 : null,
-      locked: row.hasAttribute("data-tree-locked"),
+      locked: row.dataset.treeLocked !== undefined,
     });
 
     // Handled keys never scroll the pane, even when they are a no-op at an edge.
