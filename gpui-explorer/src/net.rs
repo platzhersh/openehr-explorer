@@ -129,6 +129,13 @@ pub struct Counts {
     pub templates: u64,
 }
 
+/// The reconstructed contribution list of an EHR plus what could not be loaded.
+#[derive(Debug, Clone)]
+pub struct ContributionsLoad {
+    pub rows: Vec<crate::contributions::Row>,
+    pub warning: Option<String>,
+}
+
 /// One entry of a composition's revision history.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VersionRow {
@@ -518,27 +525,34 @@ impl Profile {
     pub async fn aql(&self, query: &str) -> Result<AqlOut, String> {
         let t = Instant::now();
         let body = self.aql_body(query).await?;
-        let columns = body
-            .get("columns")
-            .and_then(|c| c.as_array())
-            .map(|a| {
-                a.iter()
-                    .map(|c| {
-                        c.get("name")
-                            .and_then(|n| n.as_str())
-                            .or_else(|| c.get("path").and_then(|n| n.as_str()))
-                            .unwrap_or("?")
-                            .to_string()
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let rows = body
-            .get("rows")
-            .and_then(|r| r.as_array())
-            .map(|a| a.iter().map(|row| row.as_array().map(|cells| cells.iter().map(cell_to_string).collect()).unwrap_or_default()).collect())
-            .unwrap_or_default();
-        Ok(AqlOut { columns, rows, server_ms: Some(t.elapsed().as_secs_f64() * 1000.0) })
+        Ok(aql_out(&body, t))
+    }
+
+    /// `GET /definition/query`: the STORED_QUERY definitions registered on the CDR.
+    pub async fn stored_queries(&self) -> Result<Vec<crate::stored::Summary>, String> {
+        let url = format!("{}/definition/query", self.api_root());
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::stored::parse_list(&v))
+    }
+
+    /// `GET /definition/query/{name}[/{version}]`.
+    pub async fn stored_query_definition(&self, name: &str, version: Option<&str>) -> Result<crate::stored::Definition, String> {
+        let url = crate::stored::url_with(&format!("{}/definition/query", self.api_root()), name, version, urlencode);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::stored::parse_definition(&v, name, version))
+    }
+
+    /// `POST /query/{name}[/{version}]` with `{ "query_parameters": { ... } }`; the same result envelope as ad-hoc AQL.
+    pub async fn execute_stored_query(&self, name: &str, version: Option<&str>, params: &[(String, String)]) -> Result<AqlOut, String> {
+        let t = Instant::now();
+        let url = crate::stored::url_with(&format!("{}/query", self.api_root()), name, version, urlencode);
+        let rb = self.req(Method::POST, &url).header("Content-Type", "application/json").header("Accept", "application/json").json(&crate::stored::request_body(params));
+        let resp = self.send_logged(rb).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(format!("Stored query error (HTTP {}): {}", resp.status, resp.body));
+        }
+        let body: Value = serde_json::from_str(&resp.body).map_err(|e| format!("Failed to parse query response: {e}"))?;
+        Ok(aql_out(&body, t))
     }
 
     /// One page of EHRs in the requested order. Requests `limit + 1` rows to learn whether another page exists, and
@@ -752,6 +766,20 @@ impl Profile {
         serde_json::from_str(&resp.body).map(Some).map_err(|e| format!("Failed to parse EHR_STATUS: {e}"))
     }
 
+    /// Like the Tauri `update_ehr_status`: read the current EHR_STATUS, change the flags / subject and `PUT` it back with its
+    /// `uid` as `If-Match` (a concurrent change makes the server answer 412/409 instead of being overwritten). Returns the
+    /// EHR id with the status as stored afterwards.
+    pub async fn update_ehr_status(&self, ehr_id: &str, queryable: bool, modifiable: bool, namespace: &str, subject_id: &str) -> Result<(String, Value), String> {
+        let current = self.ehr_status(ehr_id).await?.ok_or("The server has no EHR_STATUS for this EHR")?;
+        let uid = crate::status_edit::version_uid(&current).ok_or("Version UID not found in current status")?.to_string();
+        let body = crate::status_edit::updated_status(&current, queryable, modifiable, namespace, subject_id)?;
+        let url = format!("{}/ehr/{}/ehr_status", self.api_root(), ehr_id);
+        let rb = self.req(Method::PUT, &url).header("Content-Type", "application/json").header("Accept", "application/json").header("If-Match", uid).json(&body);
+        self.send_ok(rb).await?;
+        let stored = self.ehr_status(ehr_id).await?.unwrap_or(body);
+        Ok((ehr_id.to_string(), stored))
+    }
+
     /// The root vendor endpoints hang off: `base_url`, minus the default openEHR path when the prefix is empty (like the Tauri `server_root`).
     fn server_root(&self) -> String {
         if self.api_prefix.trim_matches('/').is_empty() {
@@ -871,6 +899,40 @@ impl Profile {
         }
     }
 
+    pub fn set_server_type(&mut self, t: crate::profiles::ServerType) {
+        self.server_type = t;
+    }
+
+    pub fn server_type(&self) -> crate::profiles::ServerType {
+        self.server_type
+    }
+
+    /// Upload an OPT (`POST /definition/template/adl1.4`, `application/xml`). With `overwrite` the existing template is replaced
+    /// through EHRBase's admin `PUT /rest/admin/template/{id}` instead (no other server type has a verified way; ADR-0030).
+    pub async fn upload_template(&self, opt_xml: String, overwrite: bool) -> Result<String, String> {
+        use crate::profiles::ServerType;
+        let rb = if overwrite {
+            let id = crate::template_upload::template_id(&opt_xml).ok_or("Could not find a template ID in the OPT file")?;
+            if self.server_type != ServerType::Ehrbase {
+                return Err("Overwriting an existing template is not supported for this server type".into());
+            }
+            if let (Some(e), true) = (&self.admin_error, self.needs_admin_auth()) {
+                return Err(format!("Cannot overwrite: the admin credentials could not be read ({e})"));
+            }
+            let url = format!("{}/rest/admin/template/{}", self.server_root().trim_end_matches('/'), urlencode(&id));
+            self.req_with(Method::PUT, &url, &self.admin_or_normal())
+        } else {
+            self.req(Method::POST, &format!("{}/definition/template/adl1.4", self.api_root()))
+        };
+        let resp = self.send_logged(rb.header("Content-Type", "application/xml").body(opt_xml)).await?;
+        let verb = if overwrite { "overwritten" } else { "uploaded" };
+        match (resp.status, overwrite) {
+            (200..=299, _) => Ok(format!("Template {verb} successfully (HTTP {})", resp.status)),
+            (s, true) => Err(crate::template_upload::overwrite_error(s, &resp.body)),
+            (s, false) => Err(format!("Upload failed (HTTP {s}): {}", resp.body)),
+        }
+    }
+
     /// Retire (`unretire = false`) or unretire a template (Better Platform).
     pub async fn set_template_retired(&self, template_id: &str, unretire: bool) -> Result<String, String> {
         let action = if unretire { "unretire" } else { "retire" };
@@ -918,6 +980,97 @@ impl Profile {
         let url = format!("{}/ehr/{}/versioned_ehr_status/revision_history", self.api_root(), ehr_id);
         let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
         Ok(parse_versions(&v))
+    }
+
+    // ---- contributions (reconstructed from revision histories, see `contributions.rs`) ---------------
+
+    /// `GET /ehr/{ehr}/versioned_directory/revision_history` (a CDR without a directory answers 404).
+    pub async fn directory_versions(&self, ehr_id: &str) -> Result<Vec<VersionRow>, String> {
+        self.composition_url(ehr_id, "x")?;
+        let url = format!("{}/ehr/{}/versioned_directory/revision_history", self.api_root(), ehr_id);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(parse_versions(&v))
+    }
+
+    /// The CONTRIBUTION a version was committed in: `GET …/version/{uid}` and its `contribution.id.value` (`None` = not reported).
+    pub async fn version_contribution(&self, ehr_id: &str, source: crate::contributions::Source, version_id: &str) -> Result<Option<String>, String> {
+        use crate::contributions::Source;
+        self.composition_url(ehr_id, version_id)?;
+        let root = self.api_root();
+        let url = match source {
+            Source::EhrStatus => format!("{root}/ehr/{ehr_id}/versioned_ehr_status/version/{version_id}"),
+            Source::Directory => format!("{root}/ehr/{ehr_id}/versioned_directory/version/{version_id}"),
+            Source::Composition => format!("{root}/ehr/{ehr_id}/versioned_composition/{}/version/{version_id}", versioned_object_uid(version_id)),
+        };
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::contributions::version_contribution_uid(&v))
+    }
+
+    /// `GET /ehr/{ehr}/contribution/{uid}`.
+    pub async fn contribution(&self, ehr_id: &str, uid: &str) -> Result<crate::contributions::Detail, String> {
+        self.composition_url(ehr_id, uid)?;
+        let url = format!("{}/ehr/{}/contribution/{}", self.api_root(), ehr_id, uid);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::contributions::parse_contribution(&v))
+    }
+
+    /// Rebuilds the EHR's contribution list. Each revision history is fetched on its own (one failing only costs its own
+    /// versions, reported in `warning`); versions are resolved to their contribution at most `RESOLVE_CONCURRENCY` at a time.
+    /// `compositions` = (composition uid, label to show).
+    pub async fn contributions(&self, ehr_id: &str, compositions: Vec<(String, String)>) -> Result<ContributionsLoad, String> {
+        use crate::contributions::{Component, Source, Sourced};
+        const RESOLVE_CONCURRENCY: usize = 8;
+        type History = tokio::task::JoinHandle<Result<Vec<VersionRow>, String>>;
+        let mut sources: Vec<(String, Source, Option<String>, History)> = Vec::new();
+        let (me, id) = (self.clone(), ehr_id.to_string());
+        sources.push(("EHR_STATUS".into(), Source::EhrStatus, None, tokio::spawn(async move { me.ehr_status_versions(&id).await })));
+        let (me, id) = (self.clone(), ehr_id.to_string());
+        sources.push(("DIRECTORY".into(), Source::Directory, None, tokio::spawn(async move { me.directory_versions(&id).await })));
+        for (uid, label) in compositions {
+            let (me, id) = (self.clone(), ehr_id.to_string());
+            sources.push((format!("Composition: {label}"), Source::Composition, Some(label), tokio::spawn(async move { me.composition_versions(&id, &uid).await })));
+        }
+        let total = sources.len();
+        let mut versions: Vec<Sourced> = Vec::new();
+        let mut failed: Vec<String> = Vec::new();
+        for (label, source, detail, handle) in sources {
+            match handle.await.map_err(|e| e.to_string()).and_then(|r| r) {
+                Ok(rows) => versions.extend(rows.into_iter().map(|r| Sourced {
+                    component: Component { source, detail: detail.clone(), version_id: r.version_id },
+                    change_type: r.change_type,
+                    committer: r.committer,
+                    time_committed: r.time_committed,
+                })),
+                Err(_) => failed.push(label),
+            }
+        }
+        if failed.len() == total {
+            return Err("Failed to load revision history for this EHR.".to_string());
+        }
+        let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(RESOLVE_CONCURRENCY));
+        let tasks: Vec<_> = versions
+            .iter()
+            .map(|sv| {
+                let (me, gate, id, c) = (self.clone(), gate.clone(), ehr_id.to_string(), sv.component.clone());
+                tokio::spawn(async move {
+                    let _permit = gate.acquire().await.ok()?;
+                    me.version_contribution(&id, c.source, &c.version_id).await.ok().flatten()
+                })
+            })
+            .collect();
+        let mut entries = Vec::with_capacity(versions.len());
+        for (sv, task) in versions.into_iter().zip(tasks) {
+            entries.push((sv, task.await.ok().flatten()));
+        }
+        let unresolved = entries.iter().filter(|(_, u)| u.is_none()).count();
+        let mut warnings = Vec::new();
+        if !failed.is_empty() {
+            warnings.push(format!("Some sources failed to load and are missing from this list: {}.", failed.join(", ")));
+        }
+        if unresolved > 0 {
+            warnings.push(format!("{unresolved} version(s) could not be matched to a contribution and are shown individually."));
+        }
+        Ok(ContributionsLoad { rows: crate::contributions::group(entries), warning: (!warnings.is_empty()).then(|| warnings.join(" ")) })
     }
 
     /// `DELETE /ehr/{ehr}/composition/{uid}` with the uid exactly as listed (like the Tauri backend).
@@ -1047,6 +1200,31 @@ fn parse_hits(rows: &[Value]) -> Vec<SearchHit> {
 /// COUNT() comes back as an integer, a float (3.0) or a numeric string depending on the CDR.
 fn parse_count(v: &str) -> Option<u64> {
     v.parse::<u64>().ok().or_else(|| v.parse::<f64>().ok().filter(|f| *f >= 0.0).map(|f| f as u64))
+}
+
+/// The `{ columns, rows }` envelope shared by ad-hoc and stored query results.
+fn aql_out(body: &Value, t: Instant) -> AqlOut {
+    let columns = body
+        .get("columns")
+        .and_then(|c| c.as_array())
+        .map(|a| {
+            a.iter()
+                .map(|c| {
+                    c.get("name")
+                        .and_then(|n| n.as_str())
+                        .or_else(|| c.get("path").and_then(|n| n.as_str()))
+                        .unwrap_or("?")
+                        .to_string()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let rows = body
+        .get("rows")
+        .and_then(|r| r.as_array())
+        .map(|a| a.iter().map(|row| row.as_array().map(|cells| cells.iter().map(cell_to_string).collect()).unwrap_or_default()).collect())
+        .unwrap_or_default();
+    AqlOut { columns, rows, server_ms: Some(t.elapsed().as_secs_f64() * 1000.0) }
 }
 
 fn cell_to_string(v: &Value) -> String {
