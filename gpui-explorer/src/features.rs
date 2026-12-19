@@ -57,6 +57,8 @@ pub struct State {
     pub comp_state_err: Option<SharedString>,
     /// `comp_req` of the composition whose restore is in flight (a restore only counts as busy for that open composition).
     pub restoring: Option<u64>,
+    /// Uid of the version the viewer actually loaded (the list row's uid can change under an open viewer).
+    pub viewing_uid: Option<SharedString>,
 }
 
 impl State {
@@ -74,6 +76,7 @@ impl State {
             comp_state: None,
             comp_state_err: None,
             restoring: None,
+            viewing_uid: None,
             versions: Vec::new(),
             versions_err: None,
             versions_loading: false,

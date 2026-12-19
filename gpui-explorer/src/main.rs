@@ -1645,6 +1645,7 @@ impl Explorer {
         self.x.comp_state = None;
         self.x.comp_state_err = None;
         self.x.restoring = None;
+        self.x.viewing_uid = None;
     }
 
     fn json_lines(v: &serde_json::Value) -> Vec<SharedString> {
@@ -1674,6 +1675,7 @@ impl Explorer {
         self.comp_req += 1;
         let req = self.comp_req;
         self.comp_sel = Some(i);
+        self.x.viewing_uid = Some(c.uid.clone());
         self.x.confirm_delete_comp = false;
         self.comp_json_err = None;
         self.comp_flat_err = None;
@@ -2037,7 +2039,7 @@ impl Explorer {
                             .flex_col()
                             .gap_1()
                             .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(c.name))
-                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(if c.uid.is_empty() { c.template.clone() } else { c.uid.clone() }))
+                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(match &self.x.viewing_uid { Some(u) if !u.is_empty() => u.clone(), _ if c.uid.is_empty() => c.template.clone(), _ => c.uid.clone() }))
                             .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
                     )
                     .child(div().flex().items_center().gap_3().child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx))),
