@@ -186,6 +186,7 @@ onMounted(() => {
   for (const name of WINDOW_HIDE) window.addEventListener(name, hide, true);
   registerShowNow((el) => {
     swallowTitle(el);
+    hide();
     void show(el);
   });
 });
