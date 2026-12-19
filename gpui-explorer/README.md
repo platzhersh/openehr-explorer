@@ -273,7 +273,9 @@ Compared with the Tauri app's views and commands, these were missing and are now
   no reference for stay single rows. Clicking a row opens the viewer (`GET /ehr/{id}/contribution/{uid}`: change type, committer, time,
   system id, description and the committed versions; *Open* jumps to a COMPOSITION of this EHR). Pure grouping/parsing is in
   `contributions.rs` (unit-tested); tried only against the mock (versions N of status, directory and compositions share contribution N).
-  Not ported: the activity-by-day chart.
+  Above the rows, a bar chart of commits per UTC day (shown from two days up; hover a bar for its day and count) — `activity_by_day`.
+
+![Contribution activity](screenshots/contrib-activity.png)
 
 * **Templates: delete, retire, unretire.** Buttons in the template header with an inline confirmation, shown only where the server type
   supports them (same routing as the Tauri `delete_target`/`retire_target`, with the profile's admin credentials, falling back to the normal ones):
