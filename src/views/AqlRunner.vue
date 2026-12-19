@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vListKeyboard } from "../directives/listKeyboard";
 import { ref, computed, watch, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
@@ -457,7 +458,7 @@ usePaletteCommands(() => [
           </button>
         </div>
         <p v-if="exportError" class="export-error" role="alert">{{ exportError }}</p>
-        <div ref="savedListEl" class="saved-list" @scroll="onSavedScroll">
+        <div ref="savedListEl" v-list-keyboard class="saved-list" @scroll="onSavedScroll">
           <div
             class="saved-list-inner"
             :style="{
@@ -466,7 +467,12 @@ usePaletteCommands(() => [
             }"
           >
             <div v-for="sq in visibleSavedQueries" :key="sq.id" class="saved-item">
-              <button type="button" class="saved-name row-action" @click="loadQuery(sq)">
+              <button
+                type="button"
+                class="saved-name row-action"
+                data-list-item
+                @click="loadQuery(sq)"
+              >
                 {{ sq.name }}
               </button>
               <DeleteButton
@@ -484,7 +490,7 @@ usePaletteCommands(() => [
         <div class="panel-header" data-tour="aql-stored-queries">
           <h3>Stored Queries <span class="panel-header-qualifier">(server)</span></h3>
         </div>
-        <div ref="storedListEl" class="saved-list" @scroll="onStoredScroll">
+        <div ref="storedListEl" v-list-keyboard class="saved-list" @scroll="onStoredScroll">
           <div v-if="queryStore.storedQueriesLoading" class="empty-state">
             <p>Loading…</p>
           </div>
@@ -510,7 +516,12 @@ usePaletteCommands(() => [
                     queryStore.selectedStoredQuery?.version === sq.version,
                 }"
               >
-                <button type="button" class="saved-name row-action" @click="selectStoredQuery(sq)">
+                <button
+                  type="button"
+                  class="saved-name row-action"
+                  data-list-item
+                  @click="selectStoredQuery(sq)"
+                >
                   {{ sq.qualified_query_name }}
                   <span v-if="sq.version" class="stored-version">v{{ sq.version }}</span>
                 </button>

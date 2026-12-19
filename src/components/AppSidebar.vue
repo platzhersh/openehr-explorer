@@ -76,6 +76,7 @@ onMounted(async () => {
         :to="item.path"
         class="nav-item"
         :class="{ active: isActive(item.path) }"
+        :aria-current="isActive(item.path) ? 'page' : undefined"
         :data-rail-tip="collapsed ? item.label : undefined"
         :aria-label="item.label"
       >
