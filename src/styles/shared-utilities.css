@@ -152,6 +152,17 @@
   outline-offset: 2px;
 }
 
+/* An inline <dialog open class="dialog"> inside a .dialog-overlay: neutralise the
+   user-agent dialog box (absolute, auto margins, border, padding) so the component's
+   own .dialog rule decides the look. Specificity stays below a scoped `.dialog`. */
+dialog.dialog {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
+
 .input {
   padding: 6px 10px;
   border: 1px solid var(--color-border);

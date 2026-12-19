@@ -94,7 +94,7 @@ useFocusTrap(dialogOverlayEl);
     @click.self="handleClose"
     @keydown.esc.prevent="handleClose"
   >
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dir-add-item-title">
+    <dialog open class="dialog" aria-modal="true" aria-labelledby="dir-add-item-title">
       <div class="dialog-header">
         <h2 id="dir-add-item-title">Add item reference</h2>
         <button type="button" class="close-btn" title="Close" @click="handleClose">&times;</button>
@@ -193,7 +193,7 @@ useFocusTrap(dialogOverlayEl);
           + Add reference
         </button>
       </div>
-    </div>
+    </dialog>
   </div>
 </template>
 

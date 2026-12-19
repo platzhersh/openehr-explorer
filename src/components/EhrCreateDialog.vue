@@ -86,8 +86,14 @@ useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
-  <div v-if="open" ref="dialogOverlayEl" class="dialog-overlay" @click.self="handleClose">
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ehr-create-title">
+  <div
+    v-if="open"
+    ref="dialogOverlayEl"
+    class="dialog-overlay"
+    @click.self="handleClose"
+    @keydown.esc.prevent="handleClose"
+  >
+    <dialog open class="dialog" aria-modal="true" aria-labelledby="ehr-create-title">
       <div class="dialog-header">
         <h2 id="ehr-create-title">Create New EHR</h2>
         <button type="button" class="close-btn" aria-label="Close" @click="handleClose">×</button>
@@ -158,7 +164,7 @@ useFocusTrap(dialogOverlayEl);
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   </div>
 </template>
 

@@ -618,7 +618,7 @@ useFocusTrap(dialogOverlayEl);
       v-if="showDeleteDialog"
       ref="dialogOverlayEl"
       class="dialog-overlay"
-      @click="showDeleteDialog = false"
+      @click.self="showDeleteDialog = false"
       @keydown.esc.prevent="showDeleteDialog = false"
     >
       <div
@@ -626,7 +626,6 @@ useFocusTrap(dialogOverlayEl);
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="delete-composition-title"
-        @click.stop
       >
         <h3 id="delete-composition-title">Delete Composition</h3>
         <p>

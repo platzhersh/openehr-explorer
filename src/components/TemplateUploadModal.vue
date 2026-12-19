@@ -65,7 +65,7 @@ useFocusTrap(dialogOverlayEl);
     @click.self="handleClose"
     @keydown.esc.stop="handleClose"
   >
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="template-upload-title">
+    <dialog open class="dialog" aria-modal="true" aria-labelledby="template-upload-title">
       <div class="dialog-header">
         <h2 id="template-upload-title">Upload Template</h2>
         <button type="button" class="close-btn" @click="handleClose">×</button>
@@ -96,7 +96,7 @@ useFocusTrap(dialogOverlayEl);
           <button type="button" class="btn btn-secondary" @click="handleClose">Close</button>
         </div>
       </div>
-    </div>
+    </dialog>
   </div>
 </template>
 

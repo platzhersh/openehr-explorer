@@ -2426,7 +2426,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
       v-if="showDeleteDialog"
       ref="deleteEhrOverlayEl"
       class="dialog-overlay"
-      @click="showDeleteDialog = false"
+      @click.self="showDeleteDialog = false"
       @keydown.esc.prevent="showDeleteDialog = false"
     >
       <div
@@ -2434,7 +2434,6 @@ useFocusTrap(deleteDirectoryOverlayEl);
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="delete-ehr-title"
-        @click.stop
         @keydown.esc.stop.prevent="showDeleteDialog = false"
       >
         <h3 id="delete-ehr-title">Delete EHR</h3>
@@ -2488,7 +2487,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
       v-if="showDeleteDirectoryDialog"
       ref="deleteDirectoryOverlayEl"
       class="dialog-overlay"
-      @click="showDeleteDirectoryDialog = false"
+      @click.self="showDeleteDirectoryDialog = false"
       @keydown.esc.prevent="showDeleteDirectoryDialog = false"
     >
       <div
@@ -2496,7 +2495,6 @@ useFocusTrap(deleteDirectoryOverlayEl);
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="delete-directory-title"
-        @click.stop
         @keydown.esc.stop.prevent="showDeleteDirectoryDialog = false"
       >
         <h3 id="delete-directory-title">Delete Directory</h3>
