@@ -6,7 +6,7 @@ use super::{
     opt_meta,
     btn, is_inspector_shortcut, net, px, rgb, saved_queries, uniform_list, export, highlight, inspector_ui, AqlTable, ClipboardItem, Context, Div, ElementId, Ehr, Explorer, Field,
     FluentBuilder, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, ParentElement, Range, ScrollStrategy, SharedString, Stateful, StatefulInteractiveElement, Styled, UniformListScrollHandle, View, Window,
-    div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT, TEXT2,
+    hscroll, ListHorizontalSizingBehavior, div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT, TEXT2,
 };
 
 /// A template lifecycle action awaiting confirmation.
@@ -72,6 +72,16 @@ pub struct State {
     pub confirm_tpl: Option<(TplAction, String)>,
     pub saved: Vec<saved_queries::SavedQuery>,
     pub saved_open: bool,
+    /// Reconstructed contributions of the selected EHR (see `contrib_view.rs`).
+    pub contrib: crate::contrib_view::ContribUi,
+    /// Server-side stored queries of the AQL Runner (see `stored_view.rs`).
+    pub stored: Vec<crate::stored::Summary>,
+    pub stored_err: Option<SharedString>,
+    pub stored_loading: bool,
+    pub stored_loaded: bool,
+    pub stored_open: bool,
+    pub stored_req: u64,
+    pub stored_sel: Option<crate::stored_view::StoredSel>,
     pub save_name: Option<Field>,
     /// Bottom-right notice: (message, is_error).
     pub toast: Option<(SharedString, bool)>,
@@ -81,6 +91,16 @@ pub struct State {
     pub confirm_delete_comp: bool,
     pub ehr_form: Option<EhrForm>,
     pub term: Option<super::terminology_view::TermUi>,
+    pub dir: super::directory_view::DirUi,
+    pub dir_form: Option<super::directory_view::DirForm>,
+    pub paths: super::flat_paths::PathsUi,
+    pub upload: Option<super::template_upload::TplUpload>,
+    pub status_form: Option<super::status_edit::StatusForm>,
+    /// The EHR Filters form (shown in the detail pane, like the create form).
+    pub filter_form: Option<crate::filters::FilterForm>,
+    /// Search-box history (in-memory, newest first) and whether its list is open.
+    pub history: Vec<String>,
+    pub history_open: bool,
     /// The EHR id the delete confirmation was opened for (a different selection never inherits it).
     pub confirm_delete_ehr: Option<String>,
     pub form_seq: u64,
@@ -140,6 +160,14 @@ impl State {
             confirm_tpl: None,
             saved: saved_queries::load_from(&saved_queries::path()).unwrap_or_default(),
             saved_open: false,
+            contrib: Default::default(),
+            stored: Vec::new(),
+            stored_err: None,
+            stored_loading: false,
+            stored_loaded: false,
+            stored_open: false,
+            stored_req: 0,
+            stored_sel: None,
             save_name: None,
             toast: None,
             status: None,
@@ -161,6 +189,14 @@ impl State {
             confirm_delete_comp: false,
             ehr_form: None,
             term: None,
+            dir: Default::default(),
+            dir_form: None,
+            paths: super::flat_paths::PathsUi::new(),
+            upload: None,
+            status_form: None,
+            filter_form: None,
+            history: Vec::new(),
+            history_open: false,
             confirm_delete_ehr: None,
             form_seq: 0,
             busy: false,
@@ -376,7 +412,8 @@ impl Explorer {
             .child(btn("saved-toggle", format!("Saved ({n_saved})"), self.x.saved_open, cx.listener(|this, _, _, cx| {
                 this.x.saved_open = !this.x.saved_open;
                 cx.notify();
-            })));
+            })))
+            .child(self.stored_toggle(cx));
         if has_rows {
             bar = bar
                 .child(div().w(px(1.)).h(px(18.)).bg(rgb(BORDER)))
@@ -434,12 +471,14 @@ impl Explorer {
             }
             col
         });
-        div().flex().flex_col().gap_2().child(bar).children(name_bar).children(list)
+        let stored = self.stored_section(window, cx);
+        div().flex().flex_col().gap_2().child(bar).children(name_bar).children(list).children(stored)
     }
 
     // ---- EHR status ---------------------------------------------------------------------------------
 
     pub fn reset_status(&mut self) {
+        self.reset_contrib();
         self.x.status = None;
         self.x.status_json.clear();
         self.x.status_err = None;
@@ -449,9 +488,11 @@ impl Explorer {
         self.x.status_hist_err = None;
         self.x.status_hist_loading = false;
         self.x.status_viewing = None;
+        self.reset_directory();
+        self.x.status_form = None;
     }
 
-    fn demo_status(e: &Ehr, n: u32) -> serde_json::Value {
+    pub(crate) fn demo_status(e: &Ehr, n: u32) -> serde_json::Value {
         serde_json::json!({
             "_type": "EHR_STATUS", "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
             "name": { "_type": "DV_TEXT", "value": "EHR Status" },
@@ -461,7 +502,7 @@ impl Explorer {
         })
     }
 
-    fn set_status(&mut self, v: &serde_json::Value) {
+    pub(crate) fn set_status(&mut self, v: &serde_json::Value) {
         self.x.status = Some(net::parse_ehr_status(v));
         self.x.status_json = Self::json_lines(v);
     }
@@ -469,6 +510,7 @@ impl Explorer {
     /// Fetch the EHR_STATUS of the EHR that was just selected (stale answers are dropped via `ehr_req`).
     pub fn load_ehr_status(&mut self, cx: &mut Context<Self>) {
         self.reset_status();
+        self.load_directory(cx);
         let Some(e) = self.selected_ehr_ref().cloned() else { return };
         let Some(server) = self.server.clone() else {
             self.set_status(&Self::demo_status(&e, 2));
@@ -647,12 +689,17 @@ impl Explorer {
             let col = self.x.status_json.iter().fold(div().flex().flex_col().font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)), |col, l| col.child(div().child(l.clone())));
             return body.child(col);
         }
+        let editable = self.x.status_viewing.is_none();
         body.child(kv("Status UID", dash(&s.uid)))
             .child(kv("Subject ID", dash(&s.subject_id)))
             .child(kv("Namespace", dash(&s.subject_namespace)))
             .child(kv("Queryable", flag(s.is_queryable)))
             .child(kv("Modifiable", flag(s.is_modifiable)))
             .child(kv("Archetype node", dash(&s.archetype_node_id)))
+            .when(editable, |d| d.child(div().pt_1().flex().child(btn("status-edit", "Edit status", false, cx.listener(|this, _, window, cx| {
+                this.open_status_form(window, cx);
+                cx.notify();
+            })))))
     }
 
     pub fn ehr_status_card(&self, cx: &mut Context<Self>) -> Div {
@@ -1203,6 +1250,9 @@ impl Explorer {
         self.x.form_seq += 1;
         self.x.ehr_form = Some(EhrForm { id: self.x.form_seq, fields, queryable: true, modifiable: true, busy: false, error: None });
         self.x.confirm_delete_ehr = None;
+        self.x.dir_form = None;
+        self.x.status_form = None;
+        self.x.filter_form = None;
     }
 
     fn ehr_form_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -1350,7 +1400,7 @@ impl Explorer {
     }
 
     /// A pill toggle bound to a field of `Explorer` (the settings page has its own, tied to `SettingsUi`).
-    fn x_toggle(id: &'static str, label: &'static str, on: bool, apply: impl Fn(&mut Self, bool) + 'static, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(crate) fn x_toggle(id: &'static str, label: &'static str, on: bool, apply: impl Fn(&mut Self, bool) + 'static, cx: &mut Context<Self>) -> Stateful<Div> {
         let pill = div().w(px(38.)).h(px(20.)).p(px(2.)).flex().items_center().rounded_full().bg(rgb(if on { PRIMARY } else { BORDER })).when(on, |d| d.justify_end()).child(div().size(px(16.)).rounded_full().bg(rgb(if on { BG } else { MUTED })));
         div()
             .id(id)
@@ -1585,6 +1635,8 @@ impl Explorer {
                             .collect()
                     }),
                 )
+                .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+                .with_width_from_item(hscroll::widest(self.x.ex.iter().map(|(t, indent, _)| hscroll::width(t) + (*indent / 7.0) as usize)))
                 .track_scroll(self.x.ex_scroll.clone())
                 .w_full()
                 .flex_1(),
@@ -1616,6 +1668,8 @@ impl Explorer {
                         .collect()
                 }),
             )
+            .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+            .with_width_from_item(hscroll::widest(self.x.opt.iter().map(|(t, indent, _)| hscroll::width(t) + (*indent / 7.0) as usize)))
             .track_scroll(self.x.opt_scroll.clone())
             .w_full()
             .flex_1(),
