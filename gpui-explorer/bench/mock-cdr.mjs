@@ -147,6 +147,23 @@ function statusRoutes(path, get) {
 }
 
 // Writes + versions (used by the GPUI port): revision history, EHR create, composition/EHR delete (incl. EHRBase admin).
+// Template admin APIs (delete: EHRBase + Better; retire/unretire: Better). Deleted templates disappear from the list; the
+// template "IDCR - Problem List.v1" answers 409 ("still used") so the error path can be tried. Reset on restart.
+const goneTemplates = new Set();
+function templateAdminRoutes(req, path) {
+  const m = /^(?:\/rest\/admin\/template|\/admin\/rest\/v1\/templates)\/([^/]+)(?:\/(retire|unretire))?$/.exec(path);
+  if (!m) return undefined;
+  const id = decodeURIComponent(m[1]);
+  if (!TEMPLATES.some((t) => t.template_id === id)) return [404, { error: "no such template" }];
+  if (m[2] && req.method === "PUT") return [204, { __raw: "", type: "application/json" }];
+  if (!m[2] && req.method === "DELETE") {
+    if (id === "IDCR - Problem List.v1") return [409, { error: "template is in use" }];
+    goneTemplates.add(id);
+    return [204, { __raw: "", type: "application/json" }];
+  }
+  return [405, { error: "method not allowed" }];
+}
+
 // Better Platform composition API (meta/restore): every composition starts "deleted" until it is restored (MOCK_BETTER=1 not needed,
 // the routes only exist outside the openEHR root). In-memory state, reset on restart.
 const restored = new Set();
@@ -162,6 +179,8 @@ function betterRoutes(req, path) {
 }
 
 function writeRoutes(req, path, get, cm) {
+  const adminTpl = templateAdminRoutes(req, path);
+  if (adminTpl) return adminTpl;
   const better = betterRoutes(req, path);
   if (better) return better;
   const st = statusRoutes(path, get);
@@ -199,7 +218,7 @@ function route(req, path, body) {
   const alt = altFormats(path);
   if (alt) return alt;
   if (path === "/rest/status") return [200, { ehrbase_version: "2.7.0", openehr_sdk_version: "2.19.0" }];
-  if (path === `${R}/definition/template/adl1.4`) return [200, TEMPLATES];
+  if (path === `${R}/definition/template/adl1.4`) return [200, TEMPLATES.filter((t) => !goneTemplates.has(t.template_id))];
   const tpl = templateRoute(req, path);
   if (tpl) return tpl;
   const get = req.method === "GET";
