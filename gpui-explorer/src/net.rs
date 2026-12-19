@@ -1133,6 +1133,43 @@ impl Profile {
         Ok(ContributionsLoad { rows: crate::contributions::group(entries), warning: (!warnings.is_empty()).then(|| warnings.join(" ")) })
     }
 
+    /// `POST /ehr/{ehr}/composition?templateId=…` with a FLAT document (the template is named in the query and, as the openEHR REST
+    /// spec requires for Simplified Format, in a header). Returns the new composition uid.
+    pub async fn create_composition(&self, ehr_id: &str, template_id: &str, flat: &Value) -> Result<String, String> {
+        let url = format!("{}?templateId={}", self.composition_collection_url(ehr_id)?, urlencode(template_id));
+        self.commit(self.flat_request(Method::POST, &url, template_id, flat)).await
+    }
+
+    /// `PUT /ehr/{ehr}/composition/{versioned uid}` with the version on screen, quoted, as `If-Match`. Returns the new version uid.
+    pub async fn update_composition(&self, ehr_id: &str, uid: &str, template_id: &str, flat: &Value) -> Result<String, String> {
+        let url = self.composition_url(ehr_id, crate::comp_edit::versioned_object_uid(uid))?;
+        let rb = self.flat_request(Method::PUT, &url, template_id, flat).header("If-Match", format!("\"{uid}\""));
+        self.commit(rb).await
+    }
+
+    /// A FLAT commit request: the vendor's media type and template-id header, JSON accepted back.
+    fn flat_request(&self, method: Method, url: &str, template_id: &str, flat: &Value) -> reqwest::RequestBuilder {
+        self.req(method, url)
+            .header("Content-Type", crate::comp_edit::flat_content_type(self.server_type))
+            .header("Accept", "application/json")
+            .header(crate::comp_edit::template_id_header(self.server_type), template_id)
+            .json(flat)
+    }
+
+    fn composition_collection_url(&self, ehr_id: &str) -> Result<String, String> {
+        // Reuses the path-character validation of the composition URL.
+        self.composition_url(ehr_id, "x")?;
+        Ok(format!("{}/ehr/{}/composition", self.api_root(), ehr_id))
+    }
+
+    async fn commit(&self, rb: reqwest::RequestBuilder) -> Result<String, String> {
+        let resp = self.send_logged(rb).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(http_error(resp.status, &resp.body));
+        }
+        crate::comp_edit::committed_uid(resp.location.as_deref(), &resp.body)
+    }
+
     /// `DELETE /ehr/{ehr}/composition/{uid}` with the uid exactly as listed (like the Tauri backend).
     pub async fn delete_composition(&self, ehr_id: &str, uid: &str) -> Result<String, String> {
         let url = self.composition_url(ehr_id, uid)?;

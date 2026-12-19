@@ -8,7 +8,6 @@ A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port 
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
 real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below):
-composition create/edit,
 tours, What's New and the in-app updater.
 
 ```bash
@@ -365,6 +364,16 @@ Not ported: the multi-server registry of the Tauri app (one server at a time).
 
 ### Not ported (still missing vs. the Tauri app)
 
-Composition create/edit form and validation;
+the medblocks-ui generated composition form and Better's validate-without-saving call;
 the composition tree body viewer; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog.
+
+## Composition create / edit (FLAT)
+
+EHR detail has **+ New composition**: pick a template, the example FLAT composition (`/example?format=FLAT`) is loaded into a text editor,
+edit it and **Create** (or Ctrl+Enter). The composition screen has **Edit**, which loads the stored FLAT and saves it with `PUT` and
+`If-Match`. Content types and the template-id header follow the server type (`src/comp_edit.rs`, unit-tested); the commit goes through the
+Request Inspector. Invalid JSON and server errors (e.g. 412) are shown under the editor. Not ported: the generated form and server-side validation.
+
+![New composition editor](screenshots/gpui-compose-create-editor.png)
+![Composition created](screenshots/gpui-compose-created.png)

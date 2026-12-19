@@ -45,6 +45,8 @@ mod settings;
 mod saved_queries;
 mod export;
 mod features;
+mod comp_edit;
+mod comp_edit_view;
 mod terminology;
 mod terminology_view;
 mod directory;
@@ -87,6 +89,7 @@ enum View {
     Dashboard,
     Ehrs,
     Composition,
+    Compose,
     Templates,
     Aql,
     Terminology,
@@ -633,20 +636,7 @@ impl AqlEd {
     /// Scroll so the caret line is visible.
     fn reveal_cursor(&mut self) {
         let (line, _) = self.ed.line_col(self.ed.cursor);
-        let top = Self::PAD + line as f32 * Self::LINE_H;
-        let view_h = f32::from(self.scroll.bounds().size.height);
-        if view_h <= 0.0 {
-            return;
-        }
-        let off = -f32::from(self.scroll.offset().y);
-        let new = if top < off {
-            top - Self::PAD
-        } else if top + Self::LINE_H + Self::PAD > off + view_h {
-            top + Self::LINE_H + Self::PAD - view_h
-        } else {
-            return;
-        };
-        self.scroll.set_offset(point(px(0.), px(-new.max(0.0))));
+        comp_edit_view::reveal_line(&self.scroll, line);
     }
 }
 
@@ -2008,12 +1998,43 @@ impl Explorer {
         }))
     }
 
-    fn composition_viewer(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else {
-            return div().flex_1().p_6().flex().flex_col().gap_3().child(Self::back_to_ehrs(cx)).child(div().text_color(rgb(MUTED)).child("Open a composition from an EHR in EHR Browser"));
-        };
+    /// The id line under the title: the version on screen, else the listed uid, else the template.
+    fn composition_id_label(&self, c: &Composition) -> SharedString {
+        if let Some(u) = self.x.viewing_uid.as_ref().filter(|u| !u.is_empty()) {
+            return u.clone();
+        }
+        if c.uid.is_empty() { c.template.clone() } else { c.uid.clone() }
+    }
+
+    /// Editing needs a server and a composition that is not deleted.
+    fn can_edit_composition(&self) -> bool {
+        self.server.is_some() && !self.x.comp_state.as_ref().is_some_and(|s| s.deleted)
+    }
+
+    fn composition_header(&mut self, c: &Composition, ehr_short: &str, cx: &mut Context<Self>) -> Div {
+        let c = c.clone();
+        div()
+                    .flex()
+                    .items_start()
+                    .justify_between()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(c.name.clone()))
+                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(self.composition_id_label(&c)))
+                            .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
+                    )
+                    .child(div().flex().items_center().gap_3().children(self.can_edit_composition().then(|| btn("comp-edit", "Edit", false, cx.listener(|this, _, _, cx| {
+                        this.open_compose_edit(cx);
+                        cx.notify();
+                    })))).child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx)))
+    }
+
+    /// The composition screen's body for the active tab.
+    fn composition_body(&mut self, cx: &mut Context<Self>) -> Div {
         let tab = self.comp_tab;
-        let ehr_short: String = self.selected_ehr_ref().map(|e| e.id.chars().take(8).collect()).unwrap_or_default();
         let (lines, err, loading) = match tab {
             CompTab::Json | CompTab::Versions => (&self.comp_json, &self.comp_json_err, self.comp_json_loading),
             CompTab::Flat => (&self.comp_flat, &self.comp_flat_err, self.comp_flat_loading),
@@ -2042,7 +2063,12 @@ impl Explorer {
                 .flex_1(),
             )
         };
-        let tabs = div()
+        body
+    }
+
+    fn composition_tabs(&self, cx: &mut Context<Self>) -> Div {
+        let tab = self.comp_tab;
+        div()
             .flex()
             .gap_2()
             .child(btn("tab-json", "JSON", tab == CompTab::Json, cx.listener(|this, _, _, cx| {
@@ -2056,29 +2082,23 @@ impl Explorer {
             .child(btn("tab-versions", "Versions", tab == CompTab::Versions, cx.listener(|this, _, _, cx| {
                 this.comp_tab = CompTab::Versions;
                 cx.notify();
-            })));
+            })))
+    }
+
+    fn composition_viewer(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else {
+            return div().flex_1().p_6().flex().flex_col().gap_3().child(Self::back_to_ehrs(cx)).child(div().text_color(rgb(MUTED)).child("Open a composition from an EHR in EHR Browser"));
+        };
+        let ehr_short: String = self.selected_ehr_ref().map(|e| e.id.chars().take(8).collect()).unwrap_or_default();
+        let body = self.composition_body(cx);
+        let tabs = self.composition_tabs(cx);
         div()
             .flex_1()
             .p_6()
             .flex()
             .flex_col()
             .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(c.name))
-                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(match &self.x.viewing_uid { Some(u) if !u.is_empty() => u.clone(), _ if c.uid.is_empty() => c.template.clone(), _ => c.uid.clone() }))
-                            .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
-                    )
-                    .child(div().flex().items_center().gap_3().child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx))),
-            )
+            .child(self.composition_header(&c, &ehr_short, cx))
             .children(self.composition_state_banner(cx))
             .child(div().flex().items_center().justify_between().child(tabs).child(self.paths_button(cx)))
             .child(div().flex().flex_1().min_h_0().gap_3().child(div().flex().flex_col().flex_1().min_w_0().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(body)).children(self.paths_panel(window, cx)))
@@ -2566,9 +2586,29 @@ impl Explorer {
         )
     }
 
+    /// "Compositions (n)" with the New composition button (server mode only).
+    fn compositions_heading(&self, cx: &mut Context<Self>) -> Div {
+        let title = if self.comps_loading {
+            "Compositions (loading…)".to_string()
+        } else {
+            let more = if self.comps.len() >= COMPS_LIMIT { "+" } else { "" };
+            format!("Compositions ({}{})", self.comps.len(), more)
+        };
+        let new = btn("comp-new", "+ New composition", false, cx.listener(|this, _, _, cx| {
+            this.open_compose_create(cx);
+            cx.notify();
+        }));
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(title))
+            .children(self.server.is_some().then_some(new))
+    }
+
     fn nav_item(&self, label: &'static str, view: View, cx: &mut Context<Self>) -> Stateful<Div> {
         // The composition viewer is a screen inside EHR Browser (as in the Tauri app), not a tab of its own.
-        let active = self.view == view || (view == View::Ehrs && self.view == View::Composition);
+        let active = self.view == view || (view == View::Ehrs && matches!(self.view, View::Composition | View::Compose));
         div()
             .id(label)
             .flex()
@@ -2883,7 +2923,7 @@ impl Explorer {
                     .child(self.ehr_status_card(cx))
                     .child(self.directory_card(cx))
                     .child(self.contributions_card(cx))
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(if self.comps_loading { "Compositions (loading…)".to_string() } else { format!("Compositions ({}{})", self.comps.len(), if self.comps.len() >= COMPS_LIMIT { "+" } else { "" }) }))
+                    .child(self.compositions_heading(cx))
                     .child(comps)
             }
         };
@@ -3091,6 +3131,7 @@ impl Render for Explorer {
             View::Templates => self.template_browser(window, cx),
             View::Aql => self.aql_runner(window, cx),
             View::Terminology => self.terminology_view(window, cx),
+            View::Compose => self.compose_view(window, cx),
             View::Servers => self.servers_view(window, cx),
             View::Settings => self.settings_view(window, cx),
         };
