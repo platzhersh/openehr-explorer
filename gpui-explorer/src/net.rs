@@ -899,6 +899,40 @@ impl Profile {
         }
     }
 
+    pub fn set_server_type(&mut self, t: crate::profiles::ServerType) {
+        self.server_type = t;
+    }
+
+    pub fn server_type(&self) -> crate::profiles::ServerType {
+        self.server_type
+    }
+
+    /// Upload an OPT (`POST /definition/template/adl1.4`, `application/xml`). With `overwrite` the existing template is replaced
+    /// through EHRBase's admin `PUT /rest/admin/template/{id}` instead (no other server type has a verified way; ADR-0030).
+    pub async fn upload_template(&self, opt_xml: String, overwrite: bool) -> Result<String, String> {
+        use crate::profiles::ServerType;
+        let rb = if overwrite {
+            let id = crate::template_upload::template_id(&opt_xml).ok_or("Could not find a template ID in the OPT file")?;
+            if self.server_type != ServerType::Ehrbase {
+                return Err("Overwriting an existing template is not supported for this server type".into());
+            }
+            if let (Some(e), true) = (&self.admin_error, self.needs_admin_auth()) {
+                return Err(format!("Cannot overwrite: the admin credentials could not be read ({e})"));
+            }
+            let url = format!("{}/rest/admin/template/{}", self.server_root().trim_end_matches('/'), urlencode(&id));
+            self.req_with(Method::PUT, &url, &self.admin_or_normal())
+        } else {
+            self.req(Method::POST, &format!("{}/definition/template/adl1.4", self.api_root()))
+        };
+        let resp = self.send_logged(rb.header("Content-Type", "application/xml").body(opt_xml)).await?;
+        let verb = if overwrite { "overwritten" } else { "uploaded" };
+        match (resp.status, overwrite) {
+            (200..=299, _) => Ok(format!("Template {verb} successfully (HTTP {})", resp.status)),
+            (s, true) => Err(crate::template_upload::overwrite_error(s, &resp.body)),
+            (s, false) => Err(format!("Upload failed (HTTP {s}): {}", resp.body)),
+        }
+    }
+
     /// Retire (`unretire = false`) or unretire a template (Better Platform).
     pub async fn set_template_retired(&self, template_id: &str, unretire: bool) -> Result<String, String> {
         let action = if unretire { "unretire" } else { "retire" };

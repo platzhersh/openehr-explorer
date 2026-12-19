@@ -8,7 +8,7 @@ A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port 
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
 real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
-directory, composition create/edit, template upload,
+directory, composition create/edit,
 the Terminology view, tours, What's New and the in-app updater.
 
 ```bash
@@ -29,6 +29,7 @@ Linux), so `vendor/xattr` is a small patched copy: the "no such attribute" const
 export OEH_USER=ehrbase-user OEH_PASSWORD=ehrbase-password      # or OEH_TOKEN for bearer auth; never on argv
 ./target/release/openehr-explorer-gpui --server http://localhost:8080/ehrbase --view ehrs
 #   --api-prefix /rest/openehr/v1   (default; "" means base URL is the openEHR root)
+#   --server-type ehrbase|better_platform|ferro_ehr|generic   (default generic; picks the vendor admin routes)
 #   --query "SELECT ... FROM EHR e CONTAINS COMPOSITION c LIMIT 50" --view aql --run
 ```
 
@@ -280,6 +281,13 @@ Compared with the Tauri app's views and commands, these were missing and are now
   outside the openEHR vocabulary, e.g. `Initial`), purpose, and a *Technical details* toggle (MD5 checksums, semantic version, namespaces,
   other `other_details`). Input/output example types and the tree/FLAT-path views of the Tauri tab are not ported. Example needs a server (no demo data).
   Tried only against the mock (`MOCK_NO_STD_EXAMPLE=1` makes its standard endpoint 404 to exercise the Better fallback).
+* **Templates: upload an OPT.** *Upload OPT* opens a panel with a file-path field (Enter uploads), a native *Choose file…* dialog and
+  *Upload*: `POST /definition/template/adl1.4` as `application/xml`, then the template list is re-read and the open template reloaded.
+  Like the Tauri flow (`useTemplateUpload.ts`): a template id (read from `<template_id><value>`, `src/template_upload.rs`) that is already
+  listed, or a 409, asks *Replace the existing template?* first (not on FerroEHR/Better, which never silently replace); confirming
+  replaces through EHRBase's admin `PUT /rest/admin/template/{id}` (admin credentials of the profile; the 401/403/404/422 explanations are
+  ported). Other server types get a server-specific "can't overwrite" message instead of a guessed request. The `--server-type` flag exists so
+  the vendor routes can be tried with `--server` against the mock.
 
 In demo mode these operate on the in-memory data (and saved queries still go to the real config file, so run with `XDG_CONFIG_HOME` set to a scratch dir if you don't want that).
 `bench/mock-cdr.mjs` gained revision history, EHR create/delete, composition delete and OPT XML so the flows can be tried without a CDR.
@@ -311,10 +319,13 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![Stored query result](screenshots/gpui-stored-query-result.png)
 ![Contributions](screenshots/gpui-contributions-list.png)
 ![Contribution viewer](screenshots/gpui-contribution-viewer.png)
+![Template upload: already exists](screenshots/gpui-template-upload-exists.png)
+![Template overwritten](screenshots/gpui-template-upload-overwritten.png)
+![Template uploaded](screenshots/gpui-template-upload-new.png)
 
 ### Not ported (still missing vs. the Tauri app)
 
 Composition create/edit form and validation;
-the Directory tree/editor; template upload;
+the Directory tree/editor;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.
