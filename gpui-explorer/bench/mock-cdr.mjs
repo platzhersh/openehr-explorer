@@ -195,9 +195,29 @@ function betterRoutes(req, path) {
   return [404, { error: "not found" }];
 }
 
+// Contributions: every version "N" of the EHR_STATUS, the DIRECTORY and the compositions was committed in contribution N, so
+// versions with the same number group into one row. GET .../version/{uid} names the contribution, GET /contribution/{uid} describes it.
+function contributionRoutes(req, path) {
+  if (req.method !== "GET") return undefined;
+  const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_(?:ehr_status|directory|composition/[^/]+)/version/([^/]+)$`).exec(path);
+  if (vm) return [200, { contribution: { id: { value: `ctr-${vm[2].split("::").pop()}-${vm[1]}` } } }];
+  const dm = new RegExp(`^${R}/ehr/([^/]+)/versioned_directory/revision_history$`).exec(path);
+  if (dm) {
+    const idx = BY_ID.get(dm[1]);
+    if (idx === undefined || !hasDirectory(idx)) return [404, { error: "Not Found" }];
+    return [200, [{ version_id: { value: `${dm[1]}-dir::mock.example.org::1` }, audits: [{ change_type: { value: "creation" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-20T09:15:02Z" } }] }]];
+  }
+  const cm = new RegExp(`^${R}/ehr/([^/]+)/contribution/ctr-(\\d+)-([^/]+)$`).exec(path);
+  if (!cm) return undefined;
+  const [, ehr, n] = cm;
+  const versions = [{ id: { value: `${ehr}::mock.example.org::${n}` }, type: "EHR_STATUS" }];
+  if (n === "1") versions.push({ id: { value: "c1a2b3c4-0001::hospital.example.org::1" }, type: "COMPOSITION" });
+  return [200, { uid: { value: `ctr-${n}-${ehr}` }, versions, audit: { system_id: "mock.example.org", committer: { name: "Dr. A. Kessler" }, change_type: { value: n === "1" ? "creation" : "modification" }, time_committed: { value: n === "1" ? "2026-08-20T09:15:00Z" : "2026-08-21T10:00:00Z" }, description: { value: n === "1" ? "Initial commit" : "Corrected value" } } }];
+}
+
 // The self-contained route groups above, first match wins.
 function vendorRoutes(req, path, get) {
-  return templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? statusRoutes(path, get) ?? undefined;
+  return templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? contributionRoutes(req, path) ?? statusRoutes(path, get) ?? undefined;
 }
 
 function writeRoutes(req, path, get, cm) {

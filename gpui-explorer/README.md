@@ -8,7 +8,7 @@ A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port 
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
 real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
-directory/contributions/EHR status, composition create/edit, template upload,
+directory/EHR status, composition create/edit, template upload,
 the Terminology view, tours, What's New and the in-app updater.
 
 ```bash
@@ -243,6 +243,15 @@ Compared with the Tauri app's views and commands, these were missing and are now
   same grid as an ad-hoc query, so CSV/JSON export and Copy work. Pure parsing, `$param` detection and URL building are in
   `stored.rs` (unit-tested); tried only against `bench/mock-cdr.mjs` (two stored queries added).
 
+* **EHR: contributions + Contribution viewer.** openEHR has no "list contributions" call, so (like the Tauri Contributions tab) the
+  EHR detail's *Load contributions* rebuilds them: the revision histories of the EHR_STATUS, the DIRECTORY and every composition are
+  fetched independently (a failing one is named in a warning), each version is resolved to its CONTRIBUTION via
+  `GET …/version/{uid}` (at most 8 at a time) and versions sharing one are grouped into a row, newest first; versions the server gives
+  no reference for stay single rows. Clicking a row opens the viewer (`GET /ehr/{id}/contribution/{uid}`: change type, committer, time,
+  system id, description and the committed versions; *Open* jumps to a COMPOSITION of this EHR). Pure grouping/parsing is in
+  `contributions.rs` (unit-tested); tried only against the mock (versions N of status, directory and compositions share contribution N).
+  Not ported: the activity-by-day chart.
+
 * **Templates: delete, retire, unretire.** Buttons in the template header with an inline confirmation, shown only where the server type
   supports them (same routing as the Tauri `delete_target`/`retire_target`, with the profile's admin credentials, falling back to the normal ones):
   delete on EHRBase (`DELETE {server root}/rest/admin/template/{id}`), FerroEHR (`{api root}/admin/template/{id}`) and Better
@@ -294,10 +303,12 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![EHR search history](screenshots/gpui-ehr-search-history.png)
 ![Stored query parameters](screenshots/gpui-stored-query-params.png)
 ![Stored query result](screenshots/gpui-stored-query-result.png)
+![Contributions](screenshots/gpui-contributions-list.png)
+![Contribution viewer](screenshots/gpui-contribution-viewer.png)
 
 ### Not ported (still missing vs. the Tauri app)
 
-Composition create/edit form and validation, contribution viewer;
+Composition create/edit form and validation;
 EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; template upload;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.

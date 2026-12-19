@@ -30,6 +30,8 @@ mod paths;
 mod net;
 mod profiles;
 mod search;
+mod contributions;
+mod contrib_view;
 mod stored;
 mod stored_view;
 mod filters;
@@ -2858,6 +2860,7 @@ impl Explorer {
                             .child(kv("Subject", e.subject.clone().unwrap_or_else(|| "—".into()))),
                     )
                     .child(self.ehr_status_card(cx))
+                    .child(self.contributions_card(cx))
                     .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(if self.comps_loading { "Compositions (loading…)".to_string() } else { format!("Compositions ({}{})", self.comps.len(), if self.comps.len() >= COMPS_LIMIT { "+" } else { "" }) }))
                     .child(comps)
             }
