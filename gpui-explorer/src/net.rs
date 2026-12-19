@@ -165,6 +165,31 @@ pub fn parse_ehr_status(v: &Value) -> EhrStatusSummary {
     }
 }
 
+/// Formats and detail levels the example endpoint is asked for (ITS-REST Definition API `format` / `detail_level`).
+pub const EXAMPLE_FORMATS: [&str; 4] = ["JSON", "XML", "FLAT", "STRUCTURED"];
+pub const EXAMPLE_DETAIL_LEVELS: [&str; 3] = ["required", "medium", "complete"];
+
+/// `Accept` matching the requested example format (same table as the Tauri `example_accept`): FerroEHR wants the spec's FLAT media
+/// type, which EHRBase doesn't know; other servers keep `application/json` for FLAT.
+pub fn example_accept(format: &str, server_type: crate::profiles::ServerType) -> &'static str {
+    match format {
+        "XML" => "application/xml",
+        "STRUCTURED" => "application/openehr.wt.structured+json",
+        "FLAT" if server_type == crate::profiles::ServerType::FerroEhr => "application/openehr.wt.flat+json",
+        _ => "application/json",
+    }
+}
+
+/// Standard Definition API example URL; `detail_level` defaults to `required` in the spec, which strict CDRs honour, so callers ask for `medium`.
+pub fn standard_example_url(api_root: &str, template_id: &str, format: &str, detail_level: &str) -> String {
+    format!("{}/definition/template/adl1.4/{}/example?format={}&detail_level={}", api_root, urlencode(template_id), format, detail_level)
+}
+
+/// Better's own example endpoint (`{server root}/rest/v1/template/{id}/example`): input/output is `exampleFilter`, no detail level.
+pub fn better_example_url(server_root: &str, template_id: &str, format: &str) -> String {
+    format!("{}/rest/v1/template/{}/example?format={}&exampleFilter=INPUT", server_root, urlencode(template_id), format)
+}
+
 /// Input of "Create EHR" (the Tauri `CreateEhrRequest`).
 #[derive(Clone, Debug, Default)]
 pub struct CreateEhr {
@@ -622,6 +647,39 @@ impl Profile {
         serde_json::from_str(&resp.body).map(Some).map_err(|e| format!("Failed to parse EHR_STATUS: {e}"))
     }
 
+    /// The root vendor endpoints hang off: `base_url`, minus the default openEHR path when the prefix is empty (like the Tauri `server_root`).
+    fn server_root(&self) -> String {
+        if self.api_prefix.trim_matches('/').is_empty() {
+            self.base_url.strip_suffix("/rest/openehr/v1").unwrap_or(&self.base_url).to_string()
+        } else {
+            self.base_url.clone()
+        }
+    }
+
+    /// An example composition for a template as the raw response body (`format` one of `EXAMPLE_FORMATS`, `detail_level` one of
+    /// `EXAMPLE_DETAIL_LEVELS`). Like the Tauri `get_template_example`: Better doesn't implement the standard endpoint, so a 404 there
+    /// falls back to its own.
+    pub async fn template_example(&self, template_id: &str, format: &str, detail_level: &str) -> Result<String, String> {
+        if !EXAMPLE_FORMATS.contains(&format) {
+            return Err(format!("Unsupported example format: {format}"));
+        }
+        if !EXAMPLE_DETAIL_LEVELS.contains(&detail_level) {
+            return Err(format!("Unsupported detail level: {detail_level}"));
+        }
+        let accept = example_accept(format, self.server_type);
+        let url = standard_example_url(&self.api_root(), template_id, format, detail_level);
+        let mut resp = self.send_logged(self.req(Method::GET, &url).header("Accept", accept)).await?;
+        if resp.status == 404 && self.server_type == crate::profiles::ServerType::BetterPlatform {
+            let url = better_example_url(&self.server_root(), template_id, format);
+            resp = self.send_logged(self.req(Method::GET, &url).header("Accept", accept)).await?;
+        }
+        if !(200..300).contains(&resp.status) {
+            let said: String = resp.body.trim().chars().take(500).collect();
+            return Err(if said.is_empty() { format!("Server returned HTTP {}", resp.status) } else { format!("Server returned HTTP {}: {}", resp.status, said) });
+        }
+        Ok(resp.body)
+    }
+
     /// `DELETE /ehr/{ehr}/composition/{uid}` with the uid exactly as listed (like the Tauri backend).
     pub async fn delete_composition(&self, ehr_id: &str, uid: &str) -> Result<String, String> {
         let url = self.composition_url(ehr_id, uid)?;
@@ -769,6 +827,18 @@ fn urlencode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn example_urls_and_accept_follow_the_tauri_rules() {
+        use crate::profiles::ServerType::*;
+        assert_eq!(standard_example_url("http://h/rest/openehr/v1", "IDCR - List.v1", "FLAT", "medium"), "http://h/rest/openehr/v1/definition/template/adl1.4/IDCR%20-%20List.v1/example?format=FLAT&detail_level=medium");
+        assert_eq!(better_example_url("http://h", "t", "XML"), "http://h/rest/v1/template/t/example?format=XML&exampleFilter=INPUT");
+        assert_eq!(example_accept("XML", Ehrbase), "application/xml");
+        assert_eq!(example_accept("STRUCTURED", Ehrbase), "application/openehr.wt.structured+json");
+        assert_eq!(example_accept("FLAT", FerroEhr), "application/openehr.wt.flat+json");
+        assert_eq!(example_accept("FLAT", Ehrbase), "application/json");
+        assert_eq!(example_accept("JSON", FerroEhr), "application/json");
+    }
 
     #[test]
     fn parses_ehr_status_summary() {
