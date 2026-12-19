@@ -58,6 +58,7 @@ mod comp_edit_view;
 mod terminology;
 mod terminology_view;
 mod directory;
+mod directory_history;
 mod directory_view;
 mod hscroll;
 mod flat_paths;
@@ -2920,7 +2921,7 @@ impl Explorer {
                             .child(kv("Subject", e.subject.clone().unwrap_or_else(|| "—".into()))),
                     )
                     .child(self.ehr_status_card(cx))
-                    .child(self.directory_card(cx))
+                    .child(self.directory_card(window, cx))
                     .child(self.contributions_card(cx))
                     .child(self.compositions_heading(cx))
                     .child(comps)
