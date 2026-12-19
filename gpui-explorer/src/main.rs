@@ -895,6 +895,7 @@ impl Explorer {
         if !problems.is_empty() {
             self.error = Some(problems.join(" — ").into());
         }
+        self.init_tag_filter(cx);
         if !self.templates.is_empty() {
             self.select_template(0, cx);
         }
@@ -967,6 +968,7 @@ impl Explorer {
         // Show nothing (not the previous template's tree) until this template's answer arrives.
         self.tree.clear();
         self.tmpl_req += 1;
+        self.load_template_tags(cx);
         let req = self.tmpl_req;
         self.spawn_net(cx, async move { server.web_template(&id).await }, move |this, res, _cx| {
             if this.tmpl_req != req {
@@ -2836,7 +2838,7 @@ impl Explorer {
         div().flex().size_full().child(list_pane).child(detail)
     }
 
-    fn template_browser(&mut self, cx: &mut Context<Self>) -> Div {
+    fn template_browser(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
         let list = uniform_list(
             "tpl-list",
             self.templates.len(),
@@ -2917,6 +2919,7 @@ impl Explorer {
                     .border_r_1()
                     .border_color(rgb(BORDER))
                     .child(div().p_4().child(Self::page_title("Templates", format!("{} templates · {}", self.templates.len(), self.server_label()))))
+                    .child(self.tag_filter_bar(window, cx))
                     .child(list),
             )
             .child(
@@ -2927,6 +2930,7 @@ impl Explorer {
                     .flex_col()
                     .gap_3()
                     .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(format!("{concept} — {}", if opt_tab { "OPT" } else { "Web Template" })))
+                    .children(self.template_tag_chips())
                     .child(self.template_tabs(cx))
                     .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(if opt_tab { opt } else { div().flex().flex_col().flex_1().child(tree) })),
             )
@@ -3031,7 +3035,7 @@ impl Render for Explorer {
             View::Dashboard => self.dashboard(cx),
             View::Ehrs => self.ehr_browser(window, cx),
             View::Composition => self.compositions_view(cx),
-            View::Templates => self.template_browser(cx),
+            View::Templates => self.template_browser(window, cx),
             View::Aql => self.aql_runner(window, cx),
             View::Servers => self.servers_view(window, cx),
             View::Settings => self.settings_view(window, cx),

@@ -5,7 +5,7 @@
 use super::{
     btn, is_inspector_shortcut, net, px, rgb, saved_queries, uniform_list, export, highlight, inspector_ui, AqlTable, ClipboardItem, Context, Div, ElementId, Ehr, Explorer, Field,
     FluentBuilder, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, ParentElement, Range, ScrollStrategy, SharedString, Stateful, StatefulInteractiveElement, Styled, UniformListScrollHandle, View, Window,
-    div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT,
+    div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT, TEXT2,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -27,6 +27,17 @@ pub struct EhrForm {
 }
 
 pub struct State {
+    /// Template tag filter box (Better Platform only; `None` elsewhere).
+    pub tag_filter: Option<Field>,
+    /// The unfiltered template list while a tag filter is applied (`templates` then holds the matching subset).
+    pub tpl_all: Option<Vec<super::Template>>,
+    pub tag_active: Option<String>,
+    pub tag_busy: bool,
+    pub tag_err: Option<SharedString>,
+    pub tag_req: u64,
+    /// Tags of the selected template (name to values).
+    pub tpl_tags: std::collections::BTreeMap<String, Vec<String>>,
+    pub tpl_tags_err: Option<SharedString>,
     pub saved: Vec<saved_queries::SavedQuery>,
     pub saved_open: bool,
     pub save_name: Option<Field>,
@@ -58,6 +69,14 @@ pub struct State {
 impl State {
     pub fn new() -> Self {
         Self {
+            tag_filter: None,
+            tpl_all: None,
+            tag_active: None,
+            tag_busy: false,
+            tag_err: None,
+            tag_req: 0,
+            tpl_tags: Default::default(),
+            tpl_tags_err: None,
             saved: saved_queries::load_from(&saved_queries::path()).unwrap_or_default(),
             saved_open: false,
             save_name: None,
@@ -579,6 +598,164 @@ impl Explorer {
                 cx.notify();
             })))
         }
+    }
+
+    // ---- template tags (Better Platform) -------------------------------------------------------------
+
+    /// Called after the template list was (re)loaded: the filter box exists only where the server has tags, and a fresh list is unfiltered.
+    pub fn init_tag_filter(&mut self, cx: &mut Context<Self>) {
+        self.x.tpl_all = None;
+        self.x.tag_active = None;
+        self.x.tag_err = None;
+        self.x.tag_busy = false;
+        self.x.tag_req += 1;
+        let supported = self.server.as_ref().is_some_and(|s| s.supports_template_tags());
+        match (supported, self.x.tag_filter.is_some()) {
+            (true, false) => self.x.tag_filter = Some(Field::new(cx, "", false, "Filter by tag, e.g. ward:icu|ward:er & wound")),
+            (false, _) => self.x.tag_filter = None,
+            _ => {}
+        }
+        if let Some(f) = self.x.tag_filter.as_mut() {
+            f.text.clear();
+            f.cursor = 0;
+        }
+    }
+
+    /// Fetch the tags of the selected template (called whenever the selection changes).
+    pub fn load_template_tags(&mut self, cx: &mut Context<Self>) {
+        self.x.tpl_tags.clear();
+        self.x.tpl_tags_err = None;
+        let Some(server) = self.server.clone().filter(|s| s.supports_template_tags()) else { return };
+        let Some(id) = self.templates.get(self.selected_template).map(|t| t.id.to_string()) else { return };
+        let req = self.tmpl_req;
+        self.spawn_net(cx, async move { server.template_tags(&id).await }, move |this, res, _cx| {
+            if this.tmpl_req != req {
+                return;
+            }
+            match res {
+                Ok(t) => this.x.tpl_tags = t,
+                Err(e) => this.x.tpl_tags_err = Some(e.into()),
+            }
+        });
+    }
+
+    fn apply_tag_filter(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = self.x.tag_filter.as_ref().map(|f| f.text.clone()) else { return };
+        let tags = net::parse_tag_filter(&text);
+        if tags.is_empty() {
+            self.clear_tag_filter(cx);
+            return;
+        }
+        let Some(server) = self.server.clone() else { return };
+        self.x.tag_busy = true;
+        self.x.tag_err = None;
+        self.x.tag_req += 1;
+        let req = self.x.tag_req;
+        let shown = tags.join(" & ");
+        self.spawn_net(cx, async move { server.template_ids_by_tags(&tags).await }, move |this, res, cx| {
+            if this.x.tag_req != req {
+                return;
+            }
+            this.x.tag_busy = false;
+            match res {
+                Ok(ids) => {
+                    let all = this.x.tpl_all.take().unwrap_or_else(|| this.templates.clone());
+                    this.templates = all.iter().filter(|t| ids.iter().any(|i| i.as_str() == t.id.as_ref())).cloned().collect();
+                    this.x.tpl_all = Some(all);
+                    this.x.tag_active = Some(shown);
+                    this.reselect_first_template(cx);
+                }
+                Err(e) => this.x.tag_err = Some(e.into()),
+            }
+        });
+    }
+
+    fn clear_tag_filter(&mut self, cx: &mut Context<Self>) {
+        self.x.tag_req += 1;
+        self.x.tag_busy = false;
+        self.x.tag_err = None;
+        self.x.tag_active = None;
+        if let Some(f) = self.x.tag_filter.as_mut() {
+            f.text.clear();
+            f.cursor = 0;
+        }
+        if let Some(all) = self.x.tpl_all.take() {
+            self.templates = all;
+            self.reselect_first_template(cx);
+        }
+    }
+
+    fn reselect_first_template(&mut self, cx: &mut Context<Self>) {
+        self.selected_template = 0;
+        if self.templates.is_empty() {
+            self.tree.clear();
+            self.x.tpl_tags.clear();
+        } else {
+            self.select_template(0, cx);
+        }
+    }
+
+    fn tag_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let ks = &ev.keystroke;
+        if is_inspector_shortcut(ks) {
+            return;
+        }
+        let paste = Self::paste_for(ks, cx);
+        let Some(f) = self.x.tag_filter.as_mut() else { return };
+        if !f.focus.is_focused(window) {
+            return;
+        }
+        match ks.key.as_str() {
+            "enter" => self.apply_tag_filter(cx),
+            "escape" => self.clear_tag_filter(cx),
+            _ => f.handle_key(ks, paste),
+        }
+        cx.notify();
+        cx.stop_propagation();
+    }
+
+    /// The filter box above the template list (nothing where the server has no tags).
+    pub fn tag_filter_bar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let Some(f) = self.x.tag_filter.as_ref() else { return div() };
+        let active = self.x.tag_active.is_some();
+        let go = btn("tag-apply", if self.x.tag_busy { "…" } else { "Filter" }, true, cx.listener(|this, _, _, cx| {
+            this.apply_tag_filter(cx);
+            cx.notify();
+        }));
+        let clear = (active || !f.text.is_empty()).then(|| {
+            btn("tag-clear", "Clear", false, cx.listener(|this, _, _, cx| {
+                this.clear_tag_filter(cx);
+                cx.notify();
+            }))
+        });
+        div()
+            .px_4()
+            .pb_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.tag_key(ev, window, cx)))
+            .child(div().flex().gap_2().child(div().flex_1().min_w_0().child(Self::input_box(f, ElementId::from("tpl-tag-filter"), window))).child(go).children(clear))
+            .children(self.x.tag_err.clone().map(|e| div().text_size(px(12.)).text_color(rgb(0xff7b7b)).child(format!("Tag filter failed: {e}"))))
+            .children(self.x.tag_active.clone().map(|t| {
+                div().text_size(px(12.)).text_color(rgb(TEXT2)).child(format!("Tags: {t} · {} of {} templates", self.templates.len(), self.x.tpl_all.as_ref().map_or(self.templates.len(), |a| a.len())))
+            }))
+    }
+
+    /// `name: v1, v2` chips of the selected template.
+    pub fn template_tag_chips(&self) -> Option<Div> {
+        if self.x.tpl_tags.is_empty() && self.x.tpl_tags_err.is_none() {
+            return None;
+        }
+        let mut row = div().flex().flex_wrap().gap_1();
+        for (name, values) in &self.x.tpl_tags {
+            let text = if values.is_empty() { name.clone() } else { format!("{name}: {}", values.join(", ")) };
+            row = row.child(div().px_2().h(px(22.)).flex().items_center().rounded(px(11.)).bg(rgb(BG3)).text_size(px(11.)).text_color(rgb(PRIMARY)).child(text));
+        }
+        if let Some(e) = &self.x.tpl_tags_err {
+            row = row.child(div().text_size(px(12.)).text_color(rgb(0xff7b7b)).child(format!("Tags unavailable: {e}")));
+        }
+        Some(row)
     }
 
     // ---- EHR create / delete -------------------------------------------------------------------------

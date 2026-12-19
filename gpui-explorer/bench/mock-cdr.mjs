@@ -126,7 +126,26 @@ function altFormats(path) {
 }
 
 // Writes + versions (used by the GPUI port): revision history, EHR create, composition/EHR delete (incl. EHRBase admin).
+// Better Platform template tags: GET /rest/v1/template?tags=a:1|a:2&tags=b (criteria ANDed, `|` = either; `name` alone matches any value)
+// and GET /rest/v1/template/tags?templateId=X. 204 with no body when nothing matches, like Better.
+const TEMPLATE_TAGS = { "vital_signs.v1": { ward: ["icu", "er"], type: ["observation"] }, "IDCR - Problem List.v1": { type: ["list"] }, "IDCR - Medication List.v1": { ward: ["icu"], type: ["list"] } };
+function betterTemplateRoutes(req, path) {
+  if (path !== "/rest/v1/template" && path !== "/rest/v1/template/tags") return undefined;
+  const q = new URL(req.url, "http://x").searchParams;
+  const nothing = [204, { __raw: "", type: "application/json" }];
+  if (path.endsWith("/tags")) {
+    const id = q.get("templateId");
+    return TEMPLATE_TAGS[id] ? [200, { templates: [{ templateId: id, tags: TEMPLATE_TAGS[id] }] }] : nothing;
+  }
+  const crit = q.getAll("tags");
+  const hit = (tags, alt) => { const [n, v] = alt.split(/:(.*)/s); return n in tags && (v === undefined || tags[n].includes(v)); };
+  const out = Object.entries(TEMPLATE_TAGS).filter(([, tags]) => crit.every((c) => c.split("|").some((a) => hit(tags, a)))).map(([templateId, tags]) => ({ templateId, tags }));
+  return out.length ? [200, { templates: out }] : nothing;
+}
+
 function writeRoutes(req, path, get, cm) {
+  const tplTags = betterTemplateRoutes(req, path);
+  if (tplTags) return tplTags;
   const sm = new RegExp(`^${R}/ehr/([^/]+)/ehr_status$`).exec(path);
   if (sm && get) return [200, { _type: "EHR_STATUS", archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1", name: { _type: "DV_TEXT", value: "EHR Status" },
     uid: { _type: "OBJECT_VERSION_ID", value: `${sm[1]}::mock.example.org::1` },
@@ -193,7 +212,7 @@ http.createServer((req, res) => {
       log({ aptabase: true, app_key: req.headers["app-key"], body: JSON.parse(body || "[]") });
       return send(200, {});
     }
-    const ok = req.headers.authorization === AUTH;
+    const ok = process.env.MOCK_NOAUTH || req.headers.authorization === AUTH;
     log({ method: req.method, path, auth_ok: ok, accept: req.headers.accept, q: body ? JSON.parse(body).q : undefined });
     if (!ok) return send(401, { error: "Unauthorized" });
     const [code, obj] = route(req, path, body);

@@ -165,6 +165,46 @@ pub fn parse_ehr_status(v: &Value) -> EhrStatusSummary {
     }
 }
 
+/// Splits a tag filter into the criteria Better ANDs together (port of `parseTagFilter`): `&` separates criteria, `|` inside one
+/// means either and is left for the server, so `ward:icu|ward:er & wound` reads as (ICU or ER) and wound.
+pub fn parse_tag_filter(input: &str) -> Vec<String> {
+    input
+        .split('&')
+        .map(|c| c.split('|').map(str::trim).filter(|a| !a.is_empty()).collect::<Vec<_>>().join("|"))
+        .filter(|c| !c.is_empty())
+        .collect()
+}
+
+/// The `templates` array of Better's template list / tag answers; both reply 204 with no body when there is nothing to report.
+pub fn parse_better_templates(status: u16, body: &str) -> Result<Vec<Value>, String> {
+    if status == 204 {
+        return Ok(Vec::new());
+    }
+    serde_json::from_str::<Value>(body)
+        .map_err(|e| format!("Failed to parse templates: {e}"))?
+        .get("templates")
+        .and_then(Value::as_array)
+        .cloned()
+        .ok_or_else(|| "Unexpected response: no templates list".to_string())
+}
+
+pub fn better_template_ids(templates: &[Value]) -> Vec<String> {
+    templates.iter().filter_map(|t| t.get("templateId")?.as_str().map(String::from)).collect()
+}
+
+/// Tag name to values, for the first template in the answer.
+pub fn first_template_tags(templates: &[Value]) -> std::collections::BTreeMap<String, Vec<String>> {
+    templates
+        .first()
+        .and_then(|t| t.get("tags")?.as_object())
+        .map(|tags| {
+            tags.iter()
+                .map(|(name, values)| (name.clone(), values.as_array().map(|vs| vs.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Input of "Create EHR" (the Tauri `CreateEhrRequest`).
 #[derive(Clone, Debug, Default)]
 pub struct CreateEhr {
@@ -622,6 +662,54 @@ impl Profile {
         serde_json::from_str(&resp.body).map(Some).map_err(|e| format!("Failed to parse EHR_STATUS: {e}"))
     }
 
+    /// The root vendor endpoints hang off: `base_url`, minus the default openEHR path when the prefix is empty (like the Tauri `server_root`).
+    fn server_root(&self) -> String {
+        if self.api_prefix.trim_matches('/').is_empty() {
+            self.base_url.strip_suffix("/rest/openehr/v1").unwrap_or(&self.base_url).to_string()
+        } else {
+            self.base_url.clone()
+        }
+    }
+
+    /// Better Platform's own template API (`{server root}/rest/v1/template…`); `None` elsewhere: the openEHR REST API has no template
+    /// tags (ADR-0030). Based on the Better 5.x spec, like the Tauri backend: not verified against a live server.
+    fn better_template_url(&self, suffix: &str) -> Option<String> {
+        (self.server_type == crate::profiles::ServerType::BetterPlatform).then(|| format!("{}/rest/v1/template{}", self.server_root(), suffix))
+    }
+
+    fn tag_filter_url(&self, tags: &[String]) -> Option<String> {
+        let query = tags.iter().map(|t| format!("tags={}", urlencode(t))).collect::<Vec<_>>().join("&");
+        self.better_template_url(&format!("?{query}"))
+    }
+
+    fn template_tags_url(&self, template_id: &str) -> Option<String> {
+        self.better_template_url(&format!("/tags?templateId={}", urlencode(template_id)))
+    }
+
+    pub fn supports_template_tags(&self) -> bool {
+        self.better_template_url("").is_some()
+    }
+
+    async fn fetch_better_templates(&self, url: &str) -> Result<Vec<Value>, String> {
+        let resp = self.send_logged(self.req(Method::GET, url).header("Accept", "application/json")).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(format!("Server returned HTTP {}: {}", resp.status, resp.body));
+        }
+        parse_better_templates(resp.status, &resp.body)
+    }
+
+    /// IDs of the templates matching the tag criteria (each criterion is its own `tags=` parameter, ANDed by the server).
+    pub async fn template_ids_by_tags(&self, tags: &[String]) -> Result<Vec<String>, String> {
+        let url = self.tag_filter_url(tags).ok_or("Template tags are not supported for this server type")?;
+        Ok(better_template_ids(&self.fetch_better_templates(&url).await?))
+    }
+
+    /// Tags of one template (name to values).
+    pub async fn template_tags(&self, template_id: &str) -> Result<std::collections::BTreeMap<String, Vec<String>>, String> {
+        let url = self.template_tags_url(template_id).ok_or("Template tags are not supported for this server type")?;
+        Ok(first_template_tags(&self.fetch_better_templates(&url).await?))
+    }
+
     /// `DELETE /ehr/{ehr}/composition/{uid}` with the uid exactly as listed (like the Tauri backend).
     pub async fn delete_composition(&self, ehr_id: &str, uid: &str) -> Result<String, String> {
         let url = self.composition_url(ehr_id, uid)?;
@@ -769,6 +857,34 @@ fn urlencode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tag_filter_splits_criteria_like_the_vue_helper() {
+        assert_eq!(parse_tag_filter("ward:icu|ward:er & wound"), vec!["ward:icu|ward:er", "wound"]);
+        assert_eq!(parse_tag_filter(" a:b c |  & & x "), vec!["a:b c", "x"], "values may contain spaces; empties are dropped");
+        assert!(parse_tag_filter("  &| ").is_empty());
+    }
+
+    #[test]
+    fn better_template_answers_parse() {
+        assert_eq!(parse_better_templates(204, "").unwrap(), Vec::<Value>::new());
+        assert!(parse_better_templates(200, "{}").is_err());
+        let t = parse_better_templates(200, r#"{"templates":[{"templateId":"a.v1","tags":{"ward":["icu","er"],"x":[]}},{"templateId":"b.v1"}]}"#).unwrap();
+        assert_eq!(better_template_ids(&t), vec!["a.v1", "b.v1"]);
+        let tags = first_template_tags(&t);
+        assert_eq!(tags.get("ward").unwrap(), &vec!["icu".to_string(), "er".to_string()]);
+        assert!(tags["x"].is_empty());
+        assert!(first_template_tags(&[]).is_empty());
+    }
+
+    #[test]
+    fn template_tag_urls_are_better_only_and_encoded() {
+        let mut p = Profile::new("http://h/cdr", None, Auth::None);
+        assert!(p.tag_filter_url(&["a".into()]).is_none() && !p.supports_template_tags());
+        p.server_type = crate::profiles::ServerType::BetterPlatform;
+        assert_eq!(p.tag_filter_url(&["ward:icu|ward:er".into(), "wound".into()]).unwrap(), "http://h/cdr/rest/v1/template?tags=ward%3Aicu%7Cward%3Aer&tags=wound");
+        assert_eq!(p.template_tags_url("IDCR - List.v1").unwrap(), "http://h/cdr/rest/v1/template/tags?templateId=IDCR%20-%20List.v1");
+    }
 
     #[test]
     fn parses_ehr_status_summary() {
