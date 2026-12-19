@@ -125,9 +125,25 @@ function altFormats(path) {
   return undefined;
 }
 
+// EHR_STATUS edits made through PUT (If-Match = the current version uid), kept per EHR until the mock restarts.
+const statusEdits = new Map();
+function statusPut(req, ehr, body) {
+  const edit = statusEdits.get(ehr);
+  const current = `${ehr}::mock.example.org::${edit?.n ?? 2}`;
+  if (!req.headers["if-match"]) return [428, { error: "If-Match header required" }];
+  if (req.headers["if-match"].replaceAll('"', "") !== current) return [412, { error: `If-Match ${req.headers["if-match"]} does not match ${current}` }];
+  const parsed = JSON.parse(body);
+  statusEdits.set(ehr, { n: (edit?.n ?? 2) + 1, body: parsed });
+  return [200, { ...parsed, uid: { _type: "OBJECT_VERSION_ID", value: `${ehr}::mock.example.org::${(edit?.n ?? 2) + 1}` } }];
+}
+
 // EHR_STATUS (latest + specific version) and its revision history.
-function statusRoutes(path, get) {
+function statusRoutes(req, path, get, body) {
+  const pm = new RegExp(`^${R}/ehr/([^/]+)/ehr_status$`).exec(path);
+  if (pm && req.method === "PUT") return statusPut(req, pm[1], body);
   if (!get) return null;
+  const edited = pm && statusEdits.get(pm[1]);
+  if (edited) return [200, { ...edited.body, uid: { _type: "OBJECT_VERSION_ID", value: `${pm[1]}::mock.example.org::${edited.n}` } }];
   const statusBody = (ehr, n, queryable) => ({ _type: "EHR_STATUS", archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1", name: { _type: "DV_TEXT", value: "EHR Status" },
     uid: { _type: "OBJECT_VERSION_ID", value: `${ehr}::mock.example.org::${n}` },
     subject: { external_ref: { id: { _type: "HIER_OBJECT_ID", value: "patient-0042" }, namespace: "mock-ns", type: "PERSON" } },
@@ -216,12 +232,12 @@ function contributionRoutes(req, path) {
 }
 
 // The self-contained route groups above, first match wins.
-function vendorRoutes(req, path, get) {
-  return templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? contributionRoutes(req, path) ?? statusRoutes(path, get) ?? undefined;
+function vendorRoutes(req, path, get, body) {
+  return templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? contributionRoutes(req, path) ?? statusRoutes(req, path, get, body) ?? undefined;
 }
 
-function writeRoutes(req, path, get, cm) {
-  const vendor = vendorRoutes(req, path, get);
+function writeRoutes(req, path, get, cm, body) {
+  const vendor = vendorRoutes(req, path, get, body);
   if (vendor) return vendor;
   const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
   if (vm && get) return [200, [
@@ -298,7 +314,7 @@ function route(req, path, body) {
   if (dir) return dir;
   const cm = new RegExp(`^${R}/ehr/([^/]+)/composition/([^/]+)$`).exec(path);
   if (cm && get) return [200, /flat/.test(req.headers.accept || "") ? COMPOSITION_FLAT : compositionJson(cm[2])];
-  const written = writeRoutes(req, path, get, cm);
+  const written = writeRoutes(req, path, get, cm, body);
   if (written) return written;
   const stored = storedRoutes(req, path, body);
   if (stored) return stored;

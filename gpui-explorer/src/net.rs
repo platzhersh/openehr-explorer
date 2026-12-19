@@ -766,6 +766,20 @@ impl Profile {
         serde_json::from_str(&resp.body).map(Some).map_err(|e| format!("Failed to parse EHR_STATUS: {e}"))
     }
 
+    /// Like the Tauri `update_ehr_status`: read the current EHR_STATUS, change the flags / subject and `PUT` it back with its
+    /// `uid` as `If-Match` (a concurrent change makes the server answer 412/409 instead of being overwritten). Returns the
+    /// EHR id with the status as stored afterwards.
+    pub async fn update_ehr_status(&self, ehr_id: &str, queryable: bool, modifiable: bool, namespace: &str, subject_id: &str) -> Result<(String, Value), String> {
+        let current = self.ehr_status(ehr_id).await?.ok_or("The server has no EHR_STATUS for this EHR")?;
+        let uid = crate::status_edit::version_uid(&current).ok_or("Version UID not found in current status")?.to_string();
+        let body = crate::status_edit::updated_status(&current, queryable, modifiable, namespace, subject_id)?;
+        let url = format!("{}/ehr/{}/ehr_status", self.api_root(), ehr_id);
+        let rb = self.req(Method::PUT, &url).header("Content-Type", "application/json").header("Accept", "application/json").header("If-Match", uid).json(&body);
+        self.send_ok(rb).await?;
+        let stored = self.ehr_status(ehr_id).await?.unwrap_or(body);
+        Ok((ehr_id.to_string(), stored))
+    }
+
     /// The root vendor endpoints hang off: `base_url`, minus the default openEHR path when the prefix is empty (like the Tauri `server_root`).
     fn server_root(&self) -> String {
         if self.api_prefix.trim_matches('/').is_empty() {

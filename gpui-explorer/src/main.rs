@@ -45,6 +45,7 @@ mod settings;
 mod saved_queries;
 mod export;
 mod features;
+mod status_edit;
 
 use analytics::Analytics;
 use search::{Criteria, SortDir, SortField};
@@ -2865,7 +2866,7 @@ impl Explorer {
                     .child(comps)
             }
         };
-        let detail = if self.x.ehr_form.is_some() { self.ehr_form_view(window, cx) } else if self.x.filter_form.is_some() { self.filter_form_view(window, cx) } else { detail };
+        let detail = if self.x.ehr_form.is_some() { self.ehr_form_view(window, cx) } else if self.x.status_form.is_some() { self.status_form_view(window, cx) } else if self.x.filter_form.is_some() { self.filter_form_view(window, cx) } else { detail };
         div().flex().size_full().child(list_pane).child(detail)
     }
 
