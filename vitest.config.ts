@@ -45,7 +45,6 @@ export default defineConfig({
             }),
             instances: [{ browser: "chromium" }],
           },
-          setupFiles: [".storybook/vitest.setup.ts"],
         },
       },
     ],
