@@ -251,9 +251,56 @@ function contributionRoutes(req, path) {
   return [200, { uid: { value: `ctr-${n}-${ehr}` }, versions, audit: { system_id: "mock.example.org", committer: { name: "Dr. A. Kessler" }, change_type: { value: n === "1" ? "creation" : "modification" }, time_committed: { value: n === "1" ? "2026-08-20T09:15:00Z" : "2026-08-21T10:00:00Z" }, description: { value: n === "1" ? "Initial commit" : "Corrected value" } } }];
 }
 
+// FHIR terminology server (`--terminology http://127.0.0.1:18080/fhir`).
+const SNOMED = "http://snomed.info/sct";
+const CONCEPTS = { "38341003": "Hypertensive disorder", "59621000": "Essential hypertension", "73211009": "Diabetes mellitus" };
+const fhirParams = (...p) => [200, { resourceType: "Parameters", parameter: p }, "application/fhir+json"];
+
+function fhirLookup(q) {
+  const code = q.get("code");
+  if (!CONCEPTS[code]) return [404, { resourceType: "OperationOutcome", issue: [{ diagnostics: `Unknown code ${code}` }] }];
+  return fhirParams(
+    { name: "display", valueString: CONCEPTS[code] },
+    { name: "designation", part: [{ name: "language", valueCode: "de" }, { name: "value", valueString: `${CONCEPTS[code]} (de)` }] },
+    { name: "property", part: [{ name: "code", valueCode: "inactive" }, { name: "value", valueBoolean: false }] },
+  );
+}
+
+function fhirValidate(q) {
+  const code = q.get("code");
+  if (CONCEPTS[code]) return fhirParams({ name: "result", valueBoolean: true }, { name: "display", valueString: CONCEPTS[code] });
+  return fhirParams({ name: "result", valueBoolean: false }, { name: "message", valueString: `Code ${code} not found in ${SNOMED}` });
+}
+
+const SUBSUMPTION = { "38341003>59621000": "subsumes", "59621000>38341003": "subsumed-by" };
+
+function fhirSubsumes(q) {
+  const [a, b] = [q.get("codeA"), q.get("codeB")];
+  const outcome = a === b ? "equivalent" : (SUBSUMPTION[`${a}>${b}`] ?? "not-subsumed");
+  return fhirParams({ name: "outcome", valueCode: outcome });
+}
+
+function fhirExpand(q) {
+  const f = (q.get("filter") || "").toLowerCase();
+  const contains = Object.entries(CONCEPTS).filter(([, d]) => d.toLowerCase().includes(f)).map(([code, display]) => ({ system: SNOMED, code, display }));
+  return [200, { resourceType: "ValueSet", expansion: { total: contains.length, contains } }, "application/fhir+json"];
+}
+
+function fhirRoutes(req, path) {
+  const m = /^\/fhir\/(CodeSystem|ValueSet)\/\$([a-z-]+)$/.exec(path);
+  if (!m) return undefined;
+  const q = new URL(req.url, "http://x").searchParams;
+  const key = `${m[1]}/${m[2]}`;
+  if (key === "CodeSystem/lookup") return fhirLookup(q);
+  if (key === "CodeSystem/subsumes") return fhirSubsumes(q);
+  if (m[2] === "validate-code") return fhirValidate(q);
+  if (key === "ValueSet/expand") return fhirExpand(q);
+  return undefined;
+}
+
 // The self-contained route groups above, first match wins.
 function vendorRoutes(req, path, get, body) {
-  return templateUploadRoutes(req, path, body) ?? templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? contributionRoutes(req, path) ?? statusRoutes(req, path, get, body) ?? undefined;
+  return templateUploadRoutes(req, path, body) ?? templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? contributionRoutes(req, path) ?? statusRoutes(req, path, get, body) ?? fhirRoutes(req, path) ?? undefined;
 }
 
 function writeRoutes(req, path, get, cm, body) {

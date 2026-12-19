@@ -6,7 +6,7 @@
 //! Without `--server` the data is in-process demo data. With `--server URL` it talks to a real openEHR CDR
 //! (credentials via env: OEH_USER/OEH_PASSWORD or OEH_TOKEN; never on the command line).
 //!
-//! Flags:  --view dashboard|ehrs|templates|aql   --server-type ehrbase|better_platform|ferro_ehr|generic   --ehrs N   --rows N
+//! Flags:  --view dashboard|ehrs|templates|aql|terminology   --server-type ehrbase|better_platform|ferro_ehr|generic   --ehrs N   --rows N
 //!         --server URL  [--api-prefix /rest/openehr/v1]  [--query "AQL..."]
 //!         --analytics   [--analytics-host URL]   (opt-in Aptabase events; needs APTABASE_APP_KEY)
 //!         --select              (open first EHR / first template detail)
@@ -45,6 +45,8 @@ mod settings;
 mod saved_queries;
 mod export;
 mod features;
+mod terminology;
+mod terminology_view;
 mod directory;
 mod directory_view;
 mod hscroll;
@@ -87,6 +89,7 @@ enum View {
     Composition,
     Templates,
     Aql,
+    Terminology,
     Servers,
     Settings,
 }
@@ -213,11 +216,12 @@ fn demo_tree() -> Vec<TreeRow> {
     DEMO_TREE.iter().map(|(d, l, r, p)| TreeRow { depth: *d, label: (*l).into(), rm: (*r).into(), path: (*p).into() }).collect()
 }
 
-const NAV: [(View, &str); 5] = [
+const NAV: [(View, &str); 6] = [
     (View::Dashboard, "Dashboard"),
     (View::Ehrs, "EHR Browser"),
     (View::Templates, "Templates"),
     (View::Aql, "AQL Runner"),
+    (View::Terminology, "Terminology"),
     (View::Servers, "Servers"),
 ];
 
@@ -1282,7 +1286,9 @@ impl Explorer {
         let Some(stored) = self.profiles_ui.profiles.iter().find(|p| p.id == id).cloned() else { return };
         match profiles::resolve(&stored) {
             Ok(p) => {
-                self.server = Some(net::Profile::from_server(&p));
+                let mut np = net::Profile::from_server(&p);
+                np.terminology_url = stored.terminology_url.clone().filter(|u| !u.trim().is_empty());
+                self.server = Some(np);
                 // Drop everything still in flight for the previous server.
                 self.server_epoch += 1;
                 self.x.upload = None;
@@ -2494,7 +2500,7 @@ impl Explorer {
             .gap_2()
             .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child("Default terminology server URL"))
             .child(Self::input_box(&ui.terminology, ElementId::from("settings-terminology"), window))
-            .child(Self::help("Used for resolving external codes (SNOMED CT, LOINC, etc.) unless a server profile overrides it. Leave empty to disable code resolution globally. This PoC has no terminology browser, so the value is only stored (the Tauri app uses it)."));
+            .child(Self::help("Used for resolving external codes (SNOMED CT, LOINC, etc.) unless a server profile overrides it. Leave empty to disable code resolution globally. The Terminology view queries it."));
         let updates = div()
             .flex()
             .flex_col()
@@ -3084,6 +3090,7 @@ impl Render for Explorer {
             View::Composition => self.compositions_view(window, cx),
             View::Templates => self.template_browser(window, cx),
             View::Aql => self.aql_runner(window, cx),
+            View::Terminology => self.terminology_view(window, cx),
             View::Servers => self.servers_view(window, cx),
             View::Settings => self.settings_view(window, cx),
         };
@@ -3198,6 +3205,7 @@ fn main() {
         Some("ehrs") => View::Ehrs,
         Some("templates") => View::Templates,
         Some("aql") => View::Aql,
+        Some("terminology") => View::Terminology,
         Some("servers") => View::Servers,
         Some("settings") => View::Settings,
         _ => View::Dashboard,
@@ -3215,7 +3223,9 @@ fn main() {
         if let Some(sp) = profiles::initial_active(&stored) {
             match profiles::resolve(sp) {
                 Ok(p) => {
-                    server = Some(net::Profile::from_server(&p));
+                    let mut np = net::Profile::from_server(&p);
+                    np.terminology_url = sp.terminology_url.clone().filter(|u| !u.trim().is_empty());
+                    server = Some(np);
                     server_name = Some(p.name);
                     active_profile = Some(p.id);
                 }
