@@ -236,12 +236,45 @@ function templateRoute(req, path) {
   return undefined;
 }
 
-// GET /ehr/{id}/directory: present only for the EHRs that `hasDirectory` selects.
-function directoryRoute(path, get) {
+// DIRECTORY of an EHR, kept per EHR until the mock restarts. The EHRs `hasDirectory` selects start with one; the others answer 404 until
+// a POST creates it (409 when it exists). PUT needs `If-Match` = the current version uid (412 otherwise); DELETE needs `?version_uid=`.
+const directories = new Map();
+const defaultDirectory = () => ({ _type: "FOLDER", name: { value: "Patient Record" },
+  items: [{ _type: "OBJECT_REF", id: { _type: "HIER_OBJECT_ID", value: "c1a2b3c4-0001::hospital.example.org::1" }, namespace: "local", type: "COMPOSITION" }],
+  folders: [{ _type: "FOLDER", name: { value: "Visits" }, items: [{ _type: "OBJECT_REF", id: { _type: "HIER_OBJECT_ID", value: "c1a2b3c4-0002::hospital.example.org::1" }, namespace: "local", type: "COMPOSITION" }] }] });
+function directoryState(ehr) {
+  const idx = BY_ID.get(ehr);
+  if (idx === undefined) return undefined;
+  if (!directories.has(ehr) && hasDirectory(idx) && !directories.has(`${ehr}#deleted`)) directories.set(ehr, { n: 1, folder: defaultDirectory() });
+  return directories.get(ehr) ?? null;
+}
+const directoryBody = (ehr, d) => ({ ...d.folder, uid: { _type: "OBJECT_VERSION_ID", value: `${ehr}::mock.example.org::${d.n}` } });
+function directoryRoute(req, path, get, body) {
   const dm = new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path);
-  if (!dm || !get) return undefined;
-  const idx = BY_ID.get(dm[1]);
-  return idx !== undefined && hasDirectory(idx) ? [200, { _type: "FOLDER", name: { value: "Patient Record" } }] : [404, { error: "Not Found" }];
+  if (!dm) return undefined;
+  const ehr = dm[1];
+  const d = directoryState(ehr);
+  if (d === undefined) return [404, { error: "no such EHR" }];
+  const none = [404, { error: "Not Found" }];
+  const current = d && `${ehr}::mock.example.org::${d.n}`;
+  const guard = req.headers["if-match"]?.replaceAll('"', "") ?? new URL(req.url, "http://x").searchParams.get("version_uid");
+  if (get) return d ? [200, directoryBody(ehr, d)] : none;
+  if (req.method === "POST") {
+    if (d) return [409, { error: "directory already exists" }];
+    directories.set(ehr, { n: 1, folder: JSON.parse(body) });
+    directories.delete(`${ehr}#deleted`);
+    return [201, { __raw: "", type: "application/json" }];
+  }
+  if (!d) return none;
+  if (guard !== current) return [412, { error: `version ${guard} does not match ${current}` }];
+  if (req.method === "PUT") {
+    directories.set(ehr, { n: d.n + 1, folder: JSON.parse(body) });
+    return [200, { __raw: "", type: "application/json" }];
+  }
+  if (req.method !== "DELETE") return undefined;
+  directories.delete(ehr);
+  directories.set(`${ehr}#deleted`, true);
+  return [204, { __raw: "", type: "application/json" }];
 }
 
 function route(req, path, body) {
@@ -252,7 +285,7 @@ function route(req, path, body) {
   const tpl = templateRoute(req, path);
   if (tpl) return tpl;
   const get = req.method === "GET";
-  const dir = directoryRoute(path, get);
+  const dir = directoryRoute(req, path, get, body);
   if (dir) return dir;
   const cm = new RegExp(`^${R}/ehr/([^/]+)/composition/([^/]+)$`).exec(path);
   if (cm && get) return [200, /flat/.test(req.headers.accept || "") ? COMPOSITION_FLAT : compositionJson(cm[2])];

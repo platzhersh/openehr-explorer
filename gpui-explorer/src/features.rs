@@ -80,6 +80,8 @@ pub struct State {
     pub versions_loading: bool,
     pub confirm_delete_comp: bool,
     pub ehr_form: Option<EhrForm>,
+    pub dir: super::directory_view::DirUi,
+    pub dir_form: Option<super::directory_view::DirForm>,
     /// The EHR id the delete confirmation was opened for (a different selection never inherits it).
     pub confirm_delete_ehr: Option<String>,
     pub form_seq: u64,
@@ -159,6 +161,8 @@ impl State {
             versions_loading: false,
             confirm_delete_comp: false,
             ehr_form: None,
+            dir: Default::default(),
+            dir_form: None,
             confirm_delete_ehr: None,
             form_seq: 0,
             busy: false,
@@ -210,7 +214,7 @@ impl Explorer {
         )
     }
 
-    fn paste_for(ks: &Keystroke, cx: &mut Context<Self>) -> Option<String> {
+    pub(crate) fn paste_for(ks: &Keystroke, cx: &mut Context<Self>) -> Option<String> {
         if (ks.modifiers.control || ks.modifiers.platform) && ks.key == "v" {
             cx.read_from_clipboard().and_then(|c| c.text())
         } else {
@@ -447,6 +451,7 @@ impl Explorer {
         self.x.status_hist_err = None;
         self.x.status_hist_loading = false;
         self.x.status_viewing = None;
+        self.reset_directory();
     }
 
     fn demo_status(e: &Ehr, n: u32) -> serde_json::Value {
@@ -467,6 +472,7 @@ impl Explorer {
     /// Fetch the EHR_STATUS of the EHR that was just selected (stale answers are dropped via `ehr_req`).
     pub fn load_ehr_status(&mut self, cx: &mut Context<Self>) {
         self.reset_status();
+        self.load_directory(cx);
         let Some(e) = self.selected_ehr_ref().cloned() else { return };
         let Some(server) = self.server.clone() else {
             self.set_status(&Self::demo_status(&e, 2));
@@ -1201,6 +1207,7 @@ impl Explorer {
         self.x.form_seq += 1;
         self.x.ehr_form = Some(EhrForm { id: self.x.form_seq, fields, queryable: true, modifiable: true, busy: false, error: None });
         self.x.confirm_delete_ehr = None;
+        self.x.dir_form = None;
     }
 
     fn ehr_form_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
