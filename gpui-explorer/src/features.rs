@@ -47,6 +47,12 @@ pub struct State {
     pub opt_loading: bool,
     pub opt_req: u64,
     pub opt_scroll: UniformListScrollHandle,
+    /// EHR status of the selected EHR: `None` summary + no error + not loading = the server has none (404).
+    pub status: Option<net::EhrStatusSummary>,
+    pub status_json: Vec<SharedString>,
+    pub status_err: Option<SharedString>,
+    pub status_loading: bool,
+    pub status_raw: bool,
 }
 
 impl State {
@@ -56,6 +62,11 @@ impl State {
             saved_open: false,
             save_name: None,
             toast: None,
+            status: None,
+            status_json: Vec::new(),
+            status_err: None,
+            status_loading: false,
+            status_raw: false,
             versions: Vec::new(),
             versions_err: None,
             versions_loading: false,
@@ -335,6 +346,94 @@ impl Explorer {
             col
         });
         div().flex().flex_col().gap_2().child(bar).children(name_bar).children(list)
+    }
+
+    // ---- EHR status ---------------------------------------------------------------------------------
+
+    pub fn reset_status(&mut self) {
+        self.x.status = None;
+        self.x.status_json.clear();
+        self.x.status_err = None;
+        self.x.status_loading = false;
+        self.x.status_raw = false;
+    }
+
+    /// Fetch the EHR_STATUS of the EHR that was just selected (stale answers are dropped via `ehr_req`).
+    pub fn load_ehr_status(&mut self, cx: &mut Context<Self>) {
+        self.reset_status();
+        let Some(e) = self.selected_ehr_ref().cloned() else { return };
+        let Some(server) = self.server.clone() else {
+            let v = serde_json::json!({
+                "_type": "EHR_STATUS", "archetype_node_id": "openEHR-EHR-EHR_STATUS.generic.v1",
+                "name": { "_type": "DV_TEXT", "value": "EHR Status" },
+                "uid": { "_type": "OBJECT_VERSION_ID", "value": format!("{}::local.demo.org::1", e.id) },
+                "subject": { "external_ref": { "id": { "_type": "HIER_OBJECT_ID", "value": e.subject.clone().map(|s| s.to_string()).unwrap_or_default() }, "namespace": "demo", "type": "PERSON" } },
+                "is_queryable": true, "is_modifiable": true,
+            });
+            self.x.status = Some(net::parse_ehr_status(&v));
+            self.x.status_json = Self::json_lines(&v);
+            return;
+        };
+        self.x.status_loading = true;
+        let req = self.ehr_req;
+        let id = e.id.to_string();
+        self.spawn_net(cx, async move { server.ehr_status(&id).await }, move |this, res, _cx| {
+            if this.ehr_req != req {
+                return;
+            }
+            this.x.status_loading = false;
+            match res {
+                Ok(Some(v)) => {
+                    this.x.status = Some(net::parse_ehr_status(&v));
+                    this.x.status_json = Self::json_lines(&v);
+                }
+                Ok(None) => {}
+                Err(e) => this.x.status_err = Some(e.into()),
+            }
+        });
+    }
+
+    pub fn ehr_status_card(&self, cx: &mut Context<Self>) -> Div {
+        let title = div().flex().items_center().justify_between().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("EHR Status"));
+        let card = div().flex().flex_col().gap_2().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER));
+        let note = |t: String, c: u32| card_note(t, c);
+        if self.x.status_loading {
+            return div().flex().flex_col().gap_2().child(title).child(card.child(note("Loading…".into(), MUTED)));
+        }
+        if let Some(e) = &self.x.status_err {
+            return div().flex().flex_col().gap_2().child(title).child(card.child(note(format!("EHR status unavailable: {e}"), 0xff7b7b)));
+        }
+        let Some(s) = &self.x.status else {
+            return div().flex().flex_col().gap_2().child(title).child(card.child(note("The server has no EHR_STATUS for this EHR.".into(), MUTED)));
+        };
+        let kv = |k: &'static str, v: String| {
+            div().flex().gap_3().child(div().w(px(130.)).flex_none().text_size(px(13.)).text_color(rgb(MUTED)).child(k)).child(div().text_size(px(13.)).font_family(MONO).text_color(rgb(TEXT)).child(v))
+        };
+        let flag = |b: Option<bool>| b.map_or("—".to_string(), |b| b.to_string());
+        let raw = self.x.status_raw;
+        let toggle = btn("status-raw", if raw { "Summary" } else { "JSON" }, false, cx.listener(|this, _, _, cx| {
+            this.x.status_raw = !this.x.status_raw;
+            cx.notify();
+        }));
+        let body = if raw {
+            let mut col = div().flex().flex_col().font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT));
+            for l in &self.x.status_json {
+                col = col.child(div().child(l.clone()));
+            }
+            col
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(kv("Status UID", s.uid.clone().unwrap_or_else(|| "—".into())))
+                .child(kv("Subject ID", s.subject_id.clone().unwrap_or_else(|| "—".into())))
+                .child(kv("Namespace", s.subject_namespace.clone().unwrap_or_else(|| "—".into())))
+                .child(kv("Queryable", flag(s.is_queryable)))
+                .child(kv("Modifiable", flag(s.is_modifiable)))
+                .child(kv("Archetype node", s.archetype_node_id.clone().unwrap_or_else(|| "—".into())))
+        };
+        div().flex().flex_col().gap_2().child(title.child(toggle)).child(card.child(body))
     }
 
     // ---- composition versions + delete ---------------------------------------------------------------
@@ -791,4 +890,8 @@ impl Explorer {
 
 fn home_dir() -> std::path::PathBuf {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(Into::into).unwrap_or_else(|| std::path::PathBuf::from("."))
+}
+
+fn card_note(text: String, color: u32) -> Div {
+    div().text_size(px(13.)).text_color(rgb(color)).child(text)
 }
