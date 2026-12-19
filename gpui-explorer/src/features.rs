@@ -484,6 +484,36 @@ impl Explorer {
         });
     }
 
+    fn history_row(&self, i: usize, latest: usize, v: &net::VersionRow, cx: &mut Context<Self>) -> Stateful<Div> {
+        let id = v.version_id.clone();
+        let shown = self.x.status_viewing.as_deref() == Some(id.as_str()) || (self.x.status_viewing.is_none() && i == latest);
+        let cell = |w: f32, t: String| div().w(px(w)).flex_none().px_2().whitespace_nowrap().text_ellipsis().overflow_hidden().child(t);
+        let short = v.version_id.split_once("::").map_or(v.version_id.as_str(), |(_, rest)| rest);
+        let label = if i == latest { format!("{short}  (latest)") } else { short.to_string() };
+        let dash = |o: &Option<String>| o.clone().unwrap_or_else(|| "—".into());
+        div()
+            .id(("status-ver", i))
+            .flex()
+            .w_full()
+            .overflow_hidden()
+            .h(px(30.))
+            .items_center()
+            .rounded(px(4.))
+            .cursor_pointer()
+            .text_size(px(12.))
+            .text_color(rgb(TEXT))
+            .bg(rgb(if shown { BG3 } else { SURFACE }))
+            .hover(|s| s.bg(rgb(BG3)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.view_status_version(Some(id.clone()), cx);
+                cx.notify();
+            }))
+            .child(div().flex_1().min_w_0().px_2().whitespace_nowrap().text_ellipsis().overflow_hidden().font_family(MONO).child(label))
+            .child(cell(100., dash(&v.change_type)))
+            .child(cell(130., dash(&v.committer)))
+            .child(cell(170., dash(&v.time_committed)))
+    }
+
     fn history_body(&self, cx: &mut Context<Self>) -> Div {
         if self.x.status_hist_loading {
             return card_note("Loading…".into(), MUTED);
@@ -497,40 +527,14 @@ impl Explorer {
         let latest = net::latest_version_index(&self.x.status_hist);
         let mut col = div().flex().flex_col().gap_1().w_full().min_w_0();
         for (i, v) in self.x.status_hist.iter().enumerate() {
-            let id = v.version_id.clone();
-            let shown = self.x.status_viewing.as_deref() == Some(id.as_str()) || (self.x.status_viewing.is_none() && i == latest);
-            let cell = |w: f32, t: String| div().w(px(w)).flex_none().px_2().whitespace_nowrap().text_ellipsis().overflow_hidden().child(t);
-            let flex_cell = |t: String| div().flex_1().min_w_0().px_2().whitespace_nowrap().text_ellipsis().overflow_hidden().child(t);
-            col = col.child(
-                div()
-                    .id(("status-ver", i))
-                    .flex()
-                    .w_full()
-                    .overflow_hidden()
-                    .h(px(30.))
-                    .items_center()
-                    .rounded(px(4.))
-                    .cursor_pointer()
-                    .text_size(px(12.))
-                    .text_color(rgb(TEXT))
-                    .bg(rgb(if shown { BG3 } else { SURFACE }))
-                    .hover(|s| s.bg(rgb(BG3)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.view_status_version(Some(id.clone()), cx);
-                        cx.notify();
-                    }))
-                    .child(flex_cell(format!("{}{}", v.version_id.split_once("::").map_or(v.version_id.as_str(), |(_, rest)| rest), if i == latest { "  (latest)" } else { "" })).font_family(MONO))
-                    .child(cell(100., v.change_type.clone().unwrap_or_else(|| "—".into())))
-                    .child(cell(130., v.committer.clone().unwrap_or_else(|| "—".into())))
-                    .child(cell(170., v.time_committed.clone().unwrap_or_else(|| "—".into()))),
-            );
+            col = col.child(self.history_row(i, latest, v, cx));
         }
         col.child(card_note("Click a version to view it.".into(), MUTED))
     }
 
-    pub fn ehr_status_card(&self, cx: &mut Context<Self>) -> Div {
+    fn status_tabs(&self, cx: &mut Context<Self>) -> Div {
         let tab = self.x.status_tab;
-        let tabs = div().flex().gap_2()
+        div().flex().gap_2()
             .child(btn("status-tab-summary", "Summary", tab == StatusTab::Summary, cx.listener(|this, _, _, cx| {
                 this.x.status_tab = StatusTab::Summary;
                 cx.notify();
@@ -545,26 +549,16 @@ impl Explorer {
                     this.load_status_history(cx);
                 }
                 cx.notify();
-            })));
-        let title = div().flex().items_center().justify_between().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("EHR Status")).child(tabs);
-        let card = div().flex().flex_col().gap_2().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden();
-        let wrap = |body: Div| div().flex().flex_col().gap_2().child(title).child(card.child(body));
-        if tab == StatusTab::History {
-            return wrap(self.history_body(cx));
-        }
-        if self.x.status_loading {
-            return wrap(card_note("Loading…".into(), MUTED));
-        }
-        if let Some(e) = &self.x.status_err {
-            return wrap(card_note(format!("EHR status unavailable: {e}"), 0xff7b7b));
-        }
-        let Some(s) = &self.x.status else {
-            return wrap(card_note("The server has no EHR_STATUS for this EHR.".into(), MUTED));
-        };
+            })))
+    }
+
+    /// Summary / JSON body of the status card once a status is loaded.
+    fn status_loaded_body(&self, s: &net::EhrStatusSummary, cx: &mut Context<Self>) -> Div {
         let kv = |k: &'static str, v: String| {
             div().flex().gap_3().child(div().w(px(130.)).flex_none().text_size(px(13.)).text_color(rgb(MUTED)).child(k)).child(div().text_size(px(13.)).font_family(MONO).text_color(rgb(TEXT)).child(v))
         };
         let flag = |b: Option<bool>| b.map_or("—".to_string(), |b| b.to_string());
+        let dash = |o: &Option<String>| o.clone().unwrap_or_else(|| "—".into());
         let mut body = div().flex().flex_col().gap_1();
         if let Some(v) = &self.x.status_viewing {
             body = body.child(
@@ -576,21 +570,33 @@ impl Explorer {
                     }))),
             );
         }
-        if tab == StatusTab::Json {
-            let mut col = div().flex().flex_col().font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT));
-            for l in &self.x.status_json {
-                col = col.child(div().child(l.clone()));
-            }
-            return wrap(body.child(col));
+        if self.x.status_tab == StatusTab::Json {
+            let col = self.x.status_json.iter().fold(div().flex().flex_col().font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)), |col, l| col.child(div().child(l.clone())));
+            return body.child(col);
         }
-        wrap(
-            body.child(kv("Status UID", s.uid.clone().unwrap_or_else(|| "—".into())))
-                .child(kv("Subject ID", s.subject_id.clone().unwrap_or_else(|| "—".into())))
-                .child(kv("Namespace", s.subject_namespace.clone().unwrap_or_else(|| "—".into())))
-                .child(kv("Queryable", flag(s.is_queryable)))
-                .child(kv("Modifiable", flag(s.is_modifiable)))
-                .child(kv("Archetype node", s.archetype_node_id.clone().unwrap_or_else(|| "—".into()))),
-        )
+        body.child(kv("Status UID", dash(&s.uid)))
+            .child(kv("Subject ID", dash(&s.subject_id)))
+            .child(kv("Namespace", dash(&s.subject_namespace)))
+            .child(kv("Queryable", flag(s.is_queryable)))
+            .child(kv("Modifiable", flag(s.is_modifiable)))
+            .child(kv("Archetype node", dash(&s.archetype_node_id)))
+    }
+
+    pub fn ehr_status_card(&self, cx: &mut Context<Self>) -> Div {
+        let title = div().flex().items_center().justify_between().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("EHR Status")).child(self.status_tabs(cx));
+        let card = div().flex().flex_col().gap_2().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden();
+        let body = if self.x.status_tab == StatusTab::History {
+            self.history_body(cx)
+        } else if self.x.status_loading {
+            card_note("Loading…".into(), MUTED)
+        } else if let Some(e) = &self.x.status_err {
+            card_note(format!("EHR status unavailable: {e}"), 0xff7b7b)
+        } else if let Some(s) = &self.x.status {
+            self.status_loaded_body(s, cx)
+        } else {
+            card_note("The server has no EHR_STATUS for this EHR.".into(), MUTED)
+        };
+        div().flex().flex_col().gap_2().child(title).child(card.child(body))
     }
 
     // ---- composition versions + delete ---------------------------------------------------------------
