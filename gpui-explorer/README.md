@@ -8,7 +8,7 @@ A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port 
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
 real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
-directory/contributions/EHR status, composition create/edit, template upload/delete/retire/tags, server-side stored queries,
+directory/contributions/EHR status, composition create/edit, template upload, server-side stored queries,
 the Terminology view, tours, What's New and the in-app updater.
 
 ```bash
