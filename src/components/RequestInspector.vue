@@ -291,6 +291,9 @@ function doClear() {
           v-if="store.entries.length > 0"
           type="button"
           class="btn btn-sm clear-btn"
+          data-tooltip="Clear request history"
+          data-tooltip-desc="Remove all logged requests from the inspector (asks first)"
+          data-tooltip-placement="top"
           @click="confirmClear"
         >
           <TrashIcon />

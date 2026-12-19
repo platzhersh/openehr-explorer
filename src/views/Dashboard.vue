@@ -156,7 +156,15 @@ watch(
         </router-link>
       </div>
 
-      <router-link to="/servers" class="server-info-card" data-tour="dashboard-server-info">
+      <router-link
+        to="/servers"
+        class="server-info-card"
+        data-tour="dashboard-server-info"
+        data-tooltip="Go to Servers"
+        data-tooltip-desc="Open the server manager to edit, test or switch this connection"
+        data-tooltip-keys="Mod+6"
+        data-tooltip-placement="bottom"
+      >
         <h3>Connected Server</h3>
         <dl class="server-info-grid">
           <dt>Name</dt>

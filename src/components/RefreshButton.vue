@@ -65,6 +65,24 @@ defineEmits<{ click: [MouseEvent] }>();
   display: inline-flex;
 }
 
+.refresh-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
+  color: var(--color-text-muted);
+}
+.refresh-icon-btn svg {
+  width: 100%;
+  height: 100%;
+}
+
 .refresh-icon-btn.size-sm {
   width: 20px;
   height: 20px;
