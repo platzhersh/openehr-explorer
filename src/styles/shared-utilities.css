@@ -143,10 +143,10 @@
 }
 
 /* Keyboard focus ring for every interactive element (ADR-0028 tokens). `:where`
-   keeps specificity at zero so a component's own :focus-visible style still wins;
+   keeps specificity at zero (also inside the :not) so a component's own outline rule wins;
    .row-action draws its own ring on a stretched ::after (see below). */
-:where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):not(
-    .row-action
+:where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):where(
+    :not(.row-action)
   ):focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
