@@ -1,8 +1,19 @@
 <script setup lang="ts">
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { apiRoot, customApiPrefixLabel } from "../lib/apiPath";
-import { ref, onMounted } from "vue";
+import { ref, onMounted, watch, nextTick } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { useServerStore, type ServerProfile } from "../stores/server";
+import SandboxPresets from "../components/SandboxPresets.vue";
+import SplitButton from "../components/SplitButton.vue";
+import {
+  SANDBOX_PRESETS,
+  presetProfile,
+  profileMatchesPreset,
+  type SandboxPreset,
+  type SandboxPresetId,
+} from "../lib/sandboxPresets";
+import { useSandboxStarter, type SandboxVia } from "../composables/useSandboxStarter";
 import { useAnalytics } from "../composables/useAnalytics";
 import ServerFormDialog from "../components/ServerFormDialog.vue";
 import TourReplayButton from "../components/TourReplayButton.vue";
@@ -11,6 +22,10 @@ import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
 import LockIcon from "../components/LockIcon.vue";
 import KeyIcon from "../components/KeyIcon.vue";
+import ServerTypeBadge from "../components/ServerTypeBadge.vue";
+import PlugIcon from "../components/PlugIcon.vue";
+import CheckIcon from "../components/CheckIcon.vue";
+import StarIcon from "../components/StarIcon.vue";
 
 const serverStore = useServerStore();
 const analytics = useAnalytics();
@@ -29,7 +44,119 @@ onMounted(async () => {
   }
 });
 
+const router = useRouter();
+const route = useRoute();
+const { seedSandbox } = useSandboxStarter();
+const dialogPreset = ref<SandboxPresetId | null>(null);
+const dialogVia = ref<SandboxVia>("menu");
+const presetBusy = ref<SandboxPresetId | null>(null);
+const presetError = ref<string | null>(null);
+
+// Presets without credentials connect in one click and open the AQL editor;
+// the others open the form prefilled.
+async function selectPreset(preset: SandboxPreset, via: SandboxVia) {
+  presetError.value = null;
+  if (preset.auth !== "none") {
+    // A link confirmed while the form is already open must replace it: the
+    // dialog only re-initialises when `open` flips, so close it first.
+    if (dialogOpen.value) {
+      dialogOpen.value = false;
+      await nextTick();
+    }
+    newProfile();
+    dialogPreset.value = preset.id;
+    dialogVia.value = via;
+    return;
+  }
+  presetBusy.value = preset.id;
+  try {
+    const profile = presetProfile(preset, crypto.randomUUID());
+    await serverStore.saveProfile(profile);
+    serverStore.setActiveServer(profile.id);
+    void analytics.track("server_profile_created", {
+      server_type: profile.server_type,
+      auth_method: "none",
+      has_api_path_prefix: "no",
+    });
+    await seedSandbox(profile.id, preset.id, via);
+    await router.push("/aql");
+  } catch (e) {
+    presetError.value = `Could not set up ${preset.name}: ${String(e)}`;
+  } finally {
+    presetBusy.value = null;
+  }
+}
+
+// `/servers?sandbox=<preset id>` comes from an `add-sandbox` deep link (OEH-181):
+// run the same flow as clicking the preset, then drop the query. Runs on mount
+// and on change, because a link confirmed while this view is already open only
+// changes the query and does not mount it again.
+let sandboxRequest = 0;
+async function applySandboxQuery(id: unknown) {
+  if (typeof id !== "string") return;
+  const request = ++sandboxRequest;
+  await router.replace({ path: route.path });
+  const preset = SANDBOX_PRESETS.find((p) => p.id === id);
+  if (!preset) return;
+  await serverStore.loadProfiles();
+  // A newer link arrived while profiles were loading: let it win.
+  if (request !== sandboxRequest) return;
+  const existing = serverStore.profiles.find((p) => profileMatchesPreset(p, preset));
+  if (existing) {
+    serverStore.setActiveServer(existing.id);
+    return;
+  }
+  await selectPreset(preset, "link");
+}
+
+// Command palette hand-offs (Ctrl/Cmd+K): `?new=1` opens the add-server dialog and
+// `?test=1` tests the active server on its card. Each is dropped once consumed.
+async function applyPaletteQuery(query: typeof route.query) {
+  const { new: wantsNew, test: wantsTest, ...rest } = query;
+  if (wantsNew === undefined && wantsTest === undefined) return;
+  await router.replace({ path: route.path, query: rest });
+  if (wantsNew !== undefined) {
+    // The dialog only re-initialises when `open` flips, so close an open one first.
+    if (dialogOpen.value) {
+      dialogOpen.value = false;
+      await nextTick();
+    }
+    newProfile();
+  }
+  if (wantsTest !== undefined) {
+    await serverStore.loadProfiles();
+    const active = serverStore.profiles.find((p) => p.id === serverStore.activeServerId);
+    if (active) await testProfileConnection(active);
+  }
+}
+
+onMounted(() => applySandboxQuery(route.query.sandbox));
+onMounted(() => applyPaletteQuery(route.query));
+watch(
+  () => route.query,
+  (query) => void applyPaletteQuery(query),
+);
+watch(
+  () => route.query.sandbox,
+  (id) => void applySandboxQuery(id),
+);
+
+const presetMenuItems = SANDBOX_PRESETS.map((p) => ({
+  id: p.id,
+  label: p.name,
+  description: p.auth === "none" ? "No account needed" : "Needs credentials",
+}));
+
+// The Add Server menu always opens the form prefilled, so nothing is saved
+// until the user confirms.
+function newProfileFromPreset(id: SandboxPresetId) {
+  newProfile();
+  dialogPreset.value = id;
+  dialogVia.value = "menu";
+}
+
 function newProfile() {
+  dialogPreset.value = null;
   dialogProfile.value = null;
   dialogOpen.value = true;
 }
@@ -90,7 +217,7 @@ function isInsecureHttpUrl(url: string): boolean {
 /**
  * Tooltip text for a card's Use/Active and Set as Default buttons.
  * Both are toggles whose label only states the *current* state ("Active",
- * "★ Default"), so the hint spells out what a click would do — or, for the
+ * "Default"), so the hint spells out what a click would do — or, for the
  * already-active server, why the button is disabled. Tooltip only, no
  * `aria-label`: these buttons already have a visible text label, and
  * overriding it with different wording breaks voice control ("click Set as
@@ -179,10 +306,16 @@ async function openApiRoot(profile: ServerProfile) {
       <h2>Server Profiles</h2>
       <div class="header-actions">
         <TourReplayButton tour-id="servers" view-label="Server Manager" />
-        <button type="button" class="btn btn-primary" data-tour="server-add" @click="newProfile">
+        <SplitButton
+          :items="presetMenuItems"
+          menu-label="Add a sandbox server"
+          tour-id="server-add"
+          @primary="newProfile"
+          @select="(id) => newProfileFromPreset(id as SandboxPresetId)"
+        >
           <PlusIcon />
           Add Server
-        </button>
+        </SplitButton>
       </div>
     </div>
 
@@ -204,7 +337,7 @@ async function openApiRoot(profile: ServerProfile) {
             <div class="profile-name">{{ profile.name }}</div>
             <div class="profile-url">{{ profile.base_url }}</div>
             <div class="profile-meta">
-              <span class="badge">{{ profile.server_type }}</span>
+              <ServerTypeBadge :server-type="profile.server_type" />
               <span class="badge auth-badge" :data-tooltip="authTooltip(profile)">
                 <KeyIcon />
                 {{ profile.auth_method.type }}
@@ -278,6 +411,7 @@ async function openApiRoot(profile: ServerProfile) {
               @click="testProfileConnection(profile)"
               :disabled="cardTestLoading[profile.id]"
             >
+              <PlugIcon />
               {{ cardTestLoading[profile.id] ? "Testing..." : "Test" }}
             </button>
             <button
@@ -287,7 +421,8 @@ async function openApiRoot(profile: ServerProfile) {
               :disabled="profile.id === serverStore.activeServerId"
               @click="serverStore.setActiveServer(profile.id)"
             >
-              {{ profile.id === serverStore.activeServerId ? "✓ Active" : "Use" }}
+              <CheckIcon v-if="profile.id === serverStore.activeServerId" />
+              {{ profile.id === serverStore.activeServerId ? "Active" : "Use" }}
             </button>
             <button
               type="button"
@@ -296,7 +431,8 @@ async function openApiRoot(profile: ServerProfile) {
               :data-tooltip="defaultTooltip(profile)"
               @click="toggleDefault(profile)"
             >
-              {{ profile.is_default ? "★ Default" : "Set as Default" }}
+              <StarIcon :filled="profile.is_default" />
+              {{ profile.is_default ? "Default" : "Set as Default" }}
             </button>
             <EditButton
               title="Edit server profile"
@@ -317,14 +453,25 @@ async function openApiRoot(profile: ServerProfile) {
           <h3>No servers configured</h3>
           <p>Add a server profile to connect to an openEHR CDR.</p>
           <p>
-            No CDR of your own yet? Try a free hosted sandbox &mdash; see{{ " " }}
+            No CDR of your own yet? Start with a sandbox below, or see{{ " " }}
             <a :href="SANDBOX_DOCS_URL" @click.prevent="openSandboxDocs">Setting Up a Sandbox</a>.
           </p>
+          <p v-if="presetError" class="error-msg" role="alert">{{ presetError }}</p>
+          <SandboxPresets
+            :busy="presetBusy"
+            @select="(preset) => selectPreset(preset, 'welcome')"
+          />
         </div>
       </div>
     </div>
 
-    <ServerFormDialog :open="dialogOpen" :profile="dialogProfile" @close="closeDialog" />
+    <ServerFormDialog
+      :open="dialogOpen"
+      :profile="dialogProfile"
+      :preset="dialogPreset"
+      :preset-via="dialogVia"
+      @close="closeDialog"
+    />
   </div>
 </template>
 

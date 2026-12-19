@@ -27,6 +27,115 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.15.0",
+    date: "2026-12-14",
+    highlights: [
+      {
+        title: "Command palette",
+        description:
+          "Press Ctrl/Cmd+K to jump to any view or action from the keyboard. Commands adapt to the view you are in, such as the AQL Runner or the Composition Viewer.",
+        tourId: "app-intro",
+        routePath: "/dashboard",
+      },
+      {
+        title: "Collapsible sidebar",
+        description:
+          "Collapse the sidebar to an icon-only rail when you want more room for the main view.",
+      },
+      {
+        title: "Colored server badges",
+        description:
+          "Server types now show in vendor colors, so you can tell your CDRs apart at a glance.",
+      },
+      {
+        title: "Choose whether to see tours",
+        description:
+          "The app now asks once whether you want product tours, and the app tour covers the new quick actions.",
+      },
+    ],
+  },
+  {
+    version: "0.14.2",
+    date: "2026-12-12",
+    highlights: [
+      {
+        title: "Parent and child codes",
+        description:
+          "The concept description modal now lists a code's parent and child codes, so you can see where it sits in the terminology.",
+        tourId: "terminology",
+        routePath: "/terminology",
+      },
+      {
+        title: "More terminology lookups succeed",
+        description:
+          "UCUM units, openEHR code sets and LOINC (LNC) tags now map to the right FHIR code system.",
+      },
+      {
+        title: "Linux polish",
+        description:
+          "Dropdown menus match the app's styling, and the updater no longer offers an in-app install on systems without dpkg.",
+      },
+    ],
+  },
+  {
+    version: "0.14.1",
+    date: "2026-12-11",
+    highlights: [
+      {
+        title: "Describe terminology concepts",
+        description:
+          "Open a modal with the details of a bound concept straight from the Template Browser or the Terminology Browser.",
+        tourId: "templates",
+        routePath: "/templates",
+      },
+      {
+        title: "Icons on toolbar buttons",
+        description:
+          "The AQL Runner, EHR Browser, Composition Viewer and Server Manager toolbars now show icons next to their actions.",
+      },
+      {
+        title: "Smoother server setup",
+        description:
+          "The server form no longer flickers while detecting the server type, and sandbox links tell you when they match a profile you already have.",
+      },
+    ],
+  },
+  {
+    version: "0.14.0",
+    date: "2026-12-11",
+    highlights: [
+      {
+        title: "Try a sandbox in one click",
+        description:
+          "Set up the EHRBase or FerroEHR sandbox, or a local Docker EHRBase, from the Servers view. Each comes with a few starter queries.",
+        tourId: "servers",
+        routePath: "/servers",
+      },
+      {
+        title: "Share queries and collections",
+        description:
+          "Copy a query as a link, export your saved queries as a collection, and open links to queries, servers and sandboxes straight in the app. It always asks before importing.",
+        tourId: "aql",
+        routePath: "/aql",
+      },
+      {
+        title: "Copy requests as code",
+        description: "The Request Inspector can copy any request as curl, Python or JavaScript.",
+        tourId: "inspector",
+      },
+      {
+        title: "Server type detected for you",
+        description:
+          "When you create a server profile, the app can work out whether it is EHRBase, Better, FerroEHR or generic.",
+      },
+      {
+        title: "Smoother first run",
+        description:
+          "Themed checkboxes and radio buttons, and the consent dialog no longer overlaps the app tour.",
+      },
+    ],
+  },
+  {
     version: "0.13.0",
     date: "2026-12-09",
     highlights: [

@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/platzhersh/openehr-explorer/releases/latest"><img src="https://img.shields.io/github/v/release/platzhersh/openehr-explorer?color=blue" alt="Latest release"></a>
   <a href="https://github.com/platzhersh/openehr-explorer/releases/latest"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue" alt="Platforms"></a>
-  <a href="https://github.com/platzhersh/openehr-explorer/releases"><img src="https://img.shields.io/github/downloads/platzhersh/openehr-explorer/total" alt="Total downloads"></a>
+  <a href="https://github.com/platzhersh/openehr-explorer/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fplatzhersh%2Fopenehr-explorer%2Fdata%2Fdocs%2Fdownloads-badge.json" alt="Total downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/platzhersh/openehr-explorer" alt="License"></a>
   <a href="https://github.com/platzhersh/openehr-explorer/actions/workflows/ci.yml"><img src="https://github.com/platzhersh/openehr-explorer/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://openehr-explorer.dev/"><img src="https://img.shields.io/badge/docs-openehr--explorer.dev-blue" alt="Documentation"></a>
@@ -29,8 +29,8 @@ Maintained by Christian Glatthard ([@platzhersh](https://github.com/platzhersh))
 - **FLAT Path Panel** — One-click copy of FLAT paths for SDK development
 - **Template Browser** — Inspect Web Template trees, view OPT XML, drag-and-drop upload
 - **AQL Query Runner** — Execute AQL queries with 3-layer autocomplete, tabular results, saved queries, CSV export
-- **Request Inspector** — View all HTTP traffic with request/response details, copy as curl
-- **Keyboard Shortcuts** — Navigate with Cmd+1-6 (hold Cmd to see the keys), toggle inspector with Cmd+Shift+I, execute queries with Cmd+Enter
+- **Request Inspector** — View all HTTP traffic with request/response details, copy as curl, Python (oehrpy / requests) or JavaScript
+- **Keyboard Shortcuts** — Navigate with Cmd+1-6 (hold Cmd to see the keys), toggle inspector with Cmd+Shift+I, execute queries with Cmd+Enter, press `?` for the full list, and use arrow keys in trees and lists
 
 ## Supported CDRs
 

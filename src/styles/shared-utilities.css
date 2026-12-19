@@ -142,6 +142,28 @@
   transform: translateY(0);
 }
 
+/* Keyboard focus ring for every interactive element (ADR-0028 tokens). `:where`
+   keeps specificity at zero so a component's own :focus-visible style still wins;
+   .row-action draws its own ring on a stretched ::after (see below). */
+:where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):not(
+    .row-action
+  ):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* An inline <dialog open class="dialog"> inside a .dialog-overlay: neutralise the
+   user-agent dialog box (absolute, auto margins, border, padding) so the component's
+   own .dialog rule decides the look. `:not(:modal)` matters: an author `position`
+   would beat the user-agent `position: fixed` of showModal() dialogs and break them. */
+dialog.dialog:not(:modal) {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
+
 .input {
   padding: 6px 10px;
   border: 1px solid var(--color-border);
@@ -149,7 +171,6 @@
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 13px;
-  outline: none;
   transition: border-color 0.15s;
 }
 .input:focus {
@@ -159,8 +180,32 @@
   color: var(--color-text-muted);
 }
 
+/* Native <select> on Linux (WebKitGTK) ignores background/color and draws a
+   white GTK widget. Drop the native chrome, draw our own chevron, and tell the
+   browser the popup list is dark. */
 select.input {
   cursor: pointer;
+  color-scheme: dark;
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 28px;
+  background-color: var(--color-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239aa6c6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+select.input option {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+/* Forced colors (e.g. Windows High Contrast): the custom chevron has a fixed
+   color and the native arrow is gone, so give the native control back. */
+@media (forced-colors: active) {
+  select.input {
+    appearance: auto;
+    background-image: none;
+    padding-right: 10px;
+  }
 }
 
 .badge {

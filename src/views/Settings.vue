@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, nextTick, onMounted, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import type { PaletteCommand } from "../lib/commandPalette";
+import { usePaletteCommands } from "../composables/usePaletteCommands";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useSettingsStore, type GlobalSettings } from "../stores/settings";
@@ -10,11 +13,14 @@ import { useWhatsNewStore } from "../stores/whatsNew";
 import { useAnalytics } from "../composables/useAnalytics";
 import { updateCheckResult } from "../lib/analyticsProps";
 import ToggleSwitch from "../components/ToggleSwitch.vue";
+import DownloadIcon from "../components/DownloadIcon.vue";
 import TerminologyServerSelect from "../components/TerminologyServerSelect.vue";
 
 const TX_DOCS_URL = "https://openehr-explorer.dev/docs.html#terminology-servers";
 
 const analytics = useAnalytics();
+const route = useRoute();
+const router = useRouter();
 
 const settingsStore = useSettingsStore();
 const updateStore = useUpdateStore();
@@ -28,20 +34,37 @@ const form = ref<GlobalSettings>({
   analytics_enabled: false,
   analytics_consent_asked: false,
   tours_enabled: true,
+  tours_preference_asked: false,
   completed_tours: [],
   last_seen_version: null,
   last_launched_version: null,
   send_user_agent: true,
+  snippet_attribution: true,
+  heard_about_us_asked: false,
 });
 const saving = ref(false);
 const saveResult = ref<string | null>(null);
 const saveError = ref<string | null>(null);
 const configDir = ref<string | null>(null);
 const toursResetMessage = ref<string | null>(null);
+// The stored tours setting the form was last synced to, so Save can tell whether
+// the user changed the toggle here or the startup question answered it meanwhile.
+const toursEnabledBaseline = ref(true);
+
+// The startup "show tours?" question can be answered while this page is open:
+// follow the stored value so a later Save doesn't write the stale one back.
+watch(
+  () => settingsStore.settings.tours_enabled,
+  (enabled) => {
+    form.value.tours_enabled = enabled;
+    toursEnabledBaseline.value = enabled;
+  },
+);
 
 onMounted(async () => {
   await settingsStore.loadSettings();
   form.value = { ...settingsStore.settings };
+  toursEnabledBaseline.value = settingsStore.settings.tours_enabled;
   // Load config directory path
   try {
     configDir.value = await invoke<string>("get_config_dir");
@@ -59,6 +82,13 @@ async function save() {
     const toSave = {
       ...form.value,
       terminology_server_url: form.value.terminology_server_url?.trim() || null,
+      // Not editable here: keep the live value, or an earlier-mounted form would
+      // write a stale "not asked yet" back after the referral question was answered.
+      heard_about_us_asked: settingsStore.settings.heard_about_us_asked,
+      // Same for the tours question; an explicit toggle here also counts as an answer.
+      tours_preference_asked:
+        settingsStore.settings.tours_preference_asked ||
+        form.value.tours_enabled !== toursEnabledBaseline.value,
     };
     await settingsStore.saveSettings(toSave);
     saveResult.value = "Settings saved successfully.";
@@ -68,28 +98,55 @@ async function save() {
       check_updates_on_startup: toSave.check_updates_on_startup ? "yes" : "no",
       tours_enabled: toSave.tours_enabled ? "yes" : "no",
       custom_terminology_server: toSave.terminology_server_url ? "yes" : "no",
+      send_user_agent: toSave.send_user_agent ? "yes" : "no",
+      snippet_attribution: toSave.snippet_attribution ? "yes" : "no",
+      analytics_enabled: toSave.analytics_enabled ? "yes" : "no",
     });
   } catch (e) {
     saveError.value = String(e);
+    void analytics.track("settings_save_failed");
   } finally {
     saving.value = false;
   }
 }
 
+function openTerminologyDocs() {
+  void analytics.track("documentation_opened");
+  void openUrl(TX_DOCS_URL);
+}
+
 async function openConfigDir() {
   if (configDir.value) {
+    void analytics.track("settings_config_dir_opened");
     await revealItemInDir(configDir.value);
   }
 }
 
-async function checkForUpdatesNow() {
-  void analytics.track("update_check_triggered", { source: "settings" });
+const updatesSection = ref<HTMLElement | null>(null);
+
+async function checkForUpdatesNow(source: "settings" | "palette" = "settings") {
+  void analytics.track("update_check_triggered", { source });
   await updateStore.checkForUpdates();
   void analytics.track("update_check_completed", {
-    source: "settings",
+    source,
     result: updateCheckResult(updateStore.status),
   });
 }
+
+// Command palette hand-off ("Check for updates"): `?checkUpdates=1` runs the check once and
+// the status line below the button shows the result. The param is dropped once consumed.
+watch(
+  () => route.query.checkUpdates,
+  (flag) => {
+    if (flag === undefined) return;
+    const { checkUpdates: _consumed, ...rest } = route.query;
+    void router.replace({ query: rest });
+    // The Updates section is below the fold: bring it into view so the result is seen.
+    void nextTick(() => updatesSection.value?.scrollIntoView({ block: "center" }));
+    void checkForUpdatesNow("palette");
+  },
+  { immediate: true },
+);
 
 async function replayAllTours() {
   await tourStore.resetAllTours();
@@ -114,6 +171,65 @@ function viewWhatsNew() {
     source: "manual",
   });
 }
+
+// Ctrl/Cmd+K quick actions for this page: jump to a section, or flip a setting
+// and save it. Analytics consent is deliberately jump-only — it is changed by
+// hand next to its explanation (ADR-0018).
+const SETTINGS_SECTIONS = [
+  { id: "terminology", label: "Terminology server", keywords: ["tx", "snomed", "loinc"] },
+  { id: "updates", label: "Updates", keywords: ["version", "upgrade"] },
+  { id: "network", label: "Network", keywords: ["user agent", "http"] },
+  { id: "tours", label: "Product tours", keywords: ["tutorial", "onboarding"] },
+  { id: "analytics", label: "Analytics", keywords: ["usage", "telemetry", "privacy", "consent"] },
+] as const;
+
+type ToggleKey =
+  | "check_updates_on_startup"
+  | "tours_enabled"
+  | "send_user_agent"
+  | "snippet_attribution";
+const SETTINGS_TOGGLES: { key: ToggleKey; label: string; keywords: string[] }[] = [
+  { key: "check_updates_on_startup", label: "Check for updates on startup", keywords: ["update"] },
+  { key: "tours_enabled", label: "Product tours", keywords: ["tutorial", "onboarding"] },
+  { key: "send_user_agent", label: "Send User-Agent to servers", keywords: ["header", "http"] },
+  {
+    key: "snippet_attribution",
+    label: "Attribution in copied code",
+    keywords: ["snippet", "comment"],
+  },
+];
+
+usePaletteCommands(() => [
+  ...SETTINGS_SECTIONS.map((section): PaletteCommand => ({
+    id: `settings:jump-${section.id}`,
+    label: `Settings: Go to ${section.label}`,
+    keywords: ["section", "scroll", "settings", ...section.keywords],
+    run: () =>
+      document.getElementById(`settings-${section.id}`)?.scrollIntoView({ behavior: "smooth" }),
+  })),
+  ...SETTINGS_TOGGLES.map((toggle): PaletteCommand => ({
+    id: `settings:toggle-${toggle.key}`,
+    label: `Settings: ${settingsStore.settings[toggle.key] ? "Disable" : "Enable"} ${toggle.label}`,
+    keywords: ["toggle", "switch", "settings", ...toggle.keywords],
+    run: async () => {
+      // Save only this setting, from what is stored, so unsaved edits in the form
+      // (terminology URL, analytics consent) are not committed along with it.
+      const next = !settingsStore.settings[toggle.key];
+      try {
+        await settingsStore.saveSettings({
+          ...settingsStore.settings,
+          [toggle.key]: next,
+          // Switching tours on or off here is an answer to the startup question too.
+          ...(toggle.key === "tours_enabled" ? { tours_preference_asked: true } : {}),
+        });
+        form.value[toggle.key] = next;
+        saveError.value = null;
+      } catch (e) {
+        saveError.value = String(e);
+      }
+    },
+  })),
+]);
 </script>
 
 <template>
@@ -123,7 +239,7 @@ function viewWhatsNew() {
     </div>
 
     <div class="settings-form">
-      <div class="settings-section">
+      <div id="settings-terminology" class="settings-section">
         <h3>Terminology</h3>
         <div class="section-divider"></div>
 
@@ -136,12 +252,12 @@ function viewWhatsNew() {
           <p class="form-help">
             Used for resolving external codes (SNOMED CT, LOINC, etc.) unless a server profile
             overrides it. Leave empty to disable code resolution globally.
-            <a href="#" @click.prevent="openUrl(TX_DOCS_URL)">Which server should I use?</a>
+            <a href="#" @click.prevent="openTerminologyDocs">Which server should I use?</a>
           </p>
         </div>
       </div>
 
-      <div class="settings-section">
+      <div id="settings-network" class="settings-section">
         <h3>Network</h3>
         <div class="section-divider"></div>
 
@@ -156,9 +272,19 @@ function viewWhatsNew() {
             tell which client is connecting. Turn off to send no User-Agent.
           </p>
         </div>
+
+        <div class="form-group">
+          <ToggleSwitch
+            v-model="form.snippet_attribution"
+            label="Credit openEHR Explorer in copied code"
+          />
+          <p class="form-help">
+            Adds one comment line to snippets copied from the Request Inspector.
+          </p>
+        </div>
       </div>
 
-      <div class="settings-section">
+      <div id="settings-updates" ref="updatesSection" class="settings-section">
         <h3>Updates</h3>
         <div class="section-divider"></div>
 
@@ -177,10 +303,11 @@ function viewWhatsNew() {
         <div class="form-group">
           <button
             type="button"
-            class="btn btn-sm"
-            @click="checkForUpdatesNow"
+            class="btn btn-sm btn-primary"
+            @click="checkForUpdatesNow()"
             :disabled="updateStore.status === 'checking'"
           >
+            <DownloadIcon />
             {{ updateStore.status === "checking" ? "Checking…" : "Check for Updates" }}
           </button>
           <p v-if="updateStore.status === 'up-to-date'" class="form-help update-status success">
@@ -192,7 +319,12 @@ function viewWhatsNew() {
           >
             Update available: v{{ updateStore.update.version }} (current: v{{
               updateStore.update.currentVersion
-            }}). See the banner above to download it.
+            }}).
+            {{
+              updateStore.canSelfUpdate
+                ? "See the banner above to download it."
+                : "Update through your package manager, or reinstall the latest release."
+            }}
           </p>
           <p v-else-if="updateStore.status === 'error'" class="form-help update-status error">
             Update check failed: {{ updateStore.error }}
@@ -200,7 +332,7 @@ function viewWhatsNew() {
         </div>
       </div>
 
-      <div class="settings-section">
+      <div id="settings-tours" class="settings-section">
         <h3>Product Tours</h3>
         <div class="section-divider"></div>
 
@@ -228,7 +360,7 @@ function viewWhatsNew() {
         </p>
       </div>
 
-      <div class="settings-section">
+      <div id="settings-analytics" class="settings-section">
         <h3>Analytics</h3>
         <div class="section-divider"></div>
 
@@ -250,9 +382,11 @@ function viewWhatsNew() {
           </p>
           <p class="form-help">
             We <strong>never</strong> collect server URLs, credentials, patient data, EHR IDs,
-            composition content, query text, template content, or anything you type. Your IP address
-            reaches Aptabase's server with each request; per Aptabase's published policy it is not
-            stored, and no cookies are used. Default is <strong>off</strong>.
+            composition content, query text, template content, or anything you type (the only
+            exception is the one-time optional &ldquo;How did you hear about us?&rdquo; question,
+            which you can skip). Your IP address reaches Aptabase's server with each request; per
+            Aptabase's published policy it is not stored, and no cookies are used. Default is
+            <strong>off</strong>.
           </p>
           <p class="form-help">
             <strong>One exception:</strong> regardless of this toggle, the app sends a single

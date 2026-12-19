@@ -1,0 +1,6 @@
+# Explorer keeps server profiles and credentials in your user config directory,
+# not in this repo. Ignore anything you export or script locally:
+.env
+.env.*
+*.csv
+aql_results.*

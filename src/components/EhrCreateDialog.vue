@@ -4,6 +4,8 @@ import { useServerStore } from "../stores/server";
 import { useEhrStore } from "../stores/ehr";
 import { useAnalytics } from "../composables/useAnalytics";
 import CopyButton from "./CopyButton.vue";
+import CheckboxField from "./CheckboxField.vue";
+import { useFocusTrap } from "../composables/useFocusTrap";
 
 defineProps<{
   open: boolean;
@@ -79,14 +81,22 @@ function handleClose() {
   emit("close");
   resetForm();
 }
+const dialogOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
-  <div v-if="open" class="dialog-overlay" @click.self="handleClose">
-    <div class="dialog">
+  <div
+    v-if="open"
+    ref="dialogOverlayEl"
+    class="dialog-overlay"
+    @click.self="handleClose"
+    @keydown.esc.prevent="handleClose"
+  >
+    <dialog open class="dialog" aria-modal="true" aria-labelledby="ehr-create-title">
       <div class="dialog-header">
-        <h2>Create New EHR</h2>
-        <button class="close-btn" @click="handleClose">×</button>
+        <h2 id="ehr-create-title">Create New EHR</h2>
+        <button type="button" class="close-btn" aria-label="Close" @click="handleClose">×</button>
       </div>
 
       <div class="dialog-body">
@@ -119,14 +129,8 @@ function handleClose() {
           <div class="form-section">
             <h3>EHR Flags</h3>
             <div class="form-row">
-              <label class="checkbox-label">
-                <input v-model="isQueryable" type="checkbox" />
-                <span>Is Queryable</span>
-              </label>
-              <label class="checkbox-label">
-                <input v-model="isModifiable" type="checkbox" />
-                <span>Is Modifiable</span>
-              </label>
+              <CheckboxField v-model="isQueryable" label="Is Queryable" />
+              <CheckboxField v-model="isModifiable" label="Is Modifiable" />
             </div>
           </div>
 
@@ -160,7 +164,7 @@ function handleClose() {
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   </div>
 </template>
 
@@ -256,18 +260,6 @@ function handleClose() {
 .field-hint {
   font-size: 11px;
   color: var(--color-text-muted);
-}
-
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.checkbox-label input[type="checkbox"] {
-  cursor: pointer;
 }
 
 .error-banner {

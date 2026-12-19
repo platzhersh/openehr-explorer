@@ -83,7 +83,12 @@ export type AnalyticsEvent =
   | "server_connected"
   | "server_connection_failed"
   | "server_connection_tested"
+  // Auto-detect result. Props: `server_type`, `confidence` (fixed enums only).
+  | "server_type_detected"
   | "server_profile_created"
+  // A sandbox preset was set up (OEH-175). `preset`: fixed `SandboxPresetId`;
+  // `via`: `link` | `menu` | `welcome` (how it was picked).
+  | "sandbox_preset_used"
   | "server_profile_updated"
   | "server_profile_deleted"
   // --- dashboard (OEH-17) ---
@@ -115,6 +120,10 @@ export type AnalyticsEvent =
   // --- AQL ---
   | "aql_executed"
   | "aql_query_saved"
+  // A share link was copied (OEH-176). No props; never the query.
+  | "aql_query_shared"
+  // Saved queries exported as a collection file (OEH-179). No props.
+  | "aql_collection_exported"
   | "aql_query_loaded"
   | "aql_query_deleted"
   | "aql_results_exported"
@@ -135,11 +144,38 @@ export type AnalyticsEvent =
   | "terminology_template_link_followed"
   // --- settings / engagement ---
   | "settings_saved"
+  // Saving settings threw. No props (never the error message).
+  | "settings_save_failed"
+  // "Open Directory" for the config folder clicked in Settings. No props.
+  | "settings_config_dir_opened"
   | "documentation_opened"
+  // A `openehr-explorer://` link was received (OEH-178). Props: `action`
+  // (fixed enum) and `src` (a tag from the fixed `KNOWN_SOURCES` list, else "other").
+  | "deep_link_opened"
+  // What happened to that link (OEH-178 funnel): `deep_link_applied` (confirmed
+  // and done), `deep_link_dismissed` (cancelled), both with `action` and `src`
+  // as above; `deep_link_failed` with `reason` (`invalid_link` | `apply_failed`)
+  // plus `action` and `src` when the link parsed. Never the query, URL or name.
+  | "deep_link_applied"
+  | "deep_link_dismissed"
+  | "deep_link_failed"
+  // The optional first-run "How did you hear about us?" answer (OEH-178).
+  // Props: `channel` (fixed enum); `other` (<= 80 chars the user typed, only
+  // for the "other" choice). The one place free text is allowed, and only
+  // because the user wrote and sent it knowingly.
+  | "heard_about_us"
+  // The question was skipped or closed without an answer. No props.
+  | "heard_about_us_skipped"
   | "inspector_toggled"
-  | "inspector_curl_copied"
+  // `language`: curl | oehrpy | requests | fetch (OEH-177).
+  | "inspector_snippet_copied"
   | "inspector_cleared"
   | "server_switched"
+  // Command palette (Ctrl/Cmd+K). `command_palette_opened { source }`:
+  // `shortcut` | `sidebar`. `command_palette_command_run { command }`: the fixed
+  // command id (e.g. `go:/aql`, `ehr:search`); never what was typed or picked.
+  | "command_palette_opened"
+  | "command_palette_command_run"
   | "panel_search_used"
   | "update_check_triggered"
   | "update_check_completed"
@@ -158,7 +194,8 @@ export type AnalyticsEvent =
   | "tour_replayed"
   | "whats_new_shown"
   | "whats_new_tour_link_clicked"
-  | "tours_reset";
+  | "tours_reset"
+  | "tours_preference";
 
 export function useAnalytics() {
   const settings = useSettingsStore();

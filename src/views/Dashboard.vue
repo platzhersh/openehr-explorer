@@ -108,6 +108,10 @@ watch(
         <button type="button" class="btn btn-primary" @click="router.push('/servers')">
           + Add Your First Server
         </button>
+        <p>
+          No CDR yet? <router-link to="/servers">Try a sandbox</router-link> and run your first
+          query in a couple of minutes.
+        </p>
       </template>
       <template v-else>
         <h3>No server selected</h3>
@@ -222,6 +226,14 @@ watch(
   margin-bottom: 20px;
   color: var(--color-text-secondary);
   line-height: 1.6;
+}
+.onboarding-card .btn + p {
+  margin-top: 16px;
+}
+/* Underlined at rest so the link does not rely on colour alone (WCAG 1.4.1). */
+.onboarding-card a {
+  color: var(--color-primary);
+  text-decoration: underline;
 }
 
 .stat-grid {

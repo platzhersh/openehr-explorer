@@ -381,6 +381,8 @@ export const DESKTOP_ONLY_COMMANDS: Record<string, string> = {
   delete_server_profile: "Deleting server profiles",
   set_default_server_profile: "Changing the default server",
   test_unsaved_connection: "Testing server connections",
+  detect_server_type: "Detecting the server type",
+  can_self_update: "Updating the app",
   get_config_dir: "Showing the config folder",
   // Terminology servers (network).
   test_tx_server: "Testing terminology servers",
@@ -404,6 +406,8 @@ function handle(cmd: string, payload?: InvokeArgs): unknown {
     window.open(str(args.url), "_blank", "noopener,noreferrer");
     return null;
   }
+  // deep-link plugin: the demo is never launched from an openehr-explorer:// link.
+  if (cmd === "plugin:deep-link|get_current") return null;
   if (cmd.startsWith("plugin:")) desktopOnly(cmd.slice("plugin:".length).split("|")[0]);
 
   const impl = DEMO_COMMANDS[cmd];

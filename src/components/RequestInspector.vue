@@ -1,21 +1,24 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { storeToRefs } from "pinia";
 import {
   useInspectorStore,
   extractPath,
-  generateCurl,
   formatTimestamp,
   entryStatusClass,
   entryStatusLabel,
   methodClass,
 } from "../stores/inspector";
-import type { RequestLogEntry } from "../stores/inspector";
+import type { DrawerState, RequestLogEntry } from "../stores/inspector";
 import { useAnalytics } from "../composables/useAnalytics";
 import { useTourStore } from "../stores/tour";
 import JsonTreeNode from "./JsonTreeNode.vue";
 import JsonViewer from "./JsonViewer.vue";
 import XmlViewer from "./XmlViewer.vue";
+import CodeViewer from "./CodeViewer.vue";
 import BashViewer from "./BashViewer.vue";
+import { generateSnippet, SNIPPET_LANGUAGES, type SnippetLanguage } from "../lib/snippets";
+import { useSettingsStore } from "../stores/settings";
 import CompassIcon from "./CompassIcon.vue";
 import TrashIcon from "./TrashIcon.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -23,8 +26,6 @@ import DrawerStateIcon from "./DrawerStateIcon.vue";
 import CopyButton from "./CopyButton.vue";
 import { useModifierHeld } from "../composables/useModifierHeld";
 import { isMacPlatform } from "../lib/navShortcuts";
-
-type DrawerState = "collapsed" | "half" | "expanded";
 
 const DRAWER_STATES: { state: DrawerState; label: string }[] = [
   { state: "collapsed", label: "Collapse" },
@@ -40,9 +41,8 @@ const { held: modifierHeld } = useModifierHeld(isMac);
 const analytics = useAnalytics();
 const tourStore = useTourStore();
 
-const drawerState = ref<DrawerState>(
-  (localStorage.getItem("inspector-drawer-state") as DrawerState) || "collapsed",
-);
+// Shared with the command palette, which can toggle the drawer and ask to clear it.
+const { drawerState, clearRequested } = storeToRefs(store);
 const detailTab = ref<"request" | "response">("response");
 const bodyViewTab = ref(localStorage.getItem("inspector-body-tab") || "tree");
 const treeSearch = ref("");
@@ -88,10 +88,15 @@ onUnmounted(() => {
 });
 
 function toggleDrawer() {
-  if (drawerState.value === "collapsed") drawerState.value = "half";
-  else if (drawerState.value === "half") drawerState.value = "expanded";
-  else drawerState.value = "collapsed";
+  store.cycleDrawer();
 }
+
+// "Clear Request Inspector history" from the command palette: same confirmation as the Clear button.
+watch(clearRequested, (requested) => {
+  if (!requested) return;
+  clearRequested.value = false;
+  showClearConfirm.value = true;
+});
 
 function setDrawerState(state: DrawerState) {
   drawerState.value = state;
@@ -179,7 +184,20 @@ const requestMarkupKind = computed<"xml" | "html" | null>(() => {
   return null;
 });
 
-const curlCommand = computed(() => (selected.value ? generateCurl(selected.value) : ""));
+const settingsStore = useSettingsStore();
+const storedLanguage = localStorage.getItem("inspector-snippet-language");
+const snippetLanguage = ref<SnippetLanguage>(
+  SNIPPET_LANGUAGES.find((l) => l.id === storedLanguage)?.id ?? "curl",
+);
+watch(snippetLanguage, (v) => localStorage.setItem("inspector-snippet-language", v));
+
+const snippet = computed(() =>
+  selected.value
+    ? generateSnippet(snippetLanguage.value, selected.value, {
+        attribution: settingsStore.settings.snippet_attribution,
+      })
+    : "",
+);
 
 // Auto-switch to XML tab when XML response is detected
 watch(isResponseXml, (isXml) => {
@@ -448,12 +466,37 @@ function doClear() {
               </div>
 
               <div class="detail-section">
-                <div class="section-header">cURL Command</div>
+                <div class="section-header">Copy as code</div>
+                <fieldset class="snippet-tabs">
+                  <legend class="visually-hidden">Snippet language</legend>
+                  <button
+                    v-for="language in SNIPPET_LANGUAGES"
+                    :key="language.id"
+                    type="button"
+                    :class="['tab-btn-sm', { active: snippetLanguage === language.id }]"
+                    :aria-pressed="snippetLanguage === language.id"
+                    @click="snippetLanguage = language.id"
+                  >
+                    {{ language.label }}
+                  </button>
+                </fieldset>
                 <div class="curl-container">
                   <BashViewer
-                    :code="curlCommand"
-                    copy-title="Copy as curl"
-                    @copied="analytics.track('inspector_curl_copied')"
+                    v-if="snippetLanguage === 'curl'"
+                    :code="snippet"
+                    copy-title="Copy snippet"
+                    @copied="
+                      analytics.track('inspector_snippet_copied', { language: snippetLanguage })
+                    "
+                  />
+                  <CodeViewer
+                    v-else
+                    :code="snippet"
+                    :language="snippetLanguage === 'fetch' ? 'javascript' : 'python'"
+                    copy-title="Copy snippet"
+                    @copied="
+                      analytics.track('inspector_snippet_copied', { language: snippetLanguage })
+                    "
                   />
                 </div>
               </div>
@@ -1156,7 +1199,23 @@ function doClear() {
   overflow: hidden;
 }
 
-/* cURL command view */
+/* Copy as code view */
+.snippet-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 0;
+  border: none;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .curl-container {
   border: 1px solid var(--color-border);
   border-radius: 4px;

@@ -7,9 +7,8 @@
 A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port of four screens of
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
-real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
-directory/contributions/EHR status, composition create/edit, template upload/delete/retire/tags, server-side stored queries,
-the Terminology view, tours, What's New and the in-app updater.
+real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below):
+tours, What's New and the in-app updater.
 
 ```bash
 cd gpui-explorer
@@ -29,6 +28,7 @@ Linux), so `vendor/xattr` is a small patched copy: the "no such attribute" const
 export OEH_USER=ehrbase-user OEH_PASSWORD=ehrbase-password      # or OEH_TOKEN for bearer auth; never on argv
 ./target/release/openehr-explorer-gpui --server http://localhost:8080/ehrbase --view ehrs
 #   --api-prefix /rest/openehr/v1   (default; "" means base URL is the openEHR root)
+#   --server-type ehrbase|better_platform|ferro_ehr|generic   (default generic; picks the vendor admin routes)
 #   --query "SELECT ... FROM EHR e CONTAINS COMPOSITION c LIMIT 50" --view aql --run
 ```
 
@@ -88,7 +88,7 @@ showing, or says "demo data" when no profile is active.
   * **Sort** by Created date / EHR ID / System ID with an Asc/Desc toggle (`ORDER BY` with an `e/ehr_id/value ASC`
     tiebreaker). If the CDR rejects `ORDER BY` (EHRBase does) the list is re-fetched unsorted, the controls dim and
     "Sorting isn't supported by this server — showing default order." appears.
-  Not ported: the Filters modal and search history (the query syntax covers the same criteria).
+  The **Filters** form and **History** are described under "Ported later" below.
 * **Composition screen** (opened from EHR Browser, like the Tauri app; there is no Compositions tab): click a composition to fetch it in canonical **JSON** and **FLAT**
   (FLAT media type chosen by server type, as in the Tauri backend); the two requests are independent, so JSON shows
   as soon as it arrives and a server/template without FLAT support only affects its own tab.
@@ -192,7 +192,7 @@ The list holds the newest 500 requests and can be filtered by path text, method 
 The detail view has Request/Response tabs with a summary, headers, a Pretty/Raw body viewer (virtualized, so 2 MB bodies scroll smoothly), *Copy* for the body and *Copy cURL*.
 The model and helpers (`src/inspector.rs`) are pure and unit-tested; the panel is `src/inspector_ui.rs`.
 Response and request bodies are syntax-highlighted as **JSON, XML or HTML** (`src/highlight.rs`: language from the Content-Type, else sniffed; JSON keys/strings/numbers/literals, tags/attributes/values/comments/doctype/entities with comment and tag state carried across lines). *Pretty* pretty-prints JSON and re-indents minified XML/HTML; *Raw* shows the body as received. The composition screen's JSON and FLAT views use the same JSON highlighting.
-Not ported: the Tauri tree/FLAT body viewers and the guided tour (long lines are clipped, there is no horizontal scroll).
+Not ported: the Tauri FLAT body viewer's tree mode and the guided tour (long lines scroll sideways, see "Ported later").
 
 ![Request Inspector](screenshots/gpui-inspector-half.png)
 
@@ -210,11 +210,108 @@ Compared with the Tauri app's views and commands, these were missing and are now
   Differences: headers are the column names shown in the grid (Tauri prefers the AQL path), and JSON null is exported as empty/`null`
   from the grid's `—` glyph, so a literal `—` string would be treated as null. Nested JSON cells are no longer truncated in memory (the grid clips them).
 * **Composition: Versions tab** (`GET …/versioned_composition/{uid}/revision_history`): version id, change type, committer, time, description.
+* **Composition: FLAT paths panel.** *Show paths* (composition screen) lists every FLAT key of the open composition (sorted, filterable,
+  click a row to copy it) with the AQL path of the Web Template node it writes to (`src/flat_paths.rs`, a port of `FlatPathPanel.vue` and
+  `aqlPathsForFlatPaths`: `:0` occurrence indexes and `|attribute` suffixes are ignored, camelCase and Better's snake_case templates both
+  work, keys such as `ctx/…` have no AQL path). The template is fetched once per composition and only while the panel is open. Hovering a
+  row highlights the matching line of the FLAT tab and scrolls it into view (`flat_line_for_key`).
+
+![Hovering a path row highlights its FLAT line](screenshots/paths-hover.png)
+
+* **Horizontal scrolling for wide content.** The line viewers (composition JSON/FLAT, OPT XML, example composition, Request Inspector
+  bodies) scroll sideways with the wheel's horizontal axis / Shift+wheel / a trackpad (`ListHorizontalSizingBehavior::Unconstrained`).
+  GPUI sizes the scrollable width from one item, so `src/hscroll.rs` picks the widest line. Wide *tables* and the template tree rows
+  still clip their cells with an ellipsis.
+
+* **EHR: Directory.** The EHR detail has a *Directory* card: the FOLDER tree (`GET /ehr/{id}/directory`, 404 = "no directory"; items before
+  subfolders, collapsible folders, `+`/`−` marks drawn from boxes rather than text glyphs). Clicking a COMPOSITION item opens it when it is in
+  the EHR's loaded list. *Create directory* (`POST`), *Edit directory* (`PUT` with the shown version's `uid` as `If-Match`, so a changed
+  directory answers 412/409 instead of being overwritten) and *Delete directory* (`DELETE ?version_uid=`, with confirmation) work on a form of
+  nested folders and items (`+ Folder`, `+ Item`, `Remove`; items without an id are dropped; every FOLDER carries the mandatory
+  `archetype_node_id`, only the root `archetype_details`). Each write re-reads the directory so the card shows what the server stored. Model and
+  wire conversion are in `src/directory.rs` (a port of `DirectoryTree.vue` and `directoryEdit.ts`). *History* lists the directory's versions
+  (`versioned_directory/revision_history`) and opens one read-only; *At time* takes a UTC date and time and shows the version that was current
+  then (`GET …/directory?version_at_time=`); *Back to current* leaves the preview, which never affects editing (`src/directory_history.rs`).
+  Not ported: picking compositions from a list when adding an item (type or paste the uid). Needs a server.
 * **Composition: delete** with inline confirmation (`DELETE …/composition/{uid}`, uid as listed, like Tauri).
 * **EHR: create** (`POST /ehr`, subject namespace + id, queryable/modifiable, optional custom id; the id is read from the `Location` header)
   **and delete.** Delete routes like Tauri: EHRBase `…/rest/admin/ehr/{id}` and FerroEHR `{api root}/admin/ehr/{id}` with the profile's
   admin credentials (falling back to the normal ones), anything else `DELETE /ehr/{id}`.
 * **Templates: OPT (XML) tab** (`Accept: application/xml`), pretty-printed and syntax-highlighted with the same XML highlighter as the Request Inspector.
+
+* **EHR: status view.** The EHR detail shows the current EHR_STATUS (`GET /ehr/{id}/ehr_status`; 404 = "no status", as in Tauri):
+  status UID, subject id/namespace, queryable/modifiable and archetype node, with *Summary / JSON / History* tabs. *History* lists
+  `GET /ehr/{id}/versioned_ehr_status/revision_history`; clicking a version loads `GET /ehr/{id}/ehr_status/{version_uid}`
+  ("Viewing version …" with *Back to latest*).
+* **EHR: status update.** *Edit status* (Summary tab, latest version) opens a form for queryable, modifiable and the subject
+  namespace/id. Saving reads the current status, changes it, and `PUT`s `/ehr/{id}/ehr_status` with the current `uid` as `If-Match`
+  (so a concurrent edit is rejected with 412/409 instead of overwritten); the card then shows the stored status. An unchanged subject
+  is left untouched, a changed one is patched in place, and a subject needs both namespace and id.
+
+* **Composition: state banner + restore (Better Platform only).** Opening a composition on a `better_platform` profile asks
+  `GET {server root}/rest/v1/composition/{versioned uid}/meta`; a *Deleted* and/or *Not latest version* banner offers **Restore**
+  (`PUT …/{latest uid}/restore`, then the composition reopens as the new version) or **View latest version**, and Delete is hidden
+  for a deleted composition. Other server types have no such call and show no banner. Same URLs as the Tauri backend, which marks
+  them "based on the Better 5.x spec, not verified against a live server" — and neither is this port (only the mock, which
+  gained the routes plus `MOCK_NOAUTH=1`). This port has no deep links, and the composition list is AQL-based (which I expect not to list deleted
+  compositions, unchecked), so the *Deleted* banner is only reachable here when the list is stale or the server still lists it.
+
+* **EHR: Filters form, removable chips, search history.** *Filters* opens the structured form (EHR ID prefix, subject id, namespace,
+  system id; modifiable / has compositions / has directory entries as Any-Yes-No toggles; "has compositions: No" isn't offered, as in
+  Tauri) in the detail pane, seeded from the active criteria, with the folded-away shortcut-syntax table. *Apply* replaces the search-box
+  text with the criteria and runs the same search as the box. Every criterion shows as a chip; clicking a chip removes it and searches
+  again with the rest. *History* lists this session's last 10 searches typed in the box (in memory, newest first, like Tauri); a
+  click runs one again.
+
+* **AQL Runner: server-side stored queries.** *Stored (n)* lists the CDR's STORED_QUERY definitions (`GET /definition/query`, a bare
+  array or `{ "queries": [...] }`); a click loads the definition (`GET /definition/query/{name}[/{version}]`, first entry if the server
+  returns a version list), shows its AQL read-only and one input per `$param`, and *Execute* posts
+  `POST /query/{name}[/{version}]` with `{ "query_parameters": { ... } }` (blank parameters are not sent). The result goes into the
+  same grid as an ad-hoc query, so CSV/JSON export and Copy work. Pure parsing, `$param` detection and URL building are in
+  `stored.rs` (unit-tested); tried only against `bench/mock-cdr.mjs` (two stored queries added).
+
+* **EHR: contributions + Contribution viewer.** openEHR has no "list contributions" call, so (like the Tauri Contributions tab) the
+  EHR detail's *Load contributions* rebuilds them: the revision histories of the EHR_STATUS, the DIRECTORY and every composition are
+  fetched independently (a failing one is named in a warning), each version is resolved to its CONTRIBUTION via
+  `GET …/version/{uid}` (at most 8 at a time) and versions sharing one are grouped into a row, newest first; versions the server gives
+  no reference for stay single rows. Clicking a row opens the viewer (`GET /ehr/{id}/contribution/{uid}`: change type, committer, time,
+  system id, description and the committed versions; *Open* jumps to a COMPOSITION of this EHR). Pure grouping/parsing is in
+  `contributions.rs` (unit-tested); tried only against the mock (versions N of status, directory and compositions share contribution N).
+  Above the rows, a bar chart of commits per UTC day (shown from two days up; hover a bar for its day and count) — `activity_by_day`.
+
+![Contribution activity](screenshots/contrib-activity.png)
+
+* **Templates: delete, retire, unretire.** Buttons in the template header with an inline confirmation, shown only where the server type
+  supports them (same routing as the Tauri `delete_target`/`retire_target`, with the profile's admin credentials, falling back to the normal ones):
+  delete on EHRBase (`DELETE {server root}/rest/admin/template/{id}`), FerroEHR (`{api root}/admin/template/{id}`) and Better
+  (`{server root}/admin/rest/v1/templates/{id}`); retire/unretire on Better only (`PUT …/{id}/retire|unretire`). Refusals use the
+  Tauri wording (e.g. 409 "still used by at least one composition"). After a delete the template list is re-read. Like Tauri, retire and
+  unretire are both offered because the retired state isn't known. Demo data supports delete (in memory) only.
+  Only tried against `bench/mock-cdr.mjs` (admin routes added; "IDCR - Problem List.v1" answers 409); the Better routes are unverified
+  against a live server in the Tauri app too (OEH-132).
+
+* **Templates: tags (Better Platform only).** The selected template's tags show as `name: v1, v2` chips
+  (`GET {server root}/rest/v1/template/tags?templateId=…`). A filter box above the list takes the Tauri syntax (`&` ANDs criteria, `|` inside
+  one means either, e.g. `ward:icu|ward:er & wound`; `parse_tag_filter` is a port of `parseTagFilter`) and narrows the list to the matching
+  ids (`GET …/rest/v1/template?tags=…`, one `tags=` per criterion, 204 = nothing). Enter or *Filter* applies, Esc or *Clear* restores the full list.
+  Other server types have no tags and show no box. Same URLs as the Tauri backend, which marks them unverified against a live server; this port
+  was only tried against the mock (tags routes added with the same AND/OR semantics).
+
+* **Templates: example composition + OPT metadata.** A third *Example* tab fetches an example composition (format JSON / XML / FLAT /
+  STRUCTURED, detail required / medium / complete; defaults FLAT + medium like the Tauri composition form) with the Tauri `Accept`
+  and URL rules (`…/definition/template/adl1.4/{id}/example?format=&detail_level=`; FerroEHR gets the spec FLAT media type; on Better a 404
+  falls back to `{server root}/rest/v1/template/{id}/example`). The *OPT (XML)* tab gets a metadata panel parsed from the OPT's first
+  `<description>` (`src/opt_meta.rs`, a port of `OptMetadata.vue` / PRD-0008): author, date, email, contributors, lifecycle (flagging values
+  outside the openEHR vocabulary, e.g. `Initial`), purpose, and a *Technical details* toggle (MD5 checksums, semantic version, namespaces,
+  other `other_details`). Input/output example types and the tree/FLAT-path views of the Tauri tab are not ported. Example needs a server (no demo data).
+  Tried only against the mock (`MOCK_NO_STD_EXAMPLE=1` makes its standard endpoint 404 to exercise the Better fallback).
+* **Templates: upload an OPT.** *Upload OPT* opens a panel with a file-path field (Enter uploads), a native *Choose file…* dialog and
+  *Upload*: `POST /definition/template/adl1.4` as `application/xml`, then the template list is re-read and the open template reloaded.
+  Like the Tauri flow (`useTemplateUpload.ts`): a template id (read from `<template_id><value>`, `src/template_upload.rs`) that is already
+  listed, or a 409, asks *Replace the existing template?* first (not on FerroEHR/Better, which never silently replace); confirming
+  replaces through EHRBase's admin `PUT /rest/admin/template/{id}` (admin credentials of the profile; the 401/403/404/422 explanations are
+  ported). Other server types get a server-specific "can't overwrite" message instead of a guessed request. The `--server-type` flag exists so
+  the vendor routes can be tried with `--server` against the mock.
 
 In demo mode these operate on the in-memory data (and saved queries still go to the real config file, so run with `XDG_CONFIG_HOME` set to a scratch dir if you don't want that).
 `bench/mock-cdr.mjs` gained revision history, EHR create/delete, composition delete and OPT XML so the flows can be tried without a CDR.
@@ -223,11 +320,132 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![Composition versions](screenshots/gpui-composition-versions.png)
 ![New EHR](screenshots/gpui-new-ehr.png)
 ![Template OPT](screenshots/gpui-template-opt.png)
+![EHR status](screenshots/gpui-ehr-status-network.png)
+![EHR status history](screenshots/gpui-ehr-status-history.png)
+![EHR status old version](screenshots/gpui-ehr-status-old-version.png)
+![EHR status edit form](screenshots/gpui-ehr-status-edit-form.png)
+![EHR status saved](screenshots/gpui-ehr-status-edit-saved.png)
+![Deleted composition](screenshots/gpui-composition-deleted-restore.png)
+![Restored](screenshots/gpui-composition-restored.png)
+![FLAT paths panel](screenshots/gpui-flat-paths-panel.png)
+![FLAT paths filtered](screenshots/gpui-flat-paths-filtered.png)
+![Wide line clipped](screenshots/gpui-hscroll-clipped.png)
+![Wide line scrolled](screenshots/gpui-hscroll-scrolled.png)
+![Directory tree](screenshots/gpui-directory-tree.png)
+![Directory edit](screenshots/gpui-directory-edit.png)
+![Directory updated](screenshots/gpui-directory-updated.png)
+![Directory history](screenshots/directory-history.png)
+![Directory at time](screenshots/directory-at-time.png)
+![No directory](screenshots/gpui-directory-none.png)
+![Not latest](screenshots/gpui-composition-not-latest.png)
+![Template retired](screenshots/gpui-template-retired.png)
+![Template delete refused](screenshots/gpui-template-delete-refused.png)
+![Template deleted](screenshots/gpui-template-deleted.png)
+![Template tags](screenshots/gpui-template-tags.png)
+![Template tag filter](screenshots/gpui-template-tag-filter.png)
+![OPT metadata](screenshots/gpui-template-opt-technical.png)
+![Template example](screenshots/gpui-template-example.png)
+![Example via Better fallback](screenshots/gpui-template-example-better.png)
+![EHR filters form](screenshots/gpui-ehr-filters-form.png)
+![EHR filter chips](screenshots/gpui-ehr-filters-chips.png)
+![EHR search history](screenshots/gpui-ehr-search-history.png)
+![Stored query parameters](screenshots/gpui-stored-query-params.png)
+![Stored query result](screenshots/gpui-stored-query-result.png)
+![Contributions](screenshots/gpui-contributions-list.png)
+![Contribution viewer](screenshots/gpui-contribution-viewer.png)
+![Template upload: already exists](screenshots/gpui-template-upload-exists.png)
+![Template overwritten](screenshots/gpui-template-upload-overwritten.png)
+![Template uploaded](screenshots/gpui-template-upload-new.png)
+
+## Terminology
+
+The Terminology view (sidebar, between AQL Runner and Servers) queries a FHIR terminology server with the four operations of the Tauri tab:
+Describe a Code (`CodeSystem/$lookup`), Expand a Value Set (`ValueSet/$expand`, with filter and presets), Validate Membership
+(`$validate-code`) and Test Subsumption (`CodeSystem/$subsumes`). Picking a concept from an expansion opens it in Describe a Code.
+Code system names (SNOMED-CT, LOINC, ICD-10, ...) map to their FHIR URIs. The server comes from `--terminology <url>`, else the active
+profile's terminology URL, else the Settings value; requests carry no CDR credentials and work without a connected CDR.
+Not ported: the multi-server registry of the Tauri app (one server at a time).
+
+![Describe a code](screenshots/gpui-terminology-lookup.png)
+![Expand a value set](screenshots/gpui-terminology-expand.png)
+![Test subsumption](screenshots/gpui-terminology-subsumes.png)
 
 ### Not ported (still missing vs. the Tauri app)
 
-Composition create/edit form and validation, restore of deleted compositions, composition state banner, contribution viewer;
-EHR status (view/update/versions) and the Directory tree/editor; EHR filter modal and search history; template upload,
-delete, retire/unretire, tags, example composition and OPT metadata; server-side stored queries and query parameters;
-the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
-update notification, crash reporting; analytics consent dialog; horizontal scrolling.
+the medblocks-ui generated composition form and Better's validate-without-saving call;
+guided tours, What's New,
+update notification, crash reporting; analytics consent dialog.
+
+## Composition create / edit (FLAT)
+
+EHR detail has **+ New composition**: pick a template, the example FLAT composition (`/example?format=FLAT`) is loaded into a text editor,
+edit it and **Create** (or Ctrl+Enter). The composition screen has **Edit**, which loads the stored FLAT and saves it with `PUT` and
+`If-Match`. Content types and the template-id header follow the server type (`src/comp_edit.rs`, unit-tested); the commit goes through the
+Request Inspector. Invalid JSON and server errors (e.g. 412) are shown under the editor. Not ported: the generated form and server-side validation.
+
+![New composition editor](screenshots/gpui-compose-create-editor.png)
+![Composition created](screenshots/gpui-compose-created.png)
+
+## Composition tree view
+
+The composition screen opens on a **Tree** tab (next to JSON, FLAT and Versions): the structured composition as a collapsible tree with
+child counts, RM type / archetype node id / name tags on every node, coloured leaf values and Expand all / Collapse all. Rows come from
+`src/comp_tree.rs` (pure, unit-tested); the list is virtualised (`src/comp_tree_view.rs`).
+
+![Composition tree](screenshots/gpui-composition-tree.png)
+![Collapsed tree](screenshots/gpui-composition-tree-collapsed.png)
+
+## Icons
+
+The sidebar and the main action buttons use the Tauri app's line icons (`src/components/*Icon.vue`), copied as static SVGs into `assets/icons/`
+and embedded in the binary (`src/icons.rs`: an `AssetSource` plus `icon(name, size, colour)`; `ibtn` is a button with a leading icon).
+A unit test checks that every file is listed and every listed icon is embedded.
+
+Buttons get their icon from their label (`icons::icon_for_label`, e.g. Edit → pencil, Delete → trash, Run → play, Refresh → refresh, Test → plug,
+Save query → save, Export → download, Set default → star), so the same action has the same icon everywhere, as in the Tauri app. The dashboard's
+stat cards carry the Tauri 40px tinted icon tile (EHRs, Compositions, Templates), "Connected Server" has the server icon, and profile tiles show
+a star for the default and a check for the active server. The collapsed sidebar shows the openEHR Explorer logo mark (clicking it expands the
+sidebar).
+
+![Icons](screenshots/gpui-icons.png)
+![Dashboard icons](screenshots/gpui-dashboard-icons.png)
+![Logo on the rail](screenshots/gpui-rail-logo.png)
+
+### Server profile tiles
+
+Clicking a profile tile makes it the active server (the same as its **Use** button); the buttons inside a tile keep their own action.
+
+![Server tiles](screenshots/gpui-servers-tiles.png)
+
+## Sidebar collapse
+
+**Ctrl/Cmd+B** or the **Collapse** toggle at the bottom of the sidebar folds it to a 56px icon rail (logo mark, nav icons, settings, status
+dot) with hover labels, like the Tauri app. The choice is remembered across launches in `gpui-ui.json` next to the other config files
+(`src/ui_state.rs`); the sidebar itself is `src/sidebar_view.rs`.
+
+![Collapsed sidebar](screenshots/gpui-sidebar-rail.png)
+![Expanded sidebar](screenshots/gpui-sidebar-expanded.png)
+
+## Command palette
+
+**Ctrl/Cmd+K** opens the palette: type to filter (the Tauri matcher: prefix, word-start, substring and subsequence scores; every word must
+match the label or a keyword), Up/Down to move, Enter to run, Esc to close. Commands: go to any screen, search EHRs, open an EHR or template
+by ID, new composition from a template, run a saved query, switch server, add server, test the connection, toggle the sidebar, toggle or clear
+the Request Inspector, open the documentation. Commands that need a value turn the input into a prompt (Backspace on an empty one goes back);
+"Run saved query", "Switch server" and "New composition" turn it into a filterable list. The list and matcher are `src/palette.rs`
+(unit-tested), the overlay is `src/palette_view.rs`. Not ported: the tour, What's New and update commands, which belong to the skipped
+shell features.
+
+![Command palette](screenshots/gpui-palette.png)
+![Template pick](screenshots/gpui-palette-pick.png)
+
+
+## Keyboard shortcuts and hints
+
+The top of the sidebar has a **Search or run…** entry (a search icon on the rail) that opens the palette and shows its chord. Global
+shortcuts, handled in one place (`src/shortcuts.rs`, unit-tested): **Ctrl/Cmd+K** palette, **Ctrl/Cmd+1…6** the sidebar entries in order,
+**Ctrl/Cmd+,** Settings, **Ctrl/Cmd+B** sidebar, **Ctrl/Cmd+Shift+I** Request Inspector, **Ctrl/Cmd+Shift+D** documentation. Holding Ctrl
+(Cmd on macOS) shows the chord of each sidebar entry as a key chip (just the key on the rail), so they can be discovered without a menu.
+
+![Shortcut hints](screenshots/gpui-shortcut-hints.png)
+![Shortcut hints on the rail](screenshots/gpui-shortcut-hints-rail.png)

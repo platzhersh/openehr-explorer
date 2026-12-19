@@ -127,7 +127,6 @@ defineExpose({ focus: () => inputRef.value?.focus() });
   padding: 6px 12px;
   color: var(--color-text);
   font-size: 13px;
-  outline: none;
 }
 
 .search-input:focus {

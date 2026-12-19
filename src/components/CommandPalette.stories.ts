@@ -1,0 +1,83 @@
+import type { Meta, StoryObj } from "@storybook/vue3-vite";
+import { expect, fn, userEvent, within } from "storybook/test";
+import { createPinia, setActivePinia } from "pinia";
+import { onUnmounted } from "vue";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import CommandPalette from "./CommandPalette.vue";
+import { useServerStore, type ServerProfile } from "../stores/server";
+
+const profile = (id: string, name: string, base_url: string): ServerProfile =>
+  ({
+    id,
+    name,
+    base_url,
+    server_type: "ehrbase",
+    auth_method: { type: "none" },
+    is_default: false,
+  }) as ServerProfile;
+
+const meta: Meta<typeof CommandPalette> = {
+  title: "Components/CommandPalette",
+  component: CommandPalette,
+  tags: ["autodocs"],
+  parameters: {
+    docs: {
+      description: {
+        component:
+          "Ctrl/Cmd+K quick actions. Type to filter, ↑/↓ to move, Enter to run; commands such as “Search EHRs” then prompt for a value.",
+      },
+    },
+  },
+  args: { onClose: fn() },
+  // The palette reads the server and query stores: give it a fresh Pinia with two profiles.
+  decorators: [
+    () => ({
+      setup() {
+        setActivePinia(createPinia());
+        mockIPC(() => null);
+        onUnmounted(() => clearMocks());
+        const servers = useServerStore();
+        servers.profiles = [
+          profile("p1", "Local EHRBase", "http://localhost:8080/ehrbase"),
+          profile("p2", "Sandbox", "https://sandbox.ehrbase.org"),
+        ];
+        servers.activeServerId = "p1";
+      },
+      template: "<story />",
+    }),
+  ],
+};
+
+export default meta;
+type Story = StoryObj<typeof CommandPalette>;
+
+export const Default: Story = {};
+
+export const FilterByTyping: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.type(await body.findByRole("textbox"), "aql");
+    const options = await body.findAllByRole("button");
+    await expect(options[0]).toHaveTextContent("Go to AQL Runner");
+  },
+};
+
+export const PromptsForSearchTerm: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.type(await body.findByRole("textbox"), "search");
+    await userEvent.keyboard("{Enter}");
+    await expect(await body.findByPlaceholderText(/subject:ID/)).toBeInTheDocument();
+  },
+};
+
+export const SwitchServerList: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.type(await body.findByRole("textbox"), "switch");
+    await userEvent.keyboard("{Enter}");
+    await expect(await body.findByText("Sandbox")).toBeInTheDocument();
+    await expect(await body.findByText("Local EHRBase")).toBeInTheDocument();
+    await expect(await body.findByText(/· active$/)).toBeInTheDocument();
+  },
+};

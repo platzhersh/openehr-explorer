@@ -29,6 +29,23 @@ type Story = StoryObj<typeof AppSidebar>;
 
 export const Default: Story = {};
 
+/** Icon-only rail: labels are hidden, but every item keeps an accessible name and a tooltip. */
+export const Collapsed: Story = {
+  render: () => ({
+    components: { AppSidebar },
+    setup() {
+      mockTauriStores((cmd) => (cmd === "get_app_version" ? "0.0.0" : null));
+    },
+    template:
+      '<div style="width: 56px; display: flex; height: 520px"><AppSidebar collapsed /></div>',
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("link", { name: "EHR Browser" })).toBeInTheDocument();
+    await expect(canvas.queryByText("EHR Browser")).not.toBeInTheDocument();
+  },
+};
+
 /** Holding the platform modifier reveals the per-tab shortcut badges. */
 export const ShortcutHintsWhileModifierHeld: Story = {
   play: async ({ canvasElement }) => {

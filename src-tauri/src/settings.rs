@@ -33,6 +33,11 @@ pub struct GlobalSettings {
     /// still trigger either manually. Defaults to `true`.
     #[serde(default = "default_tours_enabled")]
     pub tours_enabled: bool,
+    /// Whether the one-time "Show product tours?" question has been answered.
+    /// Until it is, no tour auto-starts; the frontend asks first and stores the
+    /// answer in `tours_enabled`.
+    #[serde(default)]
+    pub tours_preference_asked: bool,
     /// IDs of feature tours the user has completed or explicitly skipped.
     /// A tour whose ID appears here never auto-starts again, though it can
     /// still be replayed manually from Settings.
@@ -56,6 +61,18 @@ pub struct GlobalSettings {
     /// turn it off in Settings.
     #[serde(default = "default_send_user_agent")]
     pub send_user_agent: bool,
+    /// Start "Copy as code" snippets with a comment naming openEHR Explorer
+    /// (OEH-177). Defaults to `true`.
+    #[serde(default = "default_snippet_attribution")]
+    pub snippet_attribution: bool,
+    /// Whether the one-time "How did you hear about openEHR Explorer?" question
+    /// (OEH-178) has been shown. Only ever asked after analytics consent.
+    #[serde(default)]
+    pub heard_about_us_asked: bool,
+}
+
+fn default_snippet_attribution() -> bool {
+    true
 }
 
 fn default_send_user_agent() -> bool {
@@ -91,10 +108,13 @@ impl Default for GlobalSettings {
             analytics_enabled: false,
             analytics_consent_asked: false,
             tours_enabled: true,
+            tours_preference_asked: false,
             completed_tours: Vec::new(),
             last_seen_version: None,
             last_launched_version: None,
             send_user_agent: true,
+            snippet_attribution: true,
+            heard_about_us_asked: false,
         }
     }
 }
@@ -125,7 +145,8 @@ pub fn load_settings() -> GlobalSettings {
 fn save_settings_to_disk(settings: &GlobalSettings) -> Result<(), String> {
     let path = get_settings_path();
     let data = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    fs::write(&path, data).map_err(|e| e.to_string())
+    // Same message shape as profile saves, so the UI can recognise a write failure.
+    fs::write(&path, data).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
 /// Resolve the effective terminology server URL using the two-level hierarchy:

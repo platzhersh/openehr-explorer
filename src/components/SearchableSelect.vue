@@ -313,6 +313,12 @@ onUnmounted(() => {
   border-color: var(--color-primary-dim);
 }
 
+/* The trigger drops its own outline, so ring the whole control for keyboard focus. */
+.searchable-select-control:has(:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 .searchable-select.is-disabled .searchable-select-control {
   opacity: 0.6;
 }

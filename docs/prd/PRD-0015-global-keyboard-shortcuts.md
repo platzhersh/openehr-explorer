@@ -42,6 +42,7 @@ clears on key release and window blur. The Request Inspector header also shows i
 | `Ctrl/Cmd + Shift + I` | Toggle Request Inspector | Global |
 | `Ctrl/Cmd + Shift + D` | Open Documentation | Global |
 | `Ctrl/Cmd + Enter` | Execute AQL query | AQL Runner |
+| `?` | Show the keyboard shortcuts list | Global (outside text fields) |
 | `Escape` | Close dialog / panel | Global |
 
 ## Implementation
@@ -78,6 +79,10 @@ Industry standard across VS Code, Slack, Chrome, Figma, and most desktop applica
 - Common pattern in developer tools (VS Code, terminals, browsers)
 - Single-key shortcuts with modifier are fast and ergonomic
 - Maps naturally to sidebar order (top to bottom)
+
+## Follow-up (OEH-196)
+
+In-screen keyboard navigation (visible focus ring, skip link, focus-trapped modals, arrow keys in trees and lists, the `?` shortcuts list) is specified in [ADR-0039](../adr/ADR-0039-keyboard-navigation-model.md).
 
 ## Non-Goals
 
