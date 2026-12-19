@@ -28,7 +28,12 @@ pub struct Folder {
 
 impl Item {
     pub fn blank() -> Self {
-        Self { id: String::new(), ty: DEFAULT_ITEM_TYPE.into(), namespace: DEFAULT_NAMESPACE.into(), scheme: DEFAULT_SCHEME.into() }
+        Self {
+            id: String::new(),
+            ty: DEFAULT_ITEM_TYPE.into(),
+            namespace: DEFAULT_NAMESPACE.into(),
+            scheme: DEFAULT_SCHEME.into(),
+        }
     }
 
     pub fn is_composition(&self) -> bool {
@@ -46,20 +51,40 @@ pub fn parse(v: &Value) -> Folder {
     let text = |n: Option<&Value>| n.and_then(Value::as_str).map(String::from);
     Folder {
         name: text(v.get("name").and_then(|n| n.get("value"))).unwrap_or_default(),
-        items: v.get("items").and_then(Value::as_array).map(|a| a.iter().map(|i| Item {
-            id: text(i.get("id").and_then(|x| x.get("value"))).unwrap_or_default(),
-            ty: text(i.get("type")).unwrap_or_else(|| DEFAULT_ITEM_TYPE.into()),
-            namespace: text(i.get("namespace")).unwrap_or_else(|| DEFAULT_NAMESPACE.into()),
-            scheme: text(i.get("id").and_then(|x| x.get("_type"))).unwrap_or_else(|| DEFAULT_SCHEME.into()),
-        }).collect()).unwrap_or_default(),
-        folders: v.get("folders").and_then(Value::as_array).map(|a| a.iter().map(parse).collect()).unwrap_or_default(),
+        items: v
+            .get("items")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .map(|i| Item {
+                        id: text(i.get("id").and_then(|x| x.get("value"))).unwrap_or_default(),
+                        ty: text(i.get("type")).unwrap_or_else(|| DEFAULT_ITEM_TYPE.into()),
+                        namespace: text(i.get("namespace"))
+                            .unwrap_or_else(|| DEFAULT_NAMESPACE.into()),
+                        scheme: text(i.get("id").and_then(|x| x.get("_type")))
+                            .unwrap_or_else(|| DEFAULT_SCHEME.into()),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        folders: v
+            .get("folders")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().map(parse).collect())
+            .unwrap_or_default(),
     }
 }
 
 /// The FOLDER JSON to send. Items without an id are dropped (an OBJECT_REF needs one, and a half-filled row must not block saving the
 /// rest). `archetype_node_id` is mandatory on every FOLDER (EHRBase rejects nested folders without it); `archetype_details` marks the root only.
 pub fn to_wire(f: &Folder, root: bool) -> Value {
-    let or = |s: &str, d: &str| if s.trim().is_empty() { d.to_string() } else { s.trim().to_string() };
+    let or = |s: &str, d: &str| {
+        if s.trim().is_empty() {
+            d.to_string()
+        } else {
+            s.trim().to_string()
+        }
+    };
     let mut wire = json!({
         "_type": "FOLDER",
         "archetype_node_id": FOLDER_ARCHETYPE_ID,
@@ -89,8 +114,14 @@ pub struct Row {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
-    Folder { name: String, children: usize, open: bool },
-    Item { item: Item },
+    Folder {
+        name: String,
+        children: usize,
+        open: bool,
+    },
+    Item {
+        item: Item,
+    },
 }
 
 /// The visible rows depth-first: a folder's items first, then its subfolders (as `DirectoryTree.vue`); folders in `collapsed` hide their
@@ -103,14 +134,30 @@ pub fn rows(root: &Folder, collapsed: &HashSet<Vec<usize>>) -> Vec<Row> {
 
 fn walk(f: &Folder, path: &mut Vec<usize>, collapsed: &HashSet<Vec<usize>>, out: &mut Vec<Row>) {
     let open = !collapsed.contains(path);
-    out.push(Row { depth: path.len(), path: path.clone(), kind: Kind::Folder { name: if f.name.is_empty() { "(unnamed folder)".into() } else { f.name.clone() }, children: f.items.len() + f.folders.len(), open } });
+    out.push(Row {
+        depth: path.len(),
+        path: path.clone(),
+        kind: Kind::Folder {
+            name: if f.name.is_empty() {
+                "(unnamed folder)".into()
+            } else {
+                f.name.clone()
+            },
+            children: f.items.len() + f.folders.len(),
+            open,
+        },
+    });
     if !open {
         return;
     }
     for (i, item) in f.items.iter().enumerate() {
         let mut p = path.clone();
         p.push(i);
-        out.push(Row { depth: path.len() + 1, path: p, kind: Kind::Item { item: item.clone() } });
+        out.push(Row {
+            depth: path.len() + 1,
+            path: p,
+            kind: Kind::Item { item: item.clone() },
+        });
     }
     for (i, sub) in f.folders.iter().enumerate() {
         path.push(i);
@@ -150,7 +197,15 @@ mod tests {
     fn parses_nested_folders_with_defaults() {
         let f = parse(&sample());
         assert_eq!(f.name, "Patient Record");
-        assert_eq!(f.items[0], Item { id: "c1".into(), ty: "COMPOSITION".into(), namespace: "local".into(), scheme: "HIER_OBJECT_ID".into() });
+        assert_eq!(
+            f.items[0],
+            Item {
+                id: "c1".into(),
+                ty: "COMPOSITION".into(),
+                namespace: "local".into(),
+                scheme: "HIER_OBJECT_ID".into()
+            }
+        );
         assert_eq!(f.folders[0].items[0].namespace, DEFAULT_NAMESPACE);
         assert_eq!(f.folders[0].folders[0].name, "Deep");
         assert_eq!(parse(&json!({})), Folder::default());
@@ -166,19 +221,40 @@ mod tests {
     #[test]
     fn wire_marks_only_the_root_archetyped_and_every_folder_with_a_node_id() {
         let w = to_wire(&parse(&sample()), true);
-        assert_eq!(w["archetype_details"]["archetype_id"]["value"], json!(FOLDER_ARCHETYPE_ID));
+        assert_eq!(
+            w["archetype_details"]["archetype_id"]["value"],
+            json!(FOLDER_ARCHETYPE_ID)
+        );
         assert_eq!(w["archetype_node_id"], json!(FOLDER_ARCHETYPE_ID));
-        assert_eq!(w["folders"][0]["archetype_node_id"], json!(FOLDER_ARCHETYPE_ID));
+        assert_eq!(
+            w["folders"][0]["archetype_node_id"],
+            json!(FOLDER_ARCHETYPE_ID)
+        );
         assert!(w["folders"][0].get("archetype_details").is_none());
     }
 
     #[test]
     fn blank_items_are_dropped_and_blank_names_and_fields_get_defaults() {
-        let f = Folder { name: "  ".into(), items: vec![Item::blank(), Item { id: " c9 ".into(), ty: " ".into(), namespace: "".into(), scheme: "GENERIC_ID".into() }], folders: vec![] };
+        let f = Folder {
+            name: "  ".into(),
+            items: vec![
+                Item::blank(),
+                Item {
+                    id: " c9 ".into(),
+                    ty: " ".into(),
+                    namespace: "".into(),
+                    scheme: "GENERIC_ID".into(),
+                },
+            ],
+            folders: vec![],
+        };
         let w = to_wire(&f, false);
         assert_eq!(w["name"]["value"], json!("(unnamed folder)"));
         assert_eq!(w["items"].as_array().unwrap().len(), 1);
-        assert_eq!(w["items"][0]["id"], json!({ "_type": "GENERIC_ID", "value": "c9" }));
+        assert_eq!(
+            w["items"][0]["id"],
+            json!({ "_type": "GENERIC_ID", "value": "c9" })
+        );
         assert_eq!(w["items"][0]["type"], json!("COMPOSITION"));
         assert_eq!(w["items"][0]["namespace"], json!("local"));
     }
@@ -187,8 +263,22 @@ mod tests {
     fn rows_list_items_before_subfolders_and_honour_collapsing() {
         let f = parse(&sample());
         let all = rows(&f, &HashSet::new());
-        let shape: Vec<(usize, &str)> = all.iter().map(|r| (r.depth, match &r.kind { Kind::Folder { .. } => "F", Kind::Item { .. } => "I" })).collect();
-        assert_eq!(shape, vec![(0, "F"), (1, "I"), (1, "F"), (2, "I"), (2, "F")]);
+        let shape: Vec<(usize, &str)> = all
+            .iter()
+            .map(|r| {
+                (
+                    r.depth,
+                    match &r.kind {
+                        Kind::Folder { .. } => "F",
+                        Kind::Item { .. } => "I",
+                    },
+                )
+            })
+            .collect();
+        assert_eq!(
+            shape,
+            vec![(0, "F"), (1, "I"), (1, "F"), (2, "I"), (2, "F")]
+        );
         assert_eq!(all[2].path, vec![0]);
         assert_eq!(all[3].path, vec![0, 0]);
         let mut collapsed = HashSet::new();
@@ -197,7 +287,14 @@ mod tests {
         collapsed.insert(vec![]);
         let root_only = rows(&f, &collapsed);
         assert_eq!(root_only.len(), 1);
-        assert!(matches!(root_only[0].kind, Kind::Folder { open: false, children: 2, .. }));
+        assert!(matches!(
+            root_only[0].kind,
+            Kind::Folder {
+                open: false,
+                children: 2,
+                ..
+            }
+        ));
     }
 
     #[test]

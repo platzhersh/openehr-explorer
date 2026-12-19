@@ -22,7 +22,11 @@ pub struct Definition {
 }
 
 fn query_name(item: &Value, fallback: &str) -> String {
-    ["query_name", "name", "qualified_query_name"].iter().find_map(|k| item.get(k).and_then(Value::as_str)).unwrap_or(fallback).to_string()
+    ["query_name", "name", "qualified_query_name"]
+        .iter()
+        .find_map(|k| item.get(k).and_then(Value::as_str))
+        .unwrap_or(fallback)
+        .to_string()
 }
 
 fn text(item: &Value, key: &str) -> Option<String> {
@@ -31,12 +35,28 @@ fn text(item: &Value, key: &str) -> Option<String> {
 
 /// A bare array or `{ "queries": [...] }`.
 pub fn parse_list(body: &Value) -> Vec<Summary> {
-    let items = body.as_array().or_else(|| body.get("queries").and_then(Value::as_array)).cloned().unwrap_or_default();
-    items.iter().map(|i| Summary { name: query_name(i, "?"), version: text(i, "version"), kind: text(i, "type"), saved_time: text(i, "saved_time") }).collect()
+    let items = body
+        .as_array()
+        .or_else(|| body.get("queries").and_then(Value::as_array))
+        .cloned()
+        .unwrap_or_default();
+    items
+        .iter()
+        .map(|i| Summary {
+            name: query_name(i, "?"),
+            version: text(i, "version"),
+            kind: text(i, "type"),
+            saved_time: text(i, "saved_time"),
+        })
+        .collect()
 }
 
 /// A single object, or a list of versions (the first, usually the latest, wins).
-pub fn parse_definition(body: &Value, fallback_name: &str, requested_version: Option<&str>) -> Definition {
+pub fn parse_definition(
+    body: &Value,
+    fallback_name: &str,
+    requested_version: Option<&str>,
+) -> Definition {
     let item = match body {
         Value::Array(a) => a.first().cloned().unwrap_or(Value::Null),
         other => other.clone(),
@@ -56,7 +76,11 @@ pub fn param_names(q: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut i = 0;
     while i < chars.len() {
-        if chars[i] == '$' && chars.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic() || *c == '_') {
+        if chars[i] == '$'
+            && chars
+                .get(i + 1)
+                .is_some_and(|c| c.is_ascii_alphabetic() || *c == '_')
+        {
             let mut j = i + 1;
             while j < chars.len() && (chars[j].is_ascii_alphanumeric() || chars[j] == '_') {
                 j += 1;
@@ -75,12 +99,21 @@ pub fn param_names(q: &str) -> Vec<String> {
 
 /// The `query_parameters` request body: only parameters with a non-blank value are sent.
 pub fn request_body(params: &[(String, String)]) -> Value {
-    let map: serde_json::Map<String, Value> = params.iter().filter(|(_, v)| !v.trim().is_empty()).map(|(k, v)| (k.clone(), json!(v))).collect();
+    let map: serde_json::Map<String, Value> = params
+        .iter()
+        .filter(|(_, v)| !v.trim().is_empty())
+        .map(|(k, v)| (k.clone(), json!(v)))
+        .collect();
     json!({ "query_parameters": map })
 }
 
 /// `{base}/{name}[/{version}]` with both parts percent-encoded by `enc`; an empty version is omitted.
-pub fn url_with(base: &str, name: &str, version: Option<&str>, enc: impl Fn(&str) -> String) -> String {
+pub fn url_with(
+    base: &str,
+    name: &str,
+    version: Option<&str>,
+    enc: impl Fn(&str) -> String,
+) -> String {
     let mut url = format!("{}/{}", base, enc(name));
     if let Some(v) = version.filter(|v| !v.is_empty()) {
         url.push('/');
@@ -97,16 +130,34 @@ mod tests {
     fn list_accepts_an_array_or_a_queries_envelope() {
         let a = json!([{ "name": "org.example::bp", "version": "1.0.0", "type": "aql", "saved_time": "2026-01-01T00:00:00Z" }, { "qualified_query_name": "x" }]);
         let s = parse_list(&a);
-        assert_eq!(s[0], Summary { name: "org.example::bp".into(), version: Some("1.0.0".into()), kind: Some("aql".into()), saved_time: Some("2026-01-01T00:00:00Z".into()) });
+        assert_eq!(
+            s[0],
+            Summary {
+                name: "org.example::bp".into(),
+                version: Some("1.0.0".into()),
+                kind: Some("aql".into()),
+                saved_time: Some("2026-01-01T00:00:00Z".into())
+            }
+        );
         assert_eq!((s[1].name.as_str(), s[1].version.as_deref()), ("x", None));
-        assert_eq!(parse_list(&json!({ "queries": [{ "query_name": "q" }] }))[0].name, "q");
+        assert_eq!(
+            parse_list(&json!({ "queries": [{ "query_name": "q" }] }))[0].name,
+            "q"
+        );
         assert!(parse_list(&json!("nope")).is_empty());
     }
 
     #[test]
     fn definition_takes_the_first_of_a_version_list_and_keeps_the_requested_version() {
-        let d = parse_definition(&json!([{ "name": "n", "q": "SELECT 1", "version": "2.0.0" }, { "name": "n", "version": "1.0.0" }]), "fb", None);
-        assert_eq!((d.name.as_str(), d.version.as_deref(), d.q.as_deref()), ("n", Some("2.0.0"), Some("SELECT 1")));
+        let d = parse_definition(
+            &json!([{ "name": "n", "q": "SELECT 1", "version": "2.0.0" }, { "name": "n", "version": "1.0.0" }]),
+            "fb",
+            None,
+        );
+        assert_eq!(
+            (d.name.as_str(), d.version.as_deref(), d.q.as_deref()),
+            ("n", Some("2.0.0"), Some("SELECT 1"))
+        );
         let d = parse_definition(&json!({ "q": "SELECT 2" }), "fb", Some("3"));
         assert_eq!((d.name.as_str(), d.version.as_deref()), ("fb", Some("3")));
         assert_eq!(parse_definition(&json!([]), "fb", None).q, None);
@@ -121,7 +172,11 @@ mod tests {
 
     #[test]
     fn blank_parameters_are_not_sent() {
-        let b = request_body(&[("a".into(), "1".into()), ("b".into(), "  ".into()), ("c".into(), String::new())]);
+        let b = request_body(&[
+            ("a".into(), "1".into()),
+            ("b".into(), "  ".into()),
+            ("c".into(), String::new()),
+        ]);
         assert_eq!(b, json!({ "query_parameters": { "a": "1" } }));
         assert_eq!(request_body(&[]), json!({ "query_parameters": {} }));
     }
@@ -129,8 +184,17 @@ mod tests {
     #[test]
     fn urls_encode_name_and_optional_version() {
         let enc = |s: &str| s.replace(':', "%3A").replace(' ', "%20");
-        assert_eq!(url_with("http://h/definition/query", "org::q 1", Some("1.0"), enc), "http://h/definition/query/org%3A%3Aq%201/1.0");
-        assert_eq!(url_with("http://h/query", "q", Some(""), enc), "http://h/query/q");
-        assert_eq!(url_with("http://h/query", "q", None, enc), "http://h/query/q");
+        assert_eq!(
+            url_with("http://h/definition/query", "org::q 1", Some("1.0"), enc),
+            "http://h/definition/query/org%3A%3Aq%201/1.0"
+        );
+        assert_eq!(
+            url_with("http://h/query", "q", Some(""), enc),
+            "http://h/query/q"
+        );
+        assert_eq!(
+            url_with("http://h/query", "q", None, enc),
+            "http://h/query/q"
+        );
     }
 }

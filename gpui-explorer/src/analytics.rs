@@ -27,7 +27,10 @@ pub struct Analytics {
 
 /// Compile-time key like the Tauri app; the runtime env var exists for local testing only.
 fn app_key() -> Option<String> {
-    option_env!("APTABASE_APP_KEY").map(str::to_string).or_else(|| std::env::var("APTABASE_APP_KEY").ok()).filter(|k| !k.is_empty())
+    option_env!("APTABASE_APP_KEY")
+        .map(str::to_string)
+        .or_else(|| std::env::var("APTABASE_APP_KEY").ok())
+        .filter(|k| !k.is_empty())
 }
 
 /// The checks the SDK does silently (and answers by disabling itself): done up front so a client that would never send is
@@ -38,10 +41,18 @@ fn validate(key: &str, host: Option<&str>) -> Result<(), String> {
     if parts.len() != 3 || !["US", "EU", "DEV", "SH"].contains(&parts[1]) {
         return Err("the Aptabase App Key is not valid".to_string());
     }
-    let host_ok = |h: &str| h.strip_prefix("https://").or_else(|| h.strip_prefix("http://")).is_some_and(|rest| !rest.trim_matches('/').is_empty() && !rest.contains(char::is_whitespace));
+    let host_ok = |h: &str| {
+        h.strip_prefix("https://")
+            .or_else(|| h.strip_prefix("http://"))
+            .is_some_and(|rest| {
+                !rest.trim_matches('/').is_empty() && !rest.contains(char::is_whitespace)
+            })
+    };
     match (parts[1], host) {
         ("SH", None) => Err("a self-hosted App Key needs --analytics-host".to_string()),
-        (_, Some(h)) if !host_ok(h) => Err(format!("the analytics host '{h}' is not an http(s) URL")),
+        (_, Some(h)) if !host_ok(h) => {
+            Err(format!("the analytics host '{h}' is not an http(s) URL"))
+        }
         _ => Ok(()),
     }
 }
@@ -49,7 +60,10 @@ fn validate(key: &str, host: Option<&str>) -> Result<(), String> {
 impl Analytics {
     /// `host` is only needed for self-hosted keys (`A-SH-…`) and for pointing tests at a local endpoint.
     pub fn init(opted_in: bool, host: Option<String>) -> Self {
-        let a = Self { inner: Arc::default(), host };
+        let a = Self {
+            inner: Arc::default(),
+            host,
+        };
         if let Err(e) = a.set_enabled(opted_in) {
             eprintln!("analytics disabled: {e}");
         }
@@ -69,7 +83,9 @@ impl Analytics {
     /// events still queued: nothing is sent after the user opted out. Never blocks. Opting in without a usable key/host
     /// is a no-op that reports why.
     pub fn set_enabled(&self, on: bool) -> Result<(), String> {
-        let Ok(mut guard) = self.inner.lock() else { return Err("analytics state is unavailable".to_string()) };
+        let Ok(mut guard) = self.inner.lock() else {
+            return Err("analytics state is unavailable".to_string());
+        };
         if !on {
             if let Some(active) = guard.take() {
                 active.flusher.abort();
@@ -82,7 +98,12 @@ impl Analytics {
         let Some(key) = app_key() else { return Ok(()) }; // no key in this build: nothing to start (shown in Settings)
         validate(&key, self.host.as_deref())?;
         let _rt = crate::net::runtime().enter();
-        let client = Builder::new(&key, env!("CARGO_PKG_VERSION")).with_options(InitOptions { host: self.host.clone(), flush_interval: None }).build();
+        let client = Builder::new(&key, env!("CARGO_PKG_VERSION"))
+            .with_options(InitOptions {
+                host: self.host.clone(),
+                flush_interval: None,
+            })
+            .build();
         let flusher = {
             let c = client.clone();
             crate::net::runtime().spawn(async move {
@@ -106,7 +127,11 @@ impl Analytics {
 
     /// Flush pending events before exit (blocks briefly).
     pub fn flush_blocking(&self) {
-        let client = self.inner.lock().ok().and_then(|g| g.as_ref().map(|a| a.client.clone()));
+        let client = self
+            .inner
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|a| a.client.clone()));
         if let Some(c) = client {
             crate::net::runtime().block_on(async move {
                 let _ = tokio::time::timeout(Duration::from_secs(3), c.flush()).await;
@@ -123,7 +148,10 @@ mod tests {
     fn key_and_host_validation() {
         assert!(validate("A-EU-1234567890", None).is_ok());
         assert!(validate("A-DEV-0000000000", Some("http://127.0.0.1:9999")).is_ok());
-        assert!(validate("A-SH-1234567890", None).is_err(), "self-hosted needs a host");
+        assert!(
+            validate("A-SH-1234567890", None).is_err(),
+            "self-hosted needs a host"
+        );
         assert!(validate("A-SH-1234567890", Some("https://aptabase.example.org")).is_ok());
         assert!(validate("A-XX-1234567890", None).is_err());
         assert!(validate("nonsense", None).is_err());

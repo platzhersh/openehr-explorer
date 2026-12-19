@@ -2,12 +2,13 @@
 //! Commands that need a value switch the input into a prompt for it; "Run saved query", "Switch server" and "New composition" into a
 //! filterable list of choices, and Backspace on an empty prompt goes back to the list. The command list and matcher are `palette.rs`.
 use super::{
-    px, rgb, App, Context, Div, ElementId, Explorer, Field, FontWeight, InteractiveElement, KeyDownEvent, MouseButton, ParentElement, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, View, Window, div, BG2, BG3, BORDER, MUTED, PRIMARY, TEXT, TEXT2,
+    div, px, rgb, App, Context, Div, ElementId, Explorer, Field, FontWeight, InteractiveElement,
+    KeyDownEvent, MouseButton, ParentElement, SharedString, Stateful, StatefulInteractiveElement,
+    Styled, View, Window, BG2, BG3, BORDER, MUTED, PRIMARY, TEXT, TEXT2,
 };
 use crate::palette::{self, Choice, Command, Do, Step, COMMANDS};
 
-const DOCS_URL: &str = "https://openehr-explorer.dev/docs.html";
+pub(crate) const DOCS_URL: &str = "https://openehr-explorer.dev/docs.html";
 const VISIBLE_ROWS: usize = 10;
 
 pub struct PaletteUi {
@@ -27,13 +28,14 @@ struct Row {
     current: bool,
 }
 
-pub fn is_palette_shortcut(ks: &gpui::Keystroke) -> bool {
-    (ks.modifiers.control || ks.modifiers.platform) && !ks.modifiers.shift && !ks.modifiers.alt && ks.key == "k"
-}
-
 impl PaletteUi {
     fn new(cx: &mut App) -> Self {
-        Self { field: Field::new(cx, "", false, "Type a command…"), pending: None, choices: Vec::new(), active: 0 }
+        Self {
+            field: Field::new(cx, "", false, "Type a command…"),
+            pending: None,
+            choices: Vec::new(),
+            active: 0,
+        }
     }
 
     fn matched_choices(&self) -> Vec<&Choice> {
@@ -69,7 +71,7 @@ impl Explorer {
         }
     }
 
-    fn close_palette(&mut self, window: &mut Window) {
+    pub(crate) fn close_palette(&mut self, window: &mut Window) {
         self.x.palette = None;
         window.focus(&self.root_focus);
     }
@@ -77,19 +79,47 @@ impl Explorer {
     /// The list for a `Pick` command, built when the command is chosen.
     fn palette_choices(&self, run: Do) -> Vec<Choice> {
         match run {
-            Do::NewComposition => self.templates.iter().map(|t| Choice { id: t.id.to_string(), label: t.id.to_string(), detail: Some(t.concept.to_string()).filter(|c| !c.is_empty()) }).collect(),
+            Do::NewComposition => self
+                .templates
+                .iter()
+                .map(|t| Choice {
+                    id: t.id.to_string(),
+                    label: t.id.to_string(),
+                    detail: Some(t.concept.to_string()).filter(|c| !c.is_empty()),
+                })
+                .collect(),
             Do::RunSavedQuery => {
                 let scope = self.server_scope();
                 crate::saved_queries::for_server(&self.x.saved, scope.as_deref())
                     .into_iter()
-                    .map(|q| Choice { id: q.id.clone(), label: q.name.clone(), detail: Some(q.query.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(70).collect()) })
+                    .map(|q| Choice {
+                        id: q.id.clone(),
+                        label: q.name.clone(),
+                        detail: Some(
+                            q.query
+                                .split_whitespace()
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                                .chars()
+                                .take(70)
+                                .collect(),
+                        ),
+                    })
                     .collect()
             }
             Do::SwitchServer => self
                 .profiles_ui
                 .profiles
                 .iter()
-                .map(|p| Choice { id: p.id.clone(), label: p.name.clone(), detail: Some(if self.active_profile.as_deref() == Some(p.id.as_str()) { format!("{} · active", p.base_url) } else { p.base_url.clone() }) })
+                .map(|p| Choice {
+                    id: p.id.clone(),
+                    label: p.name.clone(),
+                    detail: Some(if self.active_profile.as_deref() == Some(p.id.as_str()) {
+                        format!("{} · active", p.base_url)
+                    } else {
+                        p.base_url.clone()
+                    }),
+                })
                 .collect(),
             _ => Vec::new(),
         }
@@ -100,23 +130,40 @@ impl Explorer {
             Some(Step::Pick { .. }) => ui
                 .matched_choices()
                 .into_iter()
-                .map(|c| Row { label: c.label.clone(), detail: c.detail.clone(), hint: None, shortcut: None, current: ui.pending.is_some_and(|p| p.run == Do::SwitchServer) && self.active_profile.as_deref() == Some(c.id.as_str()) })
+                .map(|c| Row {
+                    label: c.label.clone(),
+                    detail: c.detail.clone(),
+                    hint: None,
+                    shortcut: None,
+                    current: ui.pending.is_some_and(|p| p.run == Do::SwitchServer)
+                        && self.active_profile.as_deref() == Some(c.id.as_str()),
+                })
                 .collect(),
             Some(_) => Vec::new(),
             None => ui
                 .matched_commands()
                 .into_iter()
-                .map(|c| Row { label: c.label.to_string(), detail: None, hint: (c.step != Step::Run).then_some("…"), shortcut: c.shortcut, current: false })
+                .map(|c| Row {
+                    label: c.label.to_string(),
+                    detail: None,
+                    hint: (c.step != Step::Run).then_some("…"),
+                    shortcut: c.shortcut,
+                    current: false,
+                })
                 .collect(),
         }
     }
 
     /// Enter: choose a command, submit a value, or pick an entry.
     fn palette_enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(ui) = self.x.palette.as_mut() else { return };
+        let Some(ui) = self.x.palette.as_mut() else {
+            return;
+        };
         match ui.pending {
             None => {
-                let Some(&cmd) = ui.matched_commands().get(ui.active) else { return };
+                let Some(&cmd) = ui.matched_commands().get(ui.active) else {
+                    return;
+                };
                 match cmd.step {
                     Step::Run => self.palette_run(cmd, String::new(), window, cx),
                     step => self.palette_begin(cmd, step, window),
@@ -130,7 +177,10 @@ impl Explorer {
                     }
                 }
                 Step::Pick { .. } => {
-                    let Some(choice) = ui.matched_choices().get(ui.active).map(|c| c.id.clone()) else { return };
+                    let Some(choice) = ui.matched_choices().get(ui.active).map(|c| c.id.clone())
+                    else {
+                        return;
+                    };
                     self.palette_run(cmd, choice, window, cx);
                 }
                 Step::Run => {}
@@ -140,7 +190,9 @@ impl Explorer {
 
     fn palette_begin(&mut self, cmd: &'static Command, step: Step, window: &mut Window) {
         let choices = self.palette_choices(cmd.run);
-        let Some(ui) = self.x.palette.as_mut() else { return };
+        let Some(ui) = self.x.palette.as_mut() else {
+            return;
+        };
         ui.pending = Some(cmd);
         ui.choices = choices;
         ui.field.text.clear();
@@ -155,17 +207,30 @@ impl Explorer {
 
     /// Backspace on an empty value goes back to the command list.
     fn palette_back(&mut self) {
-        let Some(ui) = self.x.palette.as_mut() else { return };
+        let Some(ui) = self.x.palette.as_mut() else {
+            return;
+        };
         ui.pending = None;
         ui.choices.clear();
         ui.active = 0;
         ui.field.placeholder = "Type a command…";
     }
 
-    pub(crate) fn palette_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn palette_key(
+        &mut self,
+        ev: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let ks = &ev.keystroke;
-        let paste = if (ks.modifiers.control || ks.modifiers.platform) && ks.key == "v" { cx.read_from_clipboard().and_then(|c| c.text()) } else { None };
-        let Some(ui) = self.x.palette.as_mut() else { return };
+        let paste = if (ks.modifiers.control || ks.modifiers.platform) && ks.key == "v" {
+            cx.read_from_clipboard().and_then(|c| c.text())
+        } else {
+            None
+        };
+        let Some(ui) = self.x.palette.as_mut() else {
+            return;
+        };
         let n = ui.len();
         match ks.key.as_str() {
             "escape" => self.close_palette(window),
@@ -182,9 +247,18 @@ impl Explorer {
         cx.stop_propagation();
     }
 
-    fn palette_run(&mut self, cmd: &'static Command, value: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn palette_run(
+        &mut self,
+        cmd: &'static Command,
+        value: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.close_palette(window);
-        self.analytics.track("command_palette_command_run", Some(serde_json::json!({ "command": cmd.id })));
+        self.analytics.track(
+            "command_palette_command_run",
+            Some(serde_json::json!({ "command": cmd.id })),
+        );
         match cmd.run {
             Do::Goto(view) => self.view = view,
             Do::SearchEhrs => self.palette_search(&value, cx),
@@ -211,7 +285,9 @@ impl Explorer {
 
     fn palette_search(&mut self, text: &str, cx: &mut Context<Self>) {
         self.view = View::Ehrs;
-        let Some(f) = self.search_field.as_mut() else { return };
+        let Some(f) = self.search_field.as_mut() else {
+            return;
+        };
         f.text = text.to_string();
         f.cursor = f.text.chars().count();
         self.on_search_input(cx);
@@ -244,7 +320,11 @@ impl Explorer {
         }
     }
 
-    pub(crate) fn palette_overlay(&self, window: &Window, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+    pub(crate) fn palette_overlay(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
         let ui = self.x.palette.as_ref()?;
         let prompt = match ui.pending.map(|c| c.step) {
             Some(Step::Prompt { label, .. }) | Some(Step::Pick { label, .. }) => Some(label),
@@ -262,7 +342,21 @@ impl Explorer {
             .bg(rgb(BG2))
             .overflow_hidden()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(div().p_3().flex().flex_col().gap_2().children(prompt.map(|l| div().text_size(px(12.)).text_color(rgb(PRIMARY)).child(l))).child(Self::input_box(&ui.field, ElementId::from("palette-input"), window)))
+            .child(
+                div()
+                    .p_3()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .children(
+                        prompt.map(|l| div().text_size(px(12.)).text_color(rgb(PRIMARY)).child(l)),
+                    )
+                    .child(Self::input_box(
+                        &ui.field,
+                        ElementId::from("palette-input"),
+                        window,
+                    )),
+            )
             .child(self.palette_list(ui, rows, cx));
         Some(
             div()
@@ -276,20 +370,38 @@ impl Explorer {
                 .justify_center()
                 .pt(px(90.))
                 .bg(gpui::rgba(0x00000099))
-                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| {
-                    this.close_palette(window);
-                    cx.notify();
-                }))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|this, _, window, cx| {
+                        this.close_palette(window);
+                        cx.notify();
+                    }),
+                )
                 .child(panel),
         )
     }
 
     fn palette_list(&self, ui: &PaletteUi, rows: Vec<Row>, cx: &mut Context<Self>) -> Div {
-        let list = div().flex().flex_col().p_1().border_t_1().border_color(rgb(BORDER));
+        let list = div()
+            .flex()
+            .flex_col()
+            .p_1()
+            .border_t_1()
+            .border_color(rgb(BORDER));
         if rows.is_empty() {
-            return list.child(div().px_3().py_2().text_size(px(13.)).text_color(rgb(MUTED)).child(self.palette_empty_text(ui)));
+            return list.child(
+                div()
+                    .px_3()
+                    .py_2()
+                    .text_size(px(13.))
+                    .text_color(rgb(MUTED))
+                    .child(self.palette_empty_text(ui)),
+            );
         }
-        let start = ui.active.saturating_sub(VISIBLE_ROWS - 1).min(rows.len().saturating_sub(VISIBLE_ROWS));
+        let start = ui
+            .active
+            .saturating_sub(VISIBLE_ROWS - 1)
+            .min(rows.len().saturating_sub(VISIBLE_ROWS));
         let mut list = list;
         for (i, row) in rows.into_iter().enumerate().skip(start).take(VISIBLE_ROWS) {
             list = list.child(Self::palette_row(i, row, i == ui.active, cx));
@@ -301,7 +413,13 @@ impl Explorer {
         match ui.pending.map(|c| c.step) {
             Some(Step::Pick { empty, .. }) if ui.choices.is_empty() => empty.into(),
             Some(Step::Pick { .. }) => "No matching entries".into(),
-            Some(Step::Prompt { optional, .. }) => if optional { "Press Enter to run (leave empty for all)".into() } else { "Type a value and press Enter".into() },
+            Some(Step::Prompt { optional, .. }) => {
+                if optional {
+                    "Press Enter to run (leave empty for all)".into()
+                } else {
+                    "Type a value and press Enter".into()
+                }
+            }
             _ => "No matching commands".into(),
         }
     }
@@ -328,8 +446,29 @@ impl Explorer {
             }))
             .child(div().child(row.label))
             .children(row.hint.map(|h| div().text_color(rgb(MUTED)).child(h)))
-            .children(row.detail.map(|d| div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_size(px(12.)).text_color(rgb(MUTED)).child(d)))
-            .children(row.current.then(|| div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child("current")))
-            .children(row.shortcut.map(|s| div().ml_auto().text_size(px(11.)).text_color(rgb(MUTED)).child(s)))
+            .children(row.detail.map(|d| {
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .text_size(px(12.))
+                    .text_color(rgb(MUTED))
+                    .child(d)
+            }))
+            .children(row.current.then(|| {
+                div()
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(PRIMARY))
+                    .child("current")
+            }))
+            .children(row.shortcut.map(|s| {
+                div()
+                    .ml_auto()
+                    .text_size(px(11.))
+                    .text_color(rgb(MUTED))
+                    .child(s)
+            }))
     }
 }

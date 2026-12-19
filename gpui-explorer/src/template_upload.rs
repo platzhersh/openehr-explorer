@@ -3,8 +3,8 @@
 //! mirror `useTemplateUpload.ts` / `templateOverwrite.ts` and are unit-tested; the rest is GPUI glue.
 
 use super::{
-    btn, is_inspector_shortcut, net, px, rgb, Context, Div, ElementId, Explorer, Field, InteractiveElement, KeyDownEvent, ParentElement, SharedString, Styled, Window,
-    div, MUTED, TEXT,
+    btn, div, is_inspector_shortcut, net, px, rgb, Context, Div, ElementId, Explorer, Field,
+    InteractiveElement, KeyDownEvent, ParentElement, SharedString, Styled, Window, MUTED, TEXT,
 };
 use crate::profiles::ServerType;
 
@@ -13,7 +13,16 @@ const EXISTS: &str = "A template with this ID already exists on the server.";
 /// `<template_id><value>…</value></template_id>` of an OPT, tolerating namespace prefixes and entities (like the Tauri
 /// `extract_template_id`). `None` when absent or empty.
 pub fn template_id(xml: &str) -> Option<String> {
-    let local = |tag: &str| -> String { tag.trim_matches(|c| c == '<' || c == '>' || c == '/').split_whitespace().next().unwrap_or("").rsplit(':').next().unwrap_or("").to_string() };
+    let local = |tag: &str| -> String {
+        tag.trim_matches(|c| c == '<' || c == '>' || c == '/')
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .rsplit(':')
+            .next()
+            .unwrap_or("")
+            .to_string()
+    };
     let mut rest = xml;
     let (mut in_id, mut in_value, mut out) = (false, false, String::new());
     while let Some(lt) = rest.find('<') {
@@ -47,7 +56,11 @@ pub fn template_id(xml: &str) -> Option<String> {
 }
 
 fn unescape(s: &str) -> String {
-    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+    s.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 /// Only EHRBase has a verified way to replace a template (`PUT /rest/admin/template/{id}`).
@@ -80,7 +93,11 @@ pub fn overwrite_error(status: u16, body: &str) -> String {
         _ => return format!("Overwrite failed (HTTP {status}): {body}"),
     };
     let said: String = body.trim().chars().take(200).collect();
-    if said.is_empty() { format!("Overwrite failed (HTTP {status}): {reason}") } else { format!("Overwrite failed (HTTP {status}): {reason}. Server said: {said}") }
+    if said.is_empty() {
+        format!("Overwrite failed (HTTP {status}): {reason}")
+    } else {
+        format!("Overwrite failed (HTTP {status}): {reason}. Server said: {said}")
+    }
 }
 
 /// A duplicate held back until the user decides. `replace_first`: it was spotted in the template list before any request, so
@@ -115,7 +132,14 @@ impl Explorer {
         }
         let path = Field::new(cx, "", false, "Path to an .opt / .xml file");
         path.focus.focus(window);
-        self.x.upload = Some(TplUpload { path, busy: false, status: None, error: None, pending: None, seq: 0 });
+        self.x.upload = Some(TplUpload {
+            path,
+            busy: false,
+            status: None,
+            error: None,
+            pending: None,
+            seq: 0,
+        });
     }
 
     fn upload_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -124,7 +148,9 @@ impl Explorer {
             return;
         }
         let paste = Self::paste_for(ks, cx);
-        let Some(u) = self.x.upload.as_mut() else { return };
+        let Some(u) = self.x.upload.as_mut() else {
+            return;
+        };
         match ks.key.as_str() {
             "enter" => self.upload_from_path(cx),
             "escape" => self.x.upload = None,
@@ -140,7 +166,12 @@ impl Explorer {
 
     /// Native "open file" dialog; the chosen path lands in the field (and is uploaded straight away).
     fn choose_opt_file(&mut self, cx: &mut Context<Self>) {
-        let prompt = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+        let prompt = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(paths))) = prompt.await {
                 if let Some(p) = paths.into_iter().next() {
@@ -160,7 +191,9 @@ impl Explorer {
     }
 
     fn upload_from_path(&mut self, cx: &mut Context<Self>) {
-        let Some(u) = self.x.upload.as_mut() else { return };
+        let Some(u) = self.x.upload.as_mut() else {
+            return;
+        };
         if u.busy {
             return;
         }
@@ -175,16 +208,22 @@ impl Explorer {
         u.pending = None;
         u.seq += 1;
         let seq = u.seq;
-        let read = net::runtime().spawn_blocking(move || std::fs::read_to_string(&path).map_err(|e| format!("Could not read {path}: {e}")));
-        self.spawn_net(cx, async move { read.await.map_err(|e| e.to_string())? }, move |this, res, cx| {
-            if this.x.upload.as_ref().is_none_or(|u| u.seq != seq) {
-                return;
-            }
-            match res {
-                Ok(text) => this.upload_text(text, Opts::default(), cx),
-                Err(e) => this.upload_failed(e),
-            }
+        let read = net::runtime().spawn_blocking(move || {
+            std::fs::read_to_string(&path).map_err(|e| format!("Could not read {path}: {e}"))
         });
+        self.spawn_net(
+            cx,
+            async move { read.await.map_err(|e| e.to_string())? },
+            move |this, res, cx| {
+                if this.x.upload.as_ref().is_none_or(|u| u.seq != seq) {
+                    return;
+                }
+                match res {
+                    Ok(text) => this.upload_text(text, Opts::default(), cx),
+                    Err(e) => this.upload_failed(e),
+                }
+            },
+        );
     }
 
     fn upload_failed(&mut self, e: impl Into<SharedString>) {
@@ -200,7 +239,9 @@ impl Explorer {
             self.upload_failed("Connect to a server to upload templates.");
             return;
         };
-        let Some(u) = self.x.upload.as_mut() else { return };
+        let Some(u) = self.x.upload.as_mut() else {
+            return;
+        };
         u.seq += 1;
         u.busy = true;
         u.error = None;
@@ -208,12 +249,18 @@ impl Explorer {
         let seq = u.seq;
         let ty = server.server_type();
         let id = template_id(&text);
-        let listed = id.as_ref().is_some_and(|id| self.templates.iter().any(|t| t.id.as_ref() == id.as_str()));
+        let listed = id
+            .as_ref()
+            .is_some_and(|id| self.templates.iter().any(|t| t.id.as_ref() == id.as_str()));
         if !opts.overwrite && !opts.replace_confirmed && duplicate_may_replace(ty) && listed {
             if let Some(u) = self.x.upload.as_mut() {
                 u.busy = false;
                 u.error = Some(EXISTS.into());
-                u.pending = Some(Pending { text, id, replace_first: true });
+                u.pending = Some(Pending {
+                    text,
+                    id,
+                    replace_first: true,
+                });
             }
             return;
         }
@@ -229,7 +276,11 @@ impl Explorer {
                 let current = this.x.upload.as_ref().is_some_and(|u| u.seq == seq);
                 match res {
                     Ok((msg, list)) => {
-                        let msg = if opts.replace_confirmed { msg.replacen("Template uploaded", "Template overwritten", 1) } else { msg };
+                        let msg = if opts.replace_confirmed {
+                            msg.replacen("Template uploaded", "Template overwritten", 1)
+                        } else {
+                            msg
+                        };
                         if let Ok(rows) = list {
                             this.refresh_templates_keeping(rows, cx);
                         }
@@ -249,7 +300,15 @@ impl Explorer {
     }
 
     /// A failed upload: a 409 on a server that can overwrite becomes a question, anything else an error line.
-    fn upload_error(&mut self, text: String, id: Option<String>, opts: Opts, ty: ServerType, e: String, cx: &mut Context<Self>) {
+    fn upload_error(
+        &mut self,
+        text: String,
+        id: Option<String>,
+        opts: Opts,
+        ty: ServerType,
+        e: String,
+        cx: &mut Context<Self>,
+    ) {
         if opts.overwrite || !e.contains("HTTP 409") {
             self.upload_failed(e);
             return;
@@ -260,27 +319,62 @@ impl Explorer {
         }
         if opts.replace_confirmed {
             // Confirmed, and a plain upload was refused: now the vendor overwrite.
-            self.upload_text(text, Opts { overwrite: true, replace_confirmed: false }, cx);
+            self.upload_text(
+                text,
+                Opts {
+                    overwrite: true,
+                    replace_confirmed: false,
+                },
+                cx,
+            );
             return;
         }
         if let Some(u) = self.x.upload.as_mut() {
             u.busy = false;
             u.error = Some(EXISTS.into());
-            u.pending = Some(Pending { text, id, replace_first: false });
+            u.pending = Some(Pending {
+                text,
+                id,
+                replace_first: false,
+            });
         }
     }
 
     fn confirm_overwrite(&mut self, cx: &mut Context<Self>) {
-        let Some(p) = self.x.upload.as_mut().and_then(|u| u.pending.take()) else { return };
-        let opts = if p.replace_first { Opts { overwrite: false, replace_confirmed: true } } else { Opts { overwrite: true, replace_confirmed: false } };
+        let Some(p) = self.x.upload.as_mut().and_then(|u| u.pending.take()) else {
+            return;
+        };
+        let opts = if p.replace_first {
+            Opts {
+                overwrite: false,
+                replace_confirmed: true,
+            }
+        } else {
+            Opts {
+                overwrite: true,
+                replace_confirmed: false,
+            }
+        };
         self.upload_text(p.text, opts, cx);
     }
 
     /// Replace the template list with a fresh one, keeping the open template (by id) selected and reloading its details.
     fn refresh_templates_keeping(&mut self, rows: Vec<net::TemplateRow>, cx: &mut Context<Self>) {
-        let open = self.templates.get(self.selected_template).map(|t| t.id.clone());
-        self.templates = rows.into_iter().map(|t| super::Template { id: t.id.into(), concept: t.concept.into(), archetype: t.archetype.into() }).collect();
-        let at = open.and_then(|id| self.templates.iter().position(|t| t.id == id)).unwrap_or(0);
+        let open = self
+            .templates
+            .get(self.selected_template)
+            .map(|t| t.id.clone());
+        self.templates = rows
+            .into_iter()
+            .map(|t| super::Template {
+                id: t.id.into(),
+                concept: t.concept.into(),
+                archetype: t.archetype.into(),
+            })
+            .collect();
+        let at = open
+            .and_then(|id| self.templates.iter().position(|t| t.id == id))
+            .unwrap_or(0);
         if self.templates.is_empty() {
             self.tree.clear();
         } else {
@@ -290,44 +384,116 @@ impl Explorer {
 
     pub fn upload_panel(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let open = self.x.upload.is_some();
-        let toggle = btn("tpl-upload-toggle", if open { "Close upload" } else { "Upload OPT" }, open, cx.listener(|this, _, window, cx| {
-            this.toggle_upload_panel(window, cx);
-            cx.notify();
-        }));
-        let mut col = div().px_4().pb_3().flex().flex_col().gap_2().child(div().flex().child(toggle));
-        let Some(u) = self.x.upload.as_ref() else { return col };
-        let go = btn("tpl-upload-go", if u.busy { "Uploading…" } else { "Upload" }, true, cx.listener(|this, _, _, cx| {
-            this.upload_from_path(cx);
-            cx.notify();
-        }));
-        let choose = btn("tpl-upload-choose", "Choose file…", false, cx.listener(|this, _, _, cx| {
-            this.choose_opt_file(cx);
-        }));
+        let toggle = btn(
+            "tpl-upload-toggle",
+            if open { "Close upload" } else { "Upload OPT" },
+            open,
+            cx.listener(|this, _, window, cx| {
+                this.toggle_upload_panel(window, cx);
+                cx.notify();
+            }),
+        );
+        let mut col = div()
+            .px_4()
+            .pb_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(div().flex().child(toggle));
+        let Some(u) = self.x.upload.as_ref() else {
+            return col;
+        };
+        let go = btn(
+            "tpl-upload-go",
+            if u.busy { "Uploading…" } else { "Upload" },
+            true,
+            cx.listener(|this, _, _, cx| {
+                this.upload_from_path(cx);
+                cx.notify();
+            }),
+        );
+        let choose = btn(
+            "tpl-upload-choose",
+            "Choose file…",
+            false,
+            cx.listener(|this, _, _, cx| {
+                this.choose_opt_file(cx);
+            }),
+        );
         col = col
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.upload_key(ev, window, cx)))
-            .child(div().flex().gap_2().child(div().flex_1().min_w_0().child(Self::input_box(&u.path, ElementId::from("tpl-upload-path"), window))).child(choose).child(go));
+            .on_key_down(
+                cx.listener(|this, ev: &KeyDownEvent, window, cx| this.upload_key(ev, window, cx)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(div().flex_1().min_w_0().child(Self::input_box(
+                        &u.path,
+                        ElementId::from("tpl-upload-path"),
+                        window,
+                    )))
+                    .child(choose)
+                    .child(go),
+            );
         if let Some(p) = &u.pending {
             let name = p.id.clone().unwrap_or_else(|| "this template".into());
             col = col.child(
-                div().flex().flex_col().gap_2()
-                    .child(div().text_size(px(12.)).text_color(rgb(TEXT)).child(format!("Replace the existing template “{name}” on {}?", self.server_label())))
-                    .child(div().flex().gap_2()
-                        .child(btn("tpl-upload-replace", "Replace", true, cx.listener(|this, _, _, cx| {
-                            this.confirm_overwrite(cx);
-                            cx.notify();
-                        })))
-                        .child(btn("tpl-upload-keep", "Cancel", false, cx.listener(|this, _, _, cx| {
-                            if let Some(u) = this.x.upload.as_mut() {
-                                u.pending = None;
-                                u.error = None;
-                            }
-                            cx.notify();
-                        })))),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(TEXT))
+                            .child(format!(
+                                "Replace the existing template “{name}” on {}?",
+                                self.server_label()
+                            )),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .gap_2()
+                            .child(btn(
+                                "tpl-upload-replace",
+                                "Replace",
+                                true,
+                                cx.listener(|this, _, _, cx| {
+                                    this.confirm_overwrite(cx);
+                                    cx.notify();
+                                }),
+                            ))
+                            .child(btn(
+                                "tpl-upload-keep",
+                                "Cancel",
+                                false,
+                                cx.listener(|this, _, _, cx| {
+                                    if let Some(u) = this.x.upload.as_mut() {
+                                        u.pending = None;
+                                        u.error = None;
+                                    }
+                                    cx.notify();
+                                }),
+                            )),
+                    ),
             );
         }
-        col.children(u.error.clone().map(|e| div().text_size(px(12.)).text_color(rgb(0xff7b7b)).child(e)))
-            .children(u.status.clone().map(|s| div().text_size(px(12.)).text_color(rgb(super::SUCCESS)).child(s)))
-            .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child("Enter uploads · Esc closes. An existing template is only replaced after you confirm."))
+        col.children(
+            u.error
+                .clone()
+                .map(|e| div().text_size(px(12.)).text_color(rgb(0xff7b7b)).child(e)),
+        )
+        .children(u.status.clone().map(|s| {
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(super::SUCCESS))
+                .child(s)
+        }))
+        .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(
+            "Enter uploads · Esc closes. An existing template is only replaced after you confirm.",
+        ))
     }
 }
 
@@ -344,13 +510,20 @@ mod tests {
     #[test]
     fn tolerates_prefixes_entities_and_cdata() {
         assert_eq!(template_id("<o:template><o:template_id><o:value> A &amp; B </o:value></o:template_id></o:template>").as_deref(), Some("A & B"));
-        assert_eq!(template_id("<t><template_id><value><![CDATA[IDCR <1>]]></value></template_id></t>").as_deref(), Some("IDCR <1>"));
+        assert_eq!(
+            template_id("<t><template_id><value><![CDATA[IDCR <1>]]></value></template_id></t>")
+                .as_deref(),
+            Some("IDCR <1>")
+        );
     }
 
     #[test]
     fn ignores_values_outside_the_template_id() {
         assert_eq!(template_id("<t><value>nope</value></t>"), None);
-        assert_eq!(template_id("<t><template_id><value>  </value></template_id></t>"), None);
+        assert_eq!(
+            template_id("<t><template_id><value>  </value></template_id></t>"),
+            None
+        );
         assert_eq!(template_id("<template></template>"), None);
     }
 
@@ -367,8 +540,12 @@ mod tests {
     #[test]
     fn duplicate_messages_are_server_specific() {
         assert!(duplicate_without_overwrite_message(ServerType::FerroEhr).contains("immutable"));
-        assert!(duplicate_without_overwrite_message(ServerType::BetterPlatform).contains("new active version"));
-        assert!(duplicate_without_overwrite_message(ServerType::Generic).contains("remove the existing template"));
+        assert!(
+            duplicate_without_overwrite_message(ServerType::BetterPlatform)
+                .contains("new active version")
+        );
+        assert!(duplicate_without_overwrite_message(ServerType::Generic)
+            .contains("remove the existing template"));
     }
 
     #[test]
@@ -379,6 +556,9 @@ mod tests {
         assert!(overwrite_error(422, "x").contains("used by at least one composition"));
         assert!(overwrite_error(404, r#"{"d":"y"}"#).contains(r#"Server said: {"d":"y"}"#));
         assert!(!overwrite_error(403, "  ").contains("Server said"));
-        assert_eq!(overwrite_error(500, "boom"), "Overwrite failed (HTTP 500): boom");
+        assert_eq!(
+            overwrite_error(500, "boom"),
+            "Overwrite failed (HTTP 500): boom"
+        );
     }
 }

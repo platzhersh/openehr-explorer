@@ -32,7 +32,11 @@ pub enum SortField {
 }
 
 impl SortField {
-    pub const ALL: [SortField; 3] = [SortField::TimeCreated, SortField::EhrId, SortField::SystemId];
+    pub const ALL: [SortField; 3] = [
+        SortField::TimeCreated,
+        SortField::EhrId,
+        SortField::SystemId,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -85,7 +89,11 @@ impl SortDir {
 /// The paged EHR list with `ORDER BY`. `e/ehr_id/value ASC` is appended as a tiebreaker (unless the primary sort is
 /// the id) so ties get a total order and pages never duplicate or skip rows.
 pub fn build_list_aql(offset: usize, limit: usize, field: SortField, dir: SortDir) -> String {
-    let tiebreaker = if field == SortField::EhrId { "" } else { ", e/ehr_id/value ASC" };
+    let tiebreaker = if field == SortField::EhrId {
+        ""
+    } else {
+        ", e/ehr_id/value ASC"
+    };
     format!(
         "SELECT e/ehr_id/value, e/time_created/value, e/system_id/value FROM EHR e ORDER BY {} {}{} LIMIT {} OFFSET {}",
         field.path(),
@@ -114,7 +122,14 @@ pub fn is_order_by_unsupported(body: &str) -> bool {
 
 fn is_date(v: &str) -> bool {
     let b = v.as_bytes();
-    b.len() == 10 && b.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
+    b.len() == 10
+        && b.iter().enumerate().all(|(i, c)| {
+            if i == 4 || i == 7 {
+                *c == b'-'
+            } else {
+                c.is_ascii_digit()
+            }
+        })
 }
 
 fn bool_token(slot: &mut Option<bool>, prefix: &str, value: &str) -> Result<(), String> {
@@ -128,7 +143,9 @@ fn bool_token(slot: &mut Option<bool>, prefix: &str, value: &str) -> Result<(), 
 
 fn date_token(slot: &mut Option<String>, prefix: &str, value: &str) -> Result<(), String> {
     if !is_date(value) {
-        return Err(format!("{prefix}: expects a date in YYYY-MM-DD format (e.g. 2026-03-12)."));
+        return Err(format!(
+            "{prefix}: expects a date in YYYY-MM-DD format (e.g. 2026-03-12)."
+        ));
     }
     *slot = Some(value.to_string());
     Ok(())
@@ -176,7 +193,10 @@ pub fn parse_input(raw: &str) -> Result<Option<(Criteria, Option<String>)>, Stri
     }
     let mut warning = None;
     if c.created_on.is_some() && (c.created_before.is_some() || c.created_after.is_some()) {
-        warning = Some("created-on overrides created-before/created-after. Only created-on is used.".to_string());
+        warning = Some(
+            "created-on overrides created-before/created-after. Only created-on is used."
+                .to_string(),
+        );
         c.created_before = None;
         c.created_after = None;
     }
@@ -235,7 +255,15 @@ pub fn without_chip(c: &Criteria, idx: usize) -> Criteria {
         c.created_before.is_some(),
         c.created_after.is_some(),
     ];
-    let Some(slot) = present.iter().enumerate().filter(|(_, p)| **p).nth(idx).map(|(i, _)| i) else { return out };
+    let Some(slot) = present
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| **p)
+        .nth(idx)
+        .map(|(i, _)| i)
+    else {
+        return out;
+    };
     match slot {
         0 => out.ehr_id_prefix = None,
         1 => out.subject_id = None,
@@ -296,7 +324,12 @@ impl Tri {
 
 /// The Filters form's fields as `Criteria` (`EhrFilterModal.vue: buildCriteria`/`handleApply`). Text fields are trimmed; an
 /// empty form is an error, like in the Tauri modal. `texts` = [EHR id prefix, subject id, subject namespace, system id].
-pub fn criteria_from_form(texts: [&str; 4], modifiable: Tri, has_compositions: Tri, has_directory: Tri) -> Result<Criteria, String> {
+pub fn criteria_from_form(
+    texts: [&str; 4],
+    modifiable: Tri,
+    has_compositions: Tri,
+    has_directory: Tri,
+) -> Result<Criteria, String> {
     let t = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
     let c = Criteria {
         ehr_id_prefix: t(texts[0]),
@@ -309,7 +342,9 @@ pub fn criteria_from_form(texts: [&str; 4], modifiable: Tri, has_compositions: T
         ..Criteria::default()
     };
     if is_empty(&c) {
-        return Err("Add at least one filter, or close this dialog to browse without filters.".to_string());
+        return Err(
+            "Add at least one filter, or close this dialog to browse without filters.".to_string(),
+        );
     }
     Ok(c)
 }
@@ -373,10 +408,16 @@ pub fn build_search_aql(c: &Criteria, limit: usize, offset: usize) -> Result<Str
         }
     }
     if let Some(v) = &c.subject_id {
-        predicates.push(format!("{status}/subject/external_ref/id/value LIKE '%{}%'", escape_aql_string(v)));
+        predicates.push(format!(
+            "{status}/subject/external_ref/id/value LIKE '%{}%'",
+            escape_aql_string(v)
+        ));
     }
     if let Some(v) = &c.subject_namespace {
-        predicates.push(format!("{status}/subject/external_ref/namespace = '{}'", escape_aql_string(v)));
+        predicates.push(format!(
+            "{status}/subject/external_ref/namespace = '{}'",
+            escape_aql_string(v)
+        ));
     }
     if let Some(v) = &c.system_id {
         predicates.push(format!("e/system_id/value = '{}'", escape_aql_string(v)));
@@ -390,13 +431,20 @@ pub fn build_search_aql(c: &Criteria, limit: usize, offset: usize) -> Result<Str
     if c.created_on.is_some() || c.created_before.is_some() || c.created_after.is_some() {
         return Err("Date filters (created-on, created-before, created-after) are not currently supported due to EHRBase limitations. EHR-level attributes like time_created cannot be used in WHERE clauses. Use the paginated list view and sort by creation date instead.".to_string());
     }
-    if predicates.is_empty() && !with_compositions && c.has_directory.is_none() && c.ehr_id_prefix.is_none() {
+    if predicates.is_empty()
+        && !with_compositions
+        && c.has_directory.is_none()
+        && c.ehr_id_prefix.is_none()
+    {
         return Err("At least one search criterion must be provided".to_string());
     }
     if predicates.is_empty() {
         Ok(format!("{base} LIMIT {limit} OFFSET {offset}"))
     } else {
-        Ok(format!("{base} WHERE {} LIMIT {limit} OFFSET {offset}", predicates.join(" AND ")))
+        Ok(format!(
+            "{base} WHERE {} LIMIT {limit} OFFSET {offset}",
+            predicates.join(" AND ")
+        ))
     }
 }
 
@@ -414,7 +462,9 @@ mod tests {
         assert!(q.contains("ORDER BY e/time_created/value DESC, e/ehr_id/value ASC"));
         assert!(q.contains("LIMIT 20 OFFSET 0"));
         let q = build_list_aql(40, 20, SortField::TimeCreated, SortDir::Asc);
-        assert!(q.contains("ORDER BY e/time_created/value ASC") && q.contains("LIMIT 20 OFFSET 40"));
+        assert!(
+            q.contains("ORDER BY e/time_created/value ASC") && q.contains("LIMIT 20 OFFSET 40")
+        );
         // sorting by id needs no tiebreaker
         let q = build_list_aql(0, 20, SortField::EhrId, SortDir::Desc);
         assert!(q.contains("ORDER BY e/ehr_id/value DESC LIMIT"));
@@ -425,15 +475,23 @@ mod tests {
     #[test]
     fn unsorted_fallback_has_no_order_by() {
         assert!(!build_list_aql_unsorted(0, 5).contains("ORDER BY"));
-        assert!(is_order_by_unsupported("AQL ORDER_BY on EHR attributes is not implemented"));
+        assert!(is_order_by_unsupported(
+            "AQL ORDER_BY on EHR attributes is not implemented"
+        ));
         assert!(!is_order_by_unsupported("syntax error near LIMIT"));
     }
 
     #[test]
     fn bare_and_unknown_tokens_extend_the_id_prefix() {
         assert_eq!(parse("9c2c").ehr_id_prefix.as_deref(), Some("9c2c"));
-        assert_eq!(parse("9c2c 5c5e").ehr_id_prefix.as_deref(), Some("9c2c5c5e"));
-        assert_eq!(parse("weird:thing").ehr_id_prefix.as_deref(), Some("weird:thing"));
+        assert_eq!(
+            parse("9c2c 5c5e").ehr_id_prefix.as_deref(),
+            Some("9c2c5c5e")
+        );
+        assert_eq!(
+            parse("weird:thing").ehr_id_prefix.as_deref(),
+            Some("weird:thing")
+        );
     }
 
     #[test]
@@ -442,21 +500,35 @@ mod tests {
         assert_eq!(c.subject_id.as_deref(), Some("P-1"));
         assert_eq!(c.subject_namespace.as_deref(), Some("nhs"));
         assert_eq!(c.system_id.as_deref(), Some("local.org"));
-        assert_eq!((c.modifiable, c.has_compositions, c.has_directory), (Some(true), Some(true), Some(false)));
+        assert_eq!(
+            (c.modifiable, c.has_compositions, c.has_directory),
+            (Some(true), Some(true), Some(false))
+        );
         assert_eq!(c.created_on.as_deref(), Some("2026-03-12"));
     }
 
     #[test]
     fn validation_errors_match_the_tauri_ui() {
-        assert_eq!(parse_input("subject:").unwrap_err(), "subject: value cannot be empty.");
-        assert_eq!(parse_input("modifiable:maybe").unwrap_err(), "modifiable: expects 'true' or 'false'.");
-        assert_eq!(parse_input("created-on:12-03-2026").unwrap_err(), "created-on: expects a date in YYYY-MM-DD format (e.g. 2026-03-12).");
+        assert_eq!(
+            parse_input("subject:").unwrap_err(),
+            "subject: value cannot be empty."
+        );
+        assert_eq!(
+            parse_input("modifiable:maybe").unwrap_err(),
+            "modifiable: expects 'true' or 'false'."
+        );
+        assert_eq!(
+            parse_input("created-on:12-03-2026").unwrap_err(),
+            "created-on: expects a date in YYYY-MM-DD format (e.g. 2026-03-12)."
+        );
         assert!(parse_input("   ").unwrap().is_none());
     }
 
     #[test]
     fn created_on_overrides_the_range_with_a_warning() {
-        let (c, w) = parse_input("created-on:2026-01-01 created-before:2026-02-01").unwrap().unwrap();
+        let (c, w) = parse_input("created-on:2026-01-01 created-before:2026-02-01")
+            .unwrap()
+            .unwrap();
         assert!(c.created_before.is_none() && c.created_on.is_some());
         assert!(w.unwrap().contains("created-on overrides"));
     }
@@ -464,16 +536,42 @@ mod tests {
     #[test]
     fn chips_use_the_tauri_wording() {
         let c = parse("ab subject:P modifiable:false hasDirectory:true");
-        assert_eq!(chips(&c), vec!["ID starts with \"ab\"", "Subject contains \"P\"", "Modifiable: No", "Has directory entries: Yes"]);
+        assert_eq!(
+            chips(&c),
+            vec![
+                "ID starts with \"ab\"",
+                "Subject contains \"P\"",
+                "Modifiable: No",
+                "Has directory entries: Yes"
+            ]
+        );
     }
 
     #[test]
     fn removing_a_chip_drops_exactly_that_criterion() {
         let c = parse("ab subject:P modifiable:false hasDirectory:true");
         let c2 = without_chip(&c, 1);
-        assert_eq!(chips(&c2), vec!["ID starts with \"ab\"", "Modifiable: No", "Has directory entries: Yes"]);
-        assert_eq!(chips(&without_chip(&c, 3)), vec!["ID starts with \"ab\"", "Subject contains \"P\"", "Modifiable: No"]);
-        assert_eq!(without_chip(&c, 9), c, "an out-of-range chip changes nothing");
+        assert_eq!(
+            chips(&c2),
+            vec![
+                "ID starts with \"ab\"",
+                "Modifiable: No",
+                "Has directory entries: Yes"
+            ]
+        );
+        assert_eq!(
+            chips(&without_chip(&c, 3)),
+            vec![
+                "ID starts with \"ab\"",
+                "Subject contains \"P\"",
+                "Modifiable: No"
+            ]
+        );
+        assert_eq!(
+            without_chip(&c, 9),
+            c,
+            "an out-of-range chip changes nothing"
+        );
         assert!(is_empty(&without_chip(&parse("ab"), 0)));
     }
 
@@ -494,9 +592,28 @@ mod tests {
     #[test]
     fn filter_form_builds_criteria_like_the_tauri_modal() {
         let c = criteria_from_form([" ab ", "", " nhs ", ""], Tri::No, Tri::Yes, Tri::Any).unwrap();
-        assert_eq!((c.ehr_id_prefix.as_deref(), c.subject_namespace.as_deref(), c.modifiable, c.has_compositions, c.has_directory), (Some("ab"), Some("nhs"), Some(false), Some(true), None));
-        assert!(criteria_from_form(["", " ", "", ""], Tri::Any, Tri::Any, Tri::Any).unwrap_err().starts_with("Add at least one filter"));
-        assert_eq!(criteria_from_form(["", "", "", ""], Tri::Any, Tri::No, Tri::Yes).unwrap().has_compositions, None, "has-compositions 'No' is never sent");
+        assert_eq!(
+            (
+                c.ehr_id_prefix.as_deref(),
+                c.subject_namespace.as_deref(),
+                c.modifiable,
+                c.has_compositions,
+                c.has_directory
+            ),
+            (Some("ab"), Some("nhs"), Some(false), Some(true), None)
+        );
+        assert!(
+            criteria_from_form(["", " ", "", ""], Tri::Any, Tri::Any, Tri::Any)
+                .unwrap_err()
+                .starts_with("Add at least one filter")
+        );
+        assert_eq!(
+            criteria_from_form(["", "", "", ""], Tri::Any, Tri::No, Tri::Yes)
+                .unwrap()
+                .has_compositions,
+            None,
+            "has-compositions 'No' is never sent"
+        );
     }
 
     #[test]
@@ -508,7 +625,12 @@ mod tests {
 
     #[test]
     fn search_aql_predicates() {
-        let q = build_search_aql(&parse("subject:O'Brien system:x namespace:n modifiable:true"), 200, 0).unwrap();
+        let q = build_search_aql(
+            &parse("subject:O'Brien system:x namespace:n modifiable:true"),
+            200,
+            0,
+        )
+        .unwrap();
         assert!(q.contains("FROM EHR e CONTAINS EHR_STATUS s WHERE "));
         assert!(q.contains("s/subject/external_ref/id/value LIKE '%O''Brien%'"));
         assert!(q.contains("s/subject/external_ref/namespace = 'n'"));
@@ -519,7 +641,9 @@ mod tests {
     #[test]
     fn full_uuid_uses_equality_but_partial_prefix_is_scanned() {
         let full = parse("9c2c5c5e-1c1b-4b0a-9d1e-9a4b2f3c8a11");
-        assert!(build_search_aql(&full, 200, 0).unwrap().contains("e/ehr_id/value = '9c2c5c5e-1c1b-4b0a-9d1e-9a4b2f3c8a11'"));
+        assert!(build_search_aql(&full, 200, 0)
+            .unwrap()
+            .contains("e/ehr_id/value = '9c2c5c5e-1c1b-4b0a-9d1e-9a4b2f3c8a11'"));
         assert!(has_partial_prefix(&full).is_none());
         let partial = parse("9c2c");
         assert_eq!(has_partial_prefix(&partial), Some("9c2c"));
@@ -532,12 +656,16 @@ mod tests {
         let q = build_search_aql(&parse("hasCompositions:true subject:P"), 200, 0).unwrap();
         assert!(q.contains("SELECT DISTINCT") && q.contains("CONTAINS COMPOSITION c"));
         assert!(q.contains("e/ehr_status/subject/external_ref/id/value LIKE '%P%'"));
-        assert!(build_search_aql(&parse("hasCompositions:false"), 200, 0).unwrap_err().contains("not currently supported"));
+        assert!(build_search_aql(&parse("hasCompositions:false"), 200, 0)
+            .unwrap_err()
+            .contains("not currently supported"));
     }
 
     #[test]
     fn date_filters_are_rejected_like_tauri() {
-        assert!(build_search_aql(&parse("created-after:2026-01-01"), 200, 0).unwrap_err().contains("not currently supported"));
+        assert!(build_search_aql(&parse("created-after:2026-01-01"), 200, 0)
+            .unwrap_err()
+            .contains("not currently supported"));
     }
 
     #[test]

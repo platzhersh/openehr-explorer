@@ -22,7 +22,10 @@ pub fn save(state: &UiState) {
 }
 
 fn load_from(path: &Path) -> UiState {
-    std::fs::read_to_string(path).ok().and_then(|d| serde_json::from_str(&d).ok()).unwrap_or_default()
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|d| serde_json::from_str(&d).ok())
+        .unwrap_or_default()
 }
 
 /// A preference that cannot be saved is not worth interrupting the user for: the choice just lasts for this session.
@@ -52,7 +55,12 @@ mod tests {
     #[test]
     fn the_choice_round_trips() {
         let p = temp("roundtrip");
-        save_to(&p, &UiState { sidebar_collapsed: true });
+        save_to(
+            &p,
+            &UiState {
+                sidebar_collapsed: true,
+            },
+        );
         assert!(load_from(&p).sidebar_collapsed);
         std::fs::remove_file(p).unwrap();
     }

@@ -1,6 +1,8 @@
 //! The composition screen's Tree tab: a collapsible view of the structured composition (see `comp_tree`).
 use super::{
-    btn, px, rgb, Context, Div, Explorer, FluentBuilder, FontWeight, InteractiveElement, ParentElement, Range, StatefulInteractiveElement, Styled, div, uniform_list, BORDER, MONO, MUTED, PRIMARY, SURFACE_HOVER, TEXT, TEXT2,
+    btn, div, px, rgb, uniform_list, Context, Div, Explorer, FluentBuilder, FontWeight,
+    InteractiveElement, ParentElement, Range, StatefulInteractiveElement, Styled, BORDER, MONO,
+    MUTED, PRIMARY, SURFACE_HOVER, TEXT, TEXT2,
 };
 use crate::comp_tree::{self, Kind, Leaf, Row};
 use std::collections::HashSet;
@@ -14,7 +16,11 @@ pub struct TreeUi {
 
 impl TreeUi {
     pub fn refresh(&mut self) {
-        self.rows = self.value.as_ref().map(|v| comp_tree::rows(v, &self.closed)).unwrap_or_default();
+        self.rows = self
+            .value
+            .as_ref()
+            .map(|v| comp_tree::rows(v, &self.closed))
+            .unwrap_or_default();
     }
 }
 
@@ -41,23 +47,53 @@ impl Explorer {
 
     pub(crate) fn tree_body(&self, cx: &mut Context<Self>) -> Div {
         let n = self.x.tree.rows.len();
-        let bar = div().flex().items_center().gap_2().px_3().py_2().border_b_1().border_color(rgb(BORDER))
-            .child(btn("tree-expand", "Expand all", false, cx.listener(|this, _, _, cx| {
-                this.x.tree.closed.clear();
-                this.x.tree.refresh();
-                cx.notify();
-            })))
-            .child(btn("tree-collapse", "Collapse all", false, cx.listener(|this, _, _, cx| {
-                let all = this.x.tree.value.as_ref().map(comp_tree::branch_paths).unwrap_or_default();
-                this.x.tree.closed = all.into_iter().filter(|p| !p.is_empty()).collect();
-                this.x.tree.refresh();
-                cx.notify();
-            })))
-            .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(format!("{n} rows")));
+        let bar = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_2()
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(btn(
+                "tree-expand",
+                "Expand all",
+                false,
+                cx.listener(|this, _, _, cx| {
+                    this.x.tree.closed.clear();
+                    this.x.tree.refresh();
+                    cx.notify();
+                }),
+            ))
+            .child(btn(
+                "tree-collapse",
+                "Collapse all",
+                false,
+                cx.listener(|this, _, _, cx| {
+                    let all = this
+                        .x
+                        .tree
+                        .value
+                        .as_ref()
+                        .map(comp_tree::branch_paths)
+                        .unwrap_or_default();
+                    this.x.tree.closed = all.into_iter().filter(|p| !p.is_empty()).collect();
+                    this.x.tree.refresh();
+                    cx.notify();
+                }),
+            ))
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(MUTED))
+                    .child(format!("{n} rows")),
+            );
         let list = uniform_list(
             "comp-tree",
             n,
-            cx.processor(|this, range: Range<usize>, _w, cx| range.map(|i| this.tree_row(i, cx)).collect()),
+            cx.processor(|this, range: Range<usize>, _w, cx| {
+                range.map(|i| this.tree_row(i, cx)).collect()
+            }),
         )
         .w_full()
         .flex_1();
@@ -66,17 +102,42 @@ impl Explorer {
 
     fn tree_row(&self, i: usize, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let row = &self.x.tree.rows[i];
-        let base = div().id(("tree-row", i)).flex().items_center().gap_2().h(px(24.)).pl(px(12. + row.depth as f32 * 16.)).whitespace_nowrap().text_size(px(12.)).font_family(MONO);
+        let base = div()
+            .id(("tree-row", i))
+            .flex()
+            .items_center()
+            .gap_2()
+            .h(px(24.))
+            .pl(px(12. + row.depth as f32 * 16.))
+            .whitespace_nowrap()
+            .text_size(px(12.))
+            .font_family(MONO);
         match &row.kind {
-            Kind::Branch { open, count, tag } => self.tree_branch(base, row, (*open, *count, tag), cx),
+            Kind::Branch { open, count, tag } => {
+                self.tree_branch(base, row, (*open, *count, tag), cx)
+            }
             Kind::Leaf { text, kind } => base
                 .child(div().w(px(12.)))
-                .child(div().text_color(rgb(TEXT2)).child(format!("{}:", row.label)))
-                .child(div().text_color(rgb(leaf_colour(*kind))).child(text.clone())),
+                .child(
+                    div()
+                        .text_color(rgb(TEXT2))
+                        .child(format!("{}:", row.label)),
+                )
+                .child(
+                    div()
+                        .text_color(rgb(leaf_colour(*kind)))
+                        .child(text.clone()),
+                ),
         }
     }
 
-    fn tree_branch(&self, base: gpui::Stateful<Div>, row: &Row, (open, count, tag): (bool, usize, &String), cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+    fn tree_branch(
+        &self,
+        base: gpui::Stateful<Div>,
+        row: &Row,
+        (open, count, tag): (bool, usize, &String),
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let path = row.path.clone();
         base.cursor_pointer()
             .hover(|s| s.bg(rgb(SURFACE_HOVER)))
@@ -85,9 +146,16 @@ impl Explorer {
                 cx.notify();
             }))
             .child(crate::directory_view::toggle_mark(open))
-            .child(div().text_color(rgb(TEXT)).font_weight(FontWeight::SEMIBOLD).child(row.label.clone()))
+            .child(
+                div()
+                    .text_color(rgb(TEXT))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(row.label.clone()),
+            )
             .child(div().text_color(rgb(MUTED)).child(count.to_string()))
-            .when(!tag.is_empty(), |d| d.child(div().text_color(rgb(PRIMARY)).child(tag.clone())))
+            .when(!tag.is_empty(), |d| {
+                d.child(div().text_color(rgb(PRIMARY)).child(tag.clone()))
+            })
     }
 }
 

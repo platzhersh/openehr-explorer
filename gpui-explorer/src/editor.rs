@@ -66,7 +66,16 @@ impl Editor {
     pub fn new(text: &str) -> Self {
         let chars: Vec<char> = text.replace("\r\n", "\n").chars().collect();
         let n = chars.len();
-        Self { chars, cursor: n, anchor: n, undo: vec![], redo: vec![], last: Kind::Other, goal_col: None, version: 0 }
+        Self {
+            chars,
+            cursor: n,
+            anchor: n,
+            undo: vec![],
+            redo: vec![],
+            last: Kind::Other,
+            goal_col: None,
+            version: 0,
+        }
     }
 
     pub fn text(&self) -> String {
@@ -88,16 +97,27 @@ impl Editor {
     }
 
     pub fn line_start(&self, pos: usize) -> usize {
-        self.chars[..pos].iter().rposition(|c| *c == '\n').map(|i| i + 1).unwrap_or(0)
+        self.chars[..pos]
+            .iter()
+            .rposition(|c| *c == '\n')
+            .map(|i| i + 1)
+            .unwrap_or(0)
     }
 
     pub fn line_end(&self, pos: usize) -> usize {
-        self.chars[pos..].iter().position(|c| *c == '\n').map(|i| pos + i).unwrap_or(self.chars.len())
+        self.chars[pos..]
+            .iter()
+            .position(|c| *c == '\n')
+            .map(|i| pos + i)
+            .unwrap_or(self.chars.len())
     }
 
     pub fn line_col(&self, pos: usize) -> (usize, usize) {
         let start = self.line_start(pos);
-        (self.chars[..start].iter().filter(|c| **c == '\n').count(), pos - start)
+        (
+            self.chars[..start].iter().filter(|c| **c == '\n').count(),
+            pos - start,
+        )
     }
 
     pub fn pos_at(&self, line: usize, col: usize) -> usize {
@@ -139,7 +159,11 @@ impl Editor {
     // ---- history -------------------------------------------------------------------------------
 
     fn snap(&self) -> Snap {
-        Snap { chars: self.chars.clone(), cursor: self.cursor, anchor: self.anchor }
+        Snap {
+            chars: self.chars.clone(),
+            cursor: self.cursor,
+            anchor: self.anchor,
+        }
     }
 
     /// Record an undo point unless this edit continues the previous run of typing/deleting.
@@ -156,7 +180,9 @@ impl Editor {
     }
 
     pub fn undo(&mut self) -> bool {
-        let Some(s) = self.undo.pop() else { return false };
+        let Some(s) = self.undo.pop() else {
+            return false;
+        };
         self.redo.push(self.snap());
         (self.chars, self.cursor, self.anchor) = (s.chars, s.cursor, s.anchor);
         self.last = Kind::Other;
@@ -165,7 +191,9 @@ impl Editor {
     }
 
     pub fn redo(&mut self) -> bool {
-        let Some(s) = self.redo.pop() else { return false };
+        let Some(s) = self.redo.pop() else {
+            return false;
+        };
         self.undo.push(self.snap());
         (self.chars, self.cursor, self.anchor) = (s.chars, s.cursor, s.anchor);
         self.last = Kind::Other;
@@ -193,7 +221,12 @@ impl Editor {
 
     /// Insert text (paste or typed), replacing the selection.
     pub fn insert_str(&mut self, s: &str) {
-        let clean: Vec<char> = s.replace("\r\n", "\n").replace('\r', "\n").chars().filter(|c| !c.is_control() || matches!(*c, '\n' | '\t')).collect();
+        let clean: Vec<char> = s
+            .replace("\r\n", "\n")
+            .replace('\r', "\n")
+            .chars()
+            .filter(|c| !c.is_control() || matches!(*c, '\n' | '\t'))
+            .collect();
         if clean.is_empty() && !self.has_selection() {
             return;
         }
@@ -209,7 +242,11 @@ impl Editor {
     /// Type one character, with bracket/quote pairing.
     pub fn type_char(&mut self, c: char) {
         // Typing over a selection replaces text, so it must be its own undo step (undo restores the selection).
-        let kind = if is_word(c) && !self.has_selection() { Kind::Typing } else { Kind::Other };
+        let kind = if is_word(c) && !self.has_selection() {
+            Kind::Typing
+        } else {
+            Kind::Other
+        };
         if self.has_selection() {
             if let Some(close) = closer(c) {
                 // Wrap the selection.
@@ -225,7 +262,10 @@ impl Editor {
             }
         }
         // Typing a closer that is already next: just step over it.
-        if matches!(c, ')' | ']' | '}' | '\'' | '"') && !self.has_selection() && self.peek(self.cursor) == Some(c) {
+        if matches!(c, ')' | ']' | '}' | '\'' | '"')
+            && !self.has_selection()
+            && self.peek(self.cursor) == Some(c)
+        {
             self.cursor += 1;
             self.anchor = self.cursor;
             self.goal_col = None;
@@ -233,7 +273,11 @@ impl Editor {
         }
         self.checkpoint(kind);
         self.delete_selection();
-        let prev = if self.cursor > 0 { self.peek(self.cursor - 1) } else { None };
+        let prev = if self.cursor > 0 {
+            self.peek(self.cursor - 1)
+        } else {
+            None
+        };
         let next = self.peek(self.cursor);
         if let Some(close) = closer(c) {
             let quote = c == '\'' || c == '"';
@@ -261,7 +305,11 @@ impl Editor {
         self.checkpoint(Kind::Other);
         self.delete_selection();
         let indent = self.indent_of(self.cursor);
-        let before = if self.cursor > 0 { self.peek(self.cursor - 1) } else { None };
+        let before = if self.cursor > 0 {
+            self.peek(self.cursor - 1)
+        } else {
+            None
+        };
         let after = self.peek(self.cursor);
         let mut ins = format!("\n{indent}");
         let mut back = 0;
@@ -303,7 +351,11 @@ impl Editor {
         let start = self.line_start(c);
         if !by_word && c - start > 0 && self.chars[start..c].iter().all(|x| *x == ' ') {
             let col = c - start;
-            let drop = if col.is_multiple_of(INDENT.len()) { INDENT.len() } else { col % INDENT.len() };
+            let drop = if col.is_multiple_of(INDENT.len()) {
+                INDENT.len()
+            } else {
+                col % INDENT.len()
+            };
             self.replace(c - drop, c, &[]);
             return;
         }
@@ -369,7 +421,11 @@ impl Editor {
             let (a, _) = self.selection();
             return self.move_to(a, false);
         }
-        let to = if word { self.word_left(self.cursor) } else { self.cursor.saturating_sub(1) };
+        let to = if word {
+            self.word_left(self.cursor)
+        } else {
+            self.cursor.saturating_sub(1)
+        };
         self.move_to(to, extend);
     }
 
@@ -379,7 +435,11 @@ impl Editor {
             let (_, b) = self.selection();
             return self.move_to(b, false);
         }
-        let to = if word { self.word_right(self.cursor) } else { self.cursor + 1 };
+        let to = if word {
+            self.word_right(self.cursor)
+        } else {
+            self.cursor + 1
+        };
         self.move_to(to, extend);
     }
 
@@ -413,7 +473,11 @@ impl Editor {
 
     pub fn end(&mut self, doc: bool, extend: bool) {
         self.goal_col = None;
-        let to = if doc { self.chars.len() } else { self.line_end(self.cursor) };
+        let to = if doc {
+            self.chars.len()
+        } else {
+            self.line_end(self.cursor)
+        };
         self.move_to(to, extend);
     }
 
@@ -478,7 +542,9 @@ impl Editor {
             }
         }
         self.chars = out.join("\n").chars().collect();
-        let fix = |chars: &Self, line: usize, col: usize, d: isize| chars.pos_at(line, (col as isize + d).max(0) as usize);
+        let fix = |chars: &Self, line: usize, col: usize, d: isize| {
+            chars.pos_at(line, (col as isize + d).max(0) as usize)
+        };
         let (cd, ad) = (delta[cl], delta[al]);
         let (c, a) = (fix(self, cl, cc, cd), fix(self, al, ac, ad));
         self.cursor = c;
@@ -493,13 +559,23 @@ impl Editor {
             let pad = INDENT.len() - col % INDENT.len();
             return self.insert_str(&" ".repeat(pad));
         }
-        self.map_lines(l0, l1, |l| if l.is_empty() { String::new() } else { format!("{INDENT}{l}") });
+        self.map_lines(l0, l1, |l| {
+            if l.is_empty() {
+                String::new()
+            } else {
+                format!("{INDENT}{l}")
+            }
+        });
     }
 
     pub fn dedent(&mut self) {
         let (l0, l1) = self.line_range();
         self.map_lines(l0, l1, |l| {
-            let n = l.chars().take(INDENT.len()).take_while(|c| *c == ' ').count();
+            let n = l
+                .chars()
+                .take(INDENT.len())
+                .take_while(|c| *c == ' ')
+                .count();
             l.chars().skip(n).collect()
         });
     }
@@ -508,9 +584,16 @@ impl Editor {
         let (l0, l1) = self.line_range();
         let text = self.text();
         let lines: Vec<&str> = text.split('\n').collect();
-        let body: Vec<&&str> = lines[l0..=l1].iter().filter(|l| !l.trim().is_empty()).collect();
+        let body: Vec<&&str> = lines[l0..=l1]
+            .iter()
+            .filter(|l| !l.trim().is_empty())
+            .collect();
         let all = !body.is_empty() && body.iter().all(|l| l.trim_start().starts_with("--"));
-        let min_indent = body.iter().map(|l| l.chars().take_while(|c| *c == ' ').count()).min().unwrap_or(0);
+        let min_indent = body
+            .iter()
+            .map(|l| l.chars().take_while(|c| *c == ' ').count())
+            .min()
+            .unwrap_or(0);
         self.map_lines(l0, l1, move |l| {
             if l.trim().is_empty() {
                 return l.to_string();
@@ -548,7 +631,10 @@ impl Editor {
     /// Apply a key. `paste` is the clipboard text when the key is Ctrl/Cmd+V.
     pub fn key(&mut self, k: &Key, paste: Option<String>) -> Out {
         let ext = k.shift;
-        let mut out = Out { handled: true, clipboard: None };
+        let mut out = Out {
+            handled: true,
+            clipboard: None,
+        };
         if k.ctrl && !k.alt {
             match k.name {
                 "a" => self.select_all(),
@@ -631,13 +717,31 @@ mod tests {
     }
 
     fn press(e: &mut Editor, name: &str, ctrl: bool, shift: bool) {
-        e.key(&Key { name, ch: None, ctrl, shift, alt: false }, None);
+        e.key(
+            &Key {
+                name,
+                ch: None,
+                ctrl,
+                shift,
+                alt: false,
+            },
+            None,
+        );
     }
 
     fn typ(e: &mut Editor, s: &str) {
         for c in s.chars() {
             let t = c.to_string();
-            e.key(&Key { name: "x", ch: Some(&t), ctrl: false, shift: false, alt: false }, None);
+            e.key(
+                &Key {
+                    name: "x",
+                    ch: Some(&t),
+                    ctrl: false,
+                    shift: false,
+                    alt: false,
+                },
+                None,
+            );
         }
     }
 
@@ -711,7 +815,11 @@ mod tests {
         e.undo();
         assert_eq!(e.text(), "x", "the continuation is undone first");
         e.undo();
-        assert_eq!(e.text(), "hello world", "undo restores the replaced selection");
+        assert_eq!(
+            e.text(),
+            "hello world",
+            "undo restores the replaced selection"
+        );
         e.redo();
         assert_eq!(e.text(), "x");
     }
@@ -818,10 +926,28 @@ mod tests {
         let mut e = ed("hello world");
         e.click(0, false);
         e.move_right(true, true);
-        let out = e.key(&Key { name: "x", ch: None, ctrl: true, shift: false, alt: false }, None);
+        let out = e.key(
+            &Key {
+                name: "x",
+                ch: None,
+                ctrl: true,
+                shift: false,
+                alt: false,
+            },
+            None,
+        );
         assert_eq!(out.clipboard.as_deref(), Some("hello"));
         assert_eq!(e.text(), " world");
-        let out = e.key(&Key { name: "v", ch: None, ctrl: true, shift: false, alt: false }, Some("a\r\nb".into()));
+        let out = e.key(
+            &Key {
+                name: "v",
+                ch: None,
+                ctrl: true,
+                shift: false,
+                alt: false,
+            },
+            Some("a\r\nb".into()),
+        );
         assert!(out.handled);
         assert_eq!(e.text(), "a\nb world");
     }

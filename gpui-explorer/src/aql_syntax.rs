@@ -24,14 +24,153 @@ pub enum Tok {
 }
 
 const KEYWORDS: &[&str] = &[
-    "SELECT", "FROM", "CONTAINS", "WHERE", "ORDER", "BY", "GROUP", "HAVING", "LIMIT", "OFFSET", "AS", "DISTINCT", "TOP", "AND", "OR", "NOT", "LIKE", "MATCHES", "EXISTS", "IN", "ASC", "DESC", "ASCENDING", "DESCENDING", "TRUE", "FALSE", "NULL", "UNION", "BETWEEN", "IS", "VERSION", "LATEST_VERSION", "ALL_VERSIONS",
+    "SELECT",
+    "FROM",
+    "CONTAINS",
+    "WHERE",
+    "ORDER",
+    "BY",
+    "GROUP",
+    "HAVING",
+    "LIMIT",
+    "OFFSET",
+    "AS",
+    "DISTINCT",
+    "TOP",
+    "AND",
+    "OR",
+    "NOT",
+    "LIKE",
+    "MATCHES",
+    "EXISTS",
+    "IN",
+    "ASC",
+    "DESC",
+    "ASCENDING",
+    "DESCENDING",
+    "TRUE",
+    "FALSE",
+    "NULL",
+    "UNION",
+    "BETWEEN",
+    "IS",
+    "VERSION",
+    "LATEST_VERSION",
+    "ALL_VERSIONS",
 ];
-const FUNCTIONS: &[&str] = &["COUNT", "SUM", "MIN", "MAX", "AVG", "LENGTH", "CONTAINS", "POSITION", "SUBSTRING", "CONCAT", "CONCAT_WS", "ABS", "MOD", "CEIL", "FLOOR", "ROUND", "LOWER", "UPPER", "TRIM", "NOW", "CURRENT_DATE", "CURRENT_TIME", "CURRENT_DATE_TIME", "CURRENT_DATETIME", "TO_DATE", "TO_TIMESTAMP", "TO_STRING", "COALESCE", "REPLACE", "SQRT", "EXP", "LOG"];
+const FUNCTIONS: &[&str] = &[
+    "COUNT",
+    "SUM",
+    "MIN",
+    "MAX",
+    "AVG",
+    "LENGTH",
+    "CONTAINS",
+    "POSITION",
+    "SUBSTRING",
+    "CONCAT",
+    "CONCAT_WS",
+    "ABS",
+    "MOD",
+    "CEIL",
+    "FLOOR",
+    "ROUND",
+    "LOWER",
+    "UPPER",
+    "TRIM",
+    "NOW",
+    "CURRENT_DATE",
+    "CURRENT_TIME",
+    "CURRENT_DATE_TIME",
+    "CURRENT_DATETIME",
+    "TO_DATE",
+    "TO_TIMESTAMP",
+    "TO_STRING",
+    "COALESCE",
+    "REPLACE",
+    "SQRT",
+    "EXP",
+    "LOG",
+];
 const TYPES: &[&str] = &[
-    "EHR", "EHR_STATUS", "EHR_ACCESS", "COMPOSITION", "FOLDER", "CONTRIBUTION", "VERSIONED_OBJECT", "VERSIONED_COMPOSITION", "VERSIONED_EHR_STATUS", "VERSIONED_FOLDER", "VERSIONED_EHR_ACCESS", "SECTION", "ADMIN_ENTRY", "OBSERVATION", "EVALUATION", "INSTRUCTION", "ACTION", "ACTIVITY", "GENERIC_ENTRY", "CLUSTER", "ELEMENT", "HISTORY", "EVENT", "POINT_EVENT", "INTERVAL_EVENT", "ITEM_TREE", "ITEM_LIST", "ITEM_SINGLE", "ITEM_TABLE", "PARTY_IDENTIFIED", "PARTICIPATION", "DV_TEXT", "DV_CODED_TEXT", "DV_QUANTITY", "DV_COUNT", "DV_DATE_TIME", "DV_DATE", "DV_TIME", "DV_BOOLEAN", "DV_IDENTIFIER", "DV_ORDINAL", "DV_DURATION", "DV_PROPORTION",
+    "EHR",
+    "EHR_STATUS",
+    "EHR_ACCESS",
+    "COMPOSITION",
+    "FOLDER",
+    "CONTRIBUTION",
+    "VERSIONED_OBJECT",
+    "VERSIONED_COMPOSITION",
+    "VERSIONED_EHR_STATUS",
+    "VERSIONED_FOLDER",
+    "VERSIONED_EHR_ACCESS",
+    "SECTION",
+    "ADMIN_ENTRY",
+    "OBSERVATION",
+    "EVALUATION",
+    "INSTRUCTION",
+    "ACTION",
+    "ACTIVITY",
+    "GENERIC_ENTRY",
+    "CLUSTER",
+    "ELEMENT",
+    "HISTORY",
+    "EVENT",
+    "POINT_EVENT",
+    "INTERVAL_EVENT",
+    "ITEM_TREE",
+    "ITEM_LIST",
+    "ITEM_SINGLE",
+    "ITEM_TABLE",
+    "PARTY_IDENTIFIED",
+    "PARTICIPATION",
+    "DV_TEXT",
+    "DV_CODED_TEXT",
+    "DV_QUANTITY",
+    "DV_COUNT",
+    "DV_DATE_TIME",
+    "DV_DATE",
+    "DV_TIME",
+    "DV_BOOLEAN",
+    "DV_IDENTIFIER",
+    "DV_ORDINAL",
+    "DV_DURATION",
+    "DV_PROPORTION",
 ];
 
-pub const COMPLETIONS: &[&str] = &["SELECT", "DISTINCT", "TOP", "FROM", "EHR", "CONTAINS", "COMPOSITION", "OBSERVATION", "EVALUATION", "INSTRUCTION", "ACTION", "CLUSTER", "ELEMENT", "WHERE", "AND", "OR", "NOT", "LIKE", "MATCHES", "EXISTS", "ORDER BY", "ASC", "DESC", "LIMIT", "OFFSET", "AS", "COUNT", "MIN", "MAX", "AVG", "SUM"];
+pub const COMPLETIONS: &[&str] = &[
+    "SELECT",
+    "DISTINCT",
+    "TOP",
+    "FROM",
+    "EHR",
+    "CONTAINS",
+    "COMPOSITION",
+    "OBSERVATION",
+    "EVALUATION",
+    "INSTRUCTION",
+    "ACTION",
+    "CLUSTER",
+    "ELEMENT",
+    "WHERE",
+    "AND",
+    "OR",
+    "NOT",
+    "LIKE",
+    "MATCHES",
+    "EXISTS",
+    "ORDER BY",
+    "ASC",
+    "DESC",
+    "LIMIT",
+    "OFFSET",
+    "AS",
+    "COUNT",
+    "MIN",
+    "MAX",
+    "AVG",
+    "SUM",
+];
 
 fn is_ident_start(c: char) -> bool {
     c.is_alphabetic() || c == '_'
@@ -94,8 +233,16 @@ fn scan_bracket(c: &[char], mut i: usize) -> usize {
 
 /// Path starting at `/`: runs to whitespace or a delimiter, predicates included.
 fn scan_path(c: &[char], mut i: usize) -> usize {
-    while i < c.len() && !c[i].is_whitespace() && !matches!(c[i], ',' | ')' | '(' | '=' | '<' | '>' | '!') && !(c[i] == '-' && c.get(i + 1) == Some(&'-')) {
-        i = if c[i] == '[' { scan_bracket(c, i) } else { i + 1 };
+    while i < c.len()
+        && !c[i].is_whitespace()
+        && !matches!(c[i], ',' | ')' | '(' | '=' | '<' | '>' | '!')
+        && !(c[i] == '-' && c.get(i + 1) == Some(&'-'))
+    {
+        i = if c[i] == '[' {
+            scan_bracket(c, i)
+        } else {
+            i + 1
+        };
     }
     i
 }
@@ -124,9 +271,15 @@ fn next_token(c: &[char], i: usize, prev_kw: &mut Option<String>) -> (usize, Tok
         '[' => (scan_bracket(c, i), Tok::Archetype),
         '$' if next.is_some_and(is_ident_start) => (scan_while(c, i + 1, is_ident), Tok::Param),
         '/' => (scan_path(c, i), Tok::Path),
-        '=' | '<' | '>' | '!' | '+' | '*' | '%' => (scan_while(c, i + 1, |x| matches!(x, '=' | '>')), Tok::Operator),
+        '=' | '<' | '>' | '!' | '+' | '*' | '%' => (
+            scan_while(c, i + 1, |x| matches!(x, '=' | '>')),
+            Tok::Operator,
+        ),
         '(' | ')' | ',' | ';' | '{' | '}' => (i + 1, Tok::Punct),
-        _ if ch.is_ascii_digit() || (ch == '.' && next.is_some_and(|x| x.is_ascii_digit())) => (scan_while(c, i, |x| x.is_ascii_digit() || x == '.'), Tok::Number),
+        _ if ch.is_ascii_digit() || (ch == '.' && next.is_some_and(|x| x.is_ascii_digit())) => (
+            scan_while(c, i, |x| x.is_ascii_digit() || x == '.'),
+            Tok::Number,
+        ),
         _ if is_ident_start(ch) => {
             let end = scan_while(c, i, is_ident);
             let word: String = c[i..end].iter().collect();
@@ -157,7 +310,9 @@ pub fn tokenize_line(line: &str, prev_kw: &mut Option<String>) -> Vec<(Range<usi
 /// Tokenize the whole text, one Vec per line.
 pub fn tokenize(text: &str) -> Vec<Vec<(Range<usize>, Tok)>> {
     let mut kw = None;
-    text.split('\n').map(|l| tokenize_line(l, &mut kw)).collect()
+    text.split('\n')
+        .map(|l| tokenize_line(l, &mut kw))
+        .collect()
 }
 
 /// Rewrite a query in a consistent layout: upper-case keywords, each major clause on its own line,
@@ -195,11 +350,20 @@ fn layout_clauses(text: &str) -> String {
         let mut cur = String::new();
         for (r, k) in toks {
             let piece: String = chars[r].iter().collect();
-            let break_before = k == Tok::Keyword && matches!(piece.as_str(), "FROM" | "WHERE" | "LIMIT" | "OFFSET" | "GROUP" | "HAVING") || (k == Tok::Keyword && piece == "ORDER");
+            let break_before = k == Tok::Keyword
+                && matches!(
+                    piece.as_str(),
+                    "FROM" | "WHERE" | "LIMIT" | "OFFSET" | "GROUP" | "HAVING"
+                )
+                || (k == Tok::Keyword && piece == "ORDER");
             let contains = k == Tok::Keyword && piece == "CONTAINS";
             if (break_before || contains) && !cur.trim().is_empty() {
                 res.push(cur.trim_end().to_string());
-                cur = if contains { "  ".to_string() } else { String::new() };
+                cur = if contains {
+                    "  ".to_string()
+                } else {
+                    String::new()
+                };
             }
             if cur.is_empty() && k == Tok::Plain && piece.trim().is_empty() {
                 continue;
@@ -217,7 +381,11 @@ fn layout_clauses(text: &str) -> String {
 /// Word being typed immediately before `col` on `line` (for autocomplete).
 pub fn word_before(line: &str, col: usize) -> String {
     let chars: Vec<char> = line.chars().take(col).collect();
-    let start = chars.iter().rposition(|c| !is_ident(*c)).map(|i| i + 1).unwrap_or(0);
+    let start = chars
+        .iter()
+        .rposition(|c| !is_ident(*c))
+        .map(|i| i + 1)
+        .unwrap_or(0);
     chars[start..].iter().collect()
 }
 
@@ -227,7 +395,12 @@ pub fn suggest(prefix: &str) -> Vec<&'static str> {
         return vec![];
     }
     let p = prefix.to_ascii_uppercase();
-    COMPLETIONS.iter().copied().filter(|k| k.starts_with(&p) && *k != p).take(6).collect()
+    COMPLETIONS
+        .iter()
+        .copied()
+        .filter(|k| k.starts_with(&p) && *k != p)
+        .take(6)
+        .collect()
 }
 
 #[cfg(test)]
@@ -237,7 +410,11 @@ mod tests {
     fn kinds(line: &str) -> Vec<(String, Tok)> {
         let mut kw = None;
         let ch: Vec<char> = line.chars().collect();
-        tokenize_line(line, &mut kw).into_iter().filter(|(_, k)| *k != Tok::Plain).map(|(r, k)| (ch[r].iter().collect(), k)).collect()
+        tokenize_line(line, &mut kw)
+            .into_iter()
+            .filter(|(_, k)| *k != Tok::Plain)
+            .map(|(r, k)| (ch[r].iter().collect(), k))
+            .collect()
     }
 
     #[test]
@@ -251,10 +428,15 @@ mod tests {
     #[test]
     fn archetype_and_path() {
         let k = kinds("o/data[at0001]/events[at0006]/data/items[at0004]/value/magnitude AS sys");
-        assert!(k.iter().any(|(s, t)| s.starts_with("/data[at0001]") && *t == Tok::Path));
+        assert!(k
+            .iter()
+            .any(|(s, t)| s.starts_with("/data[at0001]") && *t == Tok::Path));
         let k = kinds("CONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.blood_pressure.v2]");
         assert!(k.contains(&("OBSERVATION".into(), Tok::Type)));
-        assert!(k.contains(&("[openEHR-EHR-OBSERVATION.blood_pressure.v2]".into(), Tok::Archetype)));
+        assert!(k.contains(&(
+            "[openEHR-EHR-OBSERVATION.blood_pressure.v2]".into(),
+            Tok::Archetype
+        )));
     }
 
     #[test]

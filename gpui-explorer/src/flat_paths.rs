@@ -3,15 +3,20 @@
 //! unit-tested; the rest is GPUI glue.
 
 use super::{
-    ibtn, is_inspector_shortcut, px, rgb, uniform_list, ClipboardItem, Context, Div, ElementId, Explorer, Field, FontWeight, InteractiveElement, KeyDownEvent, ParentElement, Range,
-    SharedString, StatefulInteractiveElement, Styled, UniformListScrollHandle, Window, div, BORDER, MONO, MUTED, PRIMARY, SURFACE, TEXT, TEXT2,
+    div, ibtn, is_inspector_shortcut, px, rgb, uniform_list, ClipboardItem, Context, Div,
+    ElementId, Explorer, Field, FontWeight, InteractiveElement, KeyDownEvent, ParentElement, Range,
+    SharedString, StatefulInteractiveElement, Styled, UniformListScrollHandle, Window, BORDER,
+    MONO, MUTED, PRIMARY, SURFACE, TEXT, TEXT2,
 };
 use serde_json::Value;
 use std::collections::HashMap;
 
 /// The sorted FLAT keys of a FLAT composition (empty when it is not an object).
 pub fn flat_keys(flat: &Value) -> Vec<String> {
-    let mut keys: Vec<String> = flat.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+    let mut keys: Vec<String> = flat
+        .as_object()
+        .map(|o| o.keys().cloned().collect())
+        .unwrap_or_default();
     keys.sort();
     keys
 }
@@ -19,34 +24,52 @@ pub fn flat_keys(flat: &Value) -> Vec<String> {
 /// Case-insensitive substring filter; the indices of the keys that match (all of them for an empty query).
 pub fn filter_indices(keys: &[String], query: &str) -> Vec<usize> {
     let q = query.trim().to_lowercase();
-    keys.iter().enumerate().filter(|(_, k)| q.is_empty() || k.to_lowercase().contains(&q)).map(|(i, _)| i).collect()
+    keys.iter()
+        .enumerate()
+        .filter(|(_, k)| q.is_empty() || k.to_lowercase().contains(&q))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// A node's field, camelCase first, then Better's snake_case.
 fn field<'a>(node: &'a Value, camel: &str, snake: &str) -> Option<&'a str> {
-    node.get(camel).or_else(|| node.get(snake)).and_then(Value::as_str)
+    node.get(camel)
+        .or_else(|| node.get(snake))
+        .and_then(Value::as_str)
 }
 
 /// The AQL path of the Web Template node a FLAT key writes to; `None` when the template has no such node (e.g. `ctx/…`).
 /// Occurrence indexes (`:0`) and attribute suffixes (`|magnitude`) are ignored. Port of `findByFlatPath`.
 pub fn aql_path_for(tree: &Value, flat_key: &str) -> Option<String> {
-    let mut segments = flat_key.split('|').next()?.split('/').map(|s| match s.rsplit_once(':') {
-        Some((head, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => head,
-        _ => s,
-    });
+    let mut segments = flat_key
+        .split('|')
+        .next()?
+        .split('/')
+        .map(|s| match s.rsplit_once(':') {
+            Some((head, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => head,
+            _ => s,
+        });
     if field(tree, "id", "id") != segments.next() {
         return None;
     }
     let mut node = tree;
     for seg in segments {
-        node = node.get("children")?.as_array()?.iter().find(|c| field(c, "id", "id") == Some(seg))?;
+        node = node
+            .get("children")?
+            .as_array()?
+            .iter()
+            .find(|c| field(c, "id", "id") == Some(seg))?;
     }
-    field(node, "aqlPath", "aql_path").filter(|p| !p.is_empty()).map(String::from)
+    field(node, "aqlPath", "aql_path")
+        .filter(|p| !p.is_empty())
+        .map(String::from)
 }
 
 /// `aql_path_for` for many keys.
 pub fn aql_paths(tree: &Value, keys: &[String]) -> HashMap<String, String> {
-    keys.iter().filter_map(|k| aql_path_for(tree, k).map(|p| (k.clone(), p))).collect()
+    keys.iter()
+        .filter_map(|k| aql_path_for(tree, k).map(|p| (k.clone(), p)))
+        .collect()
 }
 
 /// Panel state; reset whenever another composition is opened.
@@ -63,16 +86,33 @@ pub struct PathsUi {
 
 impl PathsUi {
     pub fn new() -> Self {
-        Self { open: false, filter: None, keys: Vec::new(), shown: Vec::new(), tree: None, aql: HashMap::new(), tpl_err: None, scroll: UniformListScrollHandle::new() }
+        Self {
+            open: false,
+            filter: None,
+            keys: Vec::new(),
+            shown: Vec::new(),
+            tree: None,
+            aql: HashMap::new(),
+            tpl_err: None,
+            scroll: UniformListScrollHandle::new(),
+        }
     }
 
     fn refilter(&mut self) {
-        let q = self.filter.as_ref().map(|f| f.text.clone()).unwrap_or_default();
+        let q = self
+            .filter
+            .as_ref()
+            .map(|f| f.text.clone())
+            .unwrap_or_default();
         self.shown = filter_indices(&self.keys, &q);
     }
 
     fn recompute(&mut self) {
-        self.aql = self.tree.as_ref().map(|t| aql_paths(t, &self.keys)).unwrap_or_default();
+        self.aql = self
+            .tree
+            .as_ref()
+            .map(|t| aql_paths(t, &self.keys))
+            .unwrap_or_default();
     }
 }
 
@@ -106,25 +146,38 @@ impl Explorer {
 
     /// The AQL paths need the composition's Web Template (one request per opened composition, only while the panel is open).
     pub fn load_paths_template(&mut self, cx: &mut Context<Self>) {
-        let Some(server) = self.server.clone() else { return };
+        let Some(server) = self.server.clone() else {
+            return;
+        };
         if !self.x.paths.open || self.x.paths.tree.is_some() {
             return;
         }
-        let Some(tpl) = self.comp_sel.and_then(|i| self.comps.get(i)).map(|c| c.template.to_string()).filter(|t| !t.is_empty()) else { return };
+        let Some(tpl) = self
+            .comp_sel
+            .and_then(|i| self.comps.get(i))
+            .map(|c| c.template.to_string())
+            .filter(|t| !t.is_empty())
+        else {
+            return;
+        };
         let req = self.comp_req;
-        self.spawn_net(cx, async move { server.web_template_tree(&tpl).await }, move |this, res, _cx| {
-            if this.comp_req != req {
-                return;
-            }
-            match res {
-                Ok(tree) => {
-                    this.x.paths.tree = Some(tree);
-                    this.x.paths.tpl_err = None;
-                    this.x.paths.recompute();
+        self.spawn_net(
+            cx,
+            async move { server.web_template_tree(&tpl).await },
+            move |this, res, _cx| {
+                if this.comp_req != req {
+                    return;
                 }
-                Err(e) => this.x.paths.tpl_err = Some(e.into()),
-            }
-        });
+                match res {
+                    Ok(tree) => {
+                        this.x.paths.tree = Some(tree);
+                        this.x.paths.tpl_err = None;
+                        this.x.paths.recompute();
+                    }
+                    Err(e) => this.x.paths.tpl_err = Some(e.into()),
+                }
+            },
+        );
     }
 
     fn paths_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -133,7 +186,15 @@ impl Explorer {
             return;
         }
         let paste = Self::paste_for(ks, cx);
-        let Some(f) = self.x.paths.filter.as_mut().filter(|f| f.focus.is_focused(window)) else { return };
+        let Some(f) = self
+            .x
+            .paths
+            .filter
+            .as_mut()
+            .filter(|f| f.focus.is_focused(window))
+        else {
+            return;
+        };
         if ks.key == "escape" {
             f.text.clear();
             f.cursor = 0;
@@ -146,10 +207,20 @@ impl Explorer {
     }
 
     pub fn paths_button(&self, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-        ibtn("comp-paths", "paths", if self.x.paths.open { "Hide paths" } else { "Show paths" }, self.x.paths.open, cx.listener(|this, _, _, cx| {
-            this.toggle_paths(cx);
-            cx.notify();
-        }))
+        ibtn(
+            "comp-paths",
+            "paths",
+            if self.x.paths.open {
+                "Hide paths"
+            } else {
+                "Show paths"
+            },
+            self.x.paths.open,
+            cx.listener(|this, _, _, cx| {
+                this.toggle_paths(cx);
+                cx.notify();
+            }),
+        )
     }
 
     fn copy_path(&mut self, text: String, what: &str, cx: &mut Context<Self>) {
@@ -172,14 +243,44 @@ impl Explorer {
                         let key = this.x.paths.keys[this.x.paths.shown[row]].clone();
                         let aql = this.x.paths.aql.get(&key).cloned();
                         let (k2, a2) = (key.clone(), aql.clone());
-                        let mut item = div().id(("flat-path", row)).w_full().h(px(46.)).px_3().py_1().flex().flex_col().justify_center().border_b_1().border_color(rgb(BORDER)).cursor_pointer().hover(|s| s.bg(rgb(super::SURFACE_HOVER)))
+                        let mut item = div()
+                            .id(("flat-path", row))
+                            .w_full()
+                            .h(px(46.))
+                            .px_3()
+                            .py_1()
+                            .flex()
+                            .flex_col()
+                            .justify_center()
+                            .border_b_1()
+                            .border_color(rgb(BORDER))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(rgb(super::SURFACE_HOVER)))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.copy_path(k2.clone(), "FLAT path", cx);
                                 cx.notify();
                             }))
-                            .child(div().text_size(px(11.)).font_family(MONO).text_color(rgb(TEXT)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(key));
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .font_family(MONO)
+                                    .text_color(rgb(TEXT))
+                                    .whitespace_nowrap()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .child(key),
+                            );
                         if let Some(a) = a2 {
-                            item = item.child(div().text_size(px(10.)).font_family(MONO).text_color(rgb(TEXT2)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(format!("AQL {a}")));
+                            item = item.child(
+                                div()
+                                    .text_size(px(10.))
+                                    .font_family(MONO)
+                                    .text_color(rgb(TEXT2))
+                                    .whitespace_nowrap()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .child(format!("AQL {a}")),
+                            );
                         }
                         item
                     })
@@ -193,14 +294,64 @@ impl Explorer {
             (Some(e), _, _) => format!("AQL paths unavailable: {e}"),
             (None, false, _) => "AQL paths need a server (no demo template).".to_string(),
             (None, true, false) => "Loading the Web Template for the AQL paths…".to_string(),
-            _ => format!("{} of {} keys · click a row to copy its FLAT path", p.shown.len(), p.keys.len()),
+            _ => format!(
+                "{} of {} keys · click a row to copy its FLAT path",
+                p.shown.len(),
+                p.keys.len()
+            ),
         };
         Some(
-            div().w(px(380.)).flex_none().flex().flex_col().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden()
-                .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.paths_key(ev, window, cx)))
-                .child(div().px_3().py_2().flex().items_center().justify_between().child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child("FLAT paths")).child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(p.keys.len().to_string())))
-                .children(p.filter.as_ref().map(|f| div().px_2().pb_2().child(Self::input_box(f, ElementId::from("flat-path-filter"), window))))
-                .child(div().px_3().pb_1().text_size(px(11.)).text_color(rgb(MUTED)).child(note))
+            div()
+                .w(px(380.))
+                .flex_none()
+                .flex()
+                .flex_col()
+                .rounded(px(6.))
+                .border_1()
+                .border_color(rgb(BORDER))
+                .bg(rgb(SURFACE))
+                .overflow_hidden()
+                .on_key_down(
+                    cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                        this.paths_key(ev, window, cx)
+                    }),
+                )
+                .child(
+                    div()
+                        .px_3()
+                        .py_2()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(PRIMARY))
+                                .child("FLAT paths"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(rgb(MUTED))
+                                .child(p.keys.len().to_string()),
+                        ),
+                )
+                .children(p.filter.as_ref().map(|f| {
+                    div().px_2().pb_2().child(Self::input_box(
+                        f,
+                        ElementId::from("flat-path-filter"),
+                        window,
+                    ))
+                }))
+                .child(
+                    div()
+                        .px_3()
+                        .pb_1()
+                        .text_size(px(11.))
+                        .text_color(rgb(MUTED))
+                        .child(note),
+                )
                 .child(list),
         )
     }
@@ -220,13 +371,20 @@ mod tests {
 
     #[test]
     fn flat_keys_are_sorted() {
-        assert_eq!(flat_keys(&json!({ "b": 1, "a": 2, "c": 3 })), vec!["a", "b", "c"]);
+        assert_eq!(
+            flat_keys(&json!({ "b": 1, "a": 2, "c": 3 })),
+            vec!["a", "b", "c"]
+        );
         assert!(flat_keys(&json!([1])).is_empty());
     }
 
     #[test]
     fn filters_case_insensitively() {
-        let k = vec!["Vital/Systolic".to_string(), "vital/diastolic".to_string(), "ctx/language".to_string()];
+        let k = vec![
+            "Vital/Systolic".to_string(),
+            "vital/diastolic".to_string(),
+            "ctx/language".to_string(),
+        ];
         assert_eq!(filter_indices(&k, ""), vec![0, 1, 2]);
         assert_eq!(filter_indices(&k, "SYSTOLIC"), vec![0]);
         assert_eq!(filter_indices(&k, " vital "), vec![0, 1]);
@@ -236,10 +394,19 @@ mod tests {
     #[test]
     fn resolves_flat_keys_to_aql_paths() {
         let t = tree();
-        assert_eq!(aql_path_for(&t, "vital_signs/context/start_time").as_deref(), Some("/context/start_time"));
+        assert_eq!(
+            aql_path_for(&t, "vital_signs/context/start_time").as_deref(),
+            Some("/context/start_time")
+        );
         // `:0` occurrence indexes and `|attribute` suffixes are ignored.
-        assert_eq!(aql_path_for(&t, "vital_signs/vital_signs:0/systolic:1|magnitude").as_deref(), Some("/content[x]/data/events/data/items[at0004]/value"));
-        assert_eq!(aql_path_for(&t, "vital_signs/vital_signs").as_deref(), Some("/content[openEHR-EHR-OBSERVATION.vital_signs.v2]"));
+        assert_eq!(
+            aql_path_for(&t, "vital_signs/vital_signs:0/systolic:1|magnitude").as_deref(),
+            Some("/content[x]/data/events/data/items[at0004]/value")
+        );
+        assert_eq!(
+            aql_path_for(&t, "vital_signs/vital_signs").as_deref(),
+            Some("/content[openEHR-EHR-OBSERVATION.vital_signs.v2]")
+        );
     }
 
     #[test]
@@ -259,7 +426,10 @@ mod tests {
 
     #[test]
     fn maps_many_keys() {
-        let keys = vec!["vital_signs/context/start_time".to_string(), "ctx/language".to_string()];
+        let keys = vec![
+            "vital_signs/context/start_time".to_string(),
+            "ctx/language".to_string(),
+        ];
         let m = aql_paths(&tree(), &keys);
         assert_eq!(m.len(), 1);
         assert_eq!(m["vital_signs/context/start_time"], "/context/start_time");

@@ -38,14 +38,26 @@ pub struct LogEntry {
 impl LogEntry {
     /// A copy without the (possibly megabytes large) bodies, for rendering metadata.
     pub fn without_bodies(&self) -> LogEntry {
-        LogEntry { request_body: None, response_body: None, ..self.clone() }
+        LogEntry {
+            request_body: None,
+            response_body: None,
+            ..self.clone()
+        }
     }
 }
 
-pub fn redact_headers(headers: impl IntoIterator<Item = (String, String)>) -> Vec<(String, String)> {
+pub fn redact_headers(
+    headers: impl IntoIterator<Item = (String, String)>,
+) -> Vec<(String, String)> {
     let mut v: Vec<(String, String)> = headers
         .into_iter()
-        .map(|(k, val)| if SENSITIVE_HEADERS.contains(&k.to_lowercase().as_str()) { (k, "[REDACTED]".to_string()) } else { (k, val) })
+        .map(|(k, val)| {
+            if SENSITIVE_HEADERS.contains(&k.to_lowercase().as_str()) {
+                (k, "[REDACTED]".to_string())
+            } else {
+                (k, val)
+            }
+        })
         .collect();
     v.sort_by(|a, b| a.0.cmp(&b.0));
     v
@@ -86,7 +98,10 @@ pub fn next_id() -> u64 {
 }
 
 pub fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 // ---- the log ---------------------------------------------------------------------------------------
@@ -134,7 +149,9 @@ impl Log {
 
     /// True when the newest request failed or returned >= 400 (drives the red dot on the collapsed header).
     pub fn has_errors(&self) -> bool {
-        self.entries.first().is_some_and(|e| e.state == State::Failed || e.status >= 400)
+        self.entries
+            .first()
+            .is_some_and(|e| e.state == State::Failed || e.status >= 400)
     }
 
     pub fn filtered(&self, f: &Filter) -> Vec<usize> {
@@ -204,7 +221,9 @@ pub fn status_label(e: &LogEntry) -> String {
     match e.state {
         State::Pending => "Pending".to_string(),
         State::Failed => "Failed".to_string(),
-        State::Complete => format!("{} {}", e.status, status_text(e.status)).trim().to_string(),
+        State::Complete => format!("{} {}", e.status, status_text(e.status))
+            .trim()
+            .to_string(),
     }
 }
 
@@ -233,7 +252,13 @@ pub fn iso8601(ms: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z", rem / 3600, rem % 3600 / 60, rem % 60, ms % 1000)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60,
+        ms % 1000
+    )
 }
 
 pub fn format_size(bytes: usize) -> String {
@@ -245,7 +270,10 @@ pub fn format_size(bytes: usize) -> String {
 }
 
 pub fn header_value<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+    headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
 }
 
 /// Body as display lines: pretty-printed when it parses as JSON (and `pretty`), otherwise the raw text.
@@ -265,13 +293,38 @@ mod tests {
     use super::*;
 
     fn entry(id: u64, method: &str, url: &str, status: u16, state: State) -> LogEntry {
-        LogEntry { id, timestamp_ms: 0, method: method.into(), url: url.into(), request_headers: vec![], request_body: None, status, response_headers: vec![], response_body: None, duration_ms: 0, body_truncated: false, state, error: None }
+        LogEntry {
+            id,
+            timestamp_ms: 0,
+            method: method.into(),
+            url: url.into(),
+            request_headers: vec![],
+            request_body: None,
+            status,
+            response_headers: vec![],
+            response_body: None,
+            duration_ms: 0,
+            body_truncated: false,
+            state,
+            error: None,
+        }
     }
 
     #[test]
     fn redacts_sensitive_headers_case_insensitively() {
-        let h = redact_headers([("Authorization".to_string(), "Basic abc".to_string()), ("accept".to_string(), "json".to_string()), ("Set-Cookie".to_string(), "x".to_string())]);
-        assert_eq!(h, vec![("Authorization".into(), "[REDACTED]".into()), ("Set-Cookie".into(), "[REDACTED]".into()), ("accept".into(), "json".into())]);
+        let h = redact_headers([
+            ("Authorization".to_string(), "Basic abc".to_string()),
+            ("accept".to_string(), "json".to_string()),
+            ("Set-Cookie".to_string(), "x".to_string()),
+        ]);
+        assert_eq!(
+            h,
+            vec![
+                ("Authorization".into(), "[REDACTED]".into()),
+                ("Set-Cookie".into(), "[REDACTED]".into()),
+                ("accept".into(), "json".into())
+            ]
+        );
     }
 
     #[test]
@@ -296,7 +349,11 @@ mod tests {
         assert_eq!(log.entries[1].status, 200);
         log.upsert(entry(1, "GET", "http://h/a", 0, State::Pending));
         assert_eq!(log.entries[1].state, State::Complete);
-        assert_eq!(log.selected, Some(2), "updates must not steal the selection");
+        assert_eq!(
+            log.selected,
+            Some(2),
+            "updates must not steal the selection"
+        );
     }
 
     #[test]
@@ -312,15 +369,35 @@ mod tests {
     #[test]
     fn filters_by_text_method_and_class() {
         let mut log = Log::default();
-        log.upsert(entry(1, "GET", "http://h/rest/openehr/v1/ehr/abc?x=1", 200, State::Complete));
-        log.upsert(entry(2, "POST", "http://h/rest/openehr/v1/query/aql", 400, State::Complete));
+        log.upsert(entry(
+            1,
+            "GET",
+            "http://h/rest/openehr/v1/ehr/abc?x=1",
+            200,
+            State::Complete,
+        ));
+        log.upsert(entry(
+            2,
+            "POST",
+            "http://h/rest/openehr/v1/query/aql",
+            400,
+            State::Complete,
+        ));
         log.upsert(entry(3, "GET", "http://h/rest/status", 0, State::Failed));
-        let f = |text: &str, m: &[&str], c: &[&str]| Filter { text: text.into(), methods: m.iter().map(|s| s.to_string()).collect(), classes: c.iter().map(|s| s.to_string()).collect() };
+        let f = |text: &str, m: &[&str], c: &[&str]| Filter {
+            text: text.into(),
+            methods: m.iter().map(|s| s.to_string()).collect(),
+            classes: c.iter().map(|s| s.to_string()).collect(),
+        };
         assert_eq!(log.filtered(&f("", &[], &[])).len(), 3);
         assert_eq!(log.filtered(&f("AQL", &[], &[])), vec![1]);
         assert_eq!(log.filtered(&f("", &["GET"], &[])), vec![0, 2]);
         assert_eq!(log.filtered(&f("", &[], &["4xx", "failed"])), vec![0, 1]);
-        assert_eq!(log.filtered(&f("abc", &[], &[])).len(), 1, "query string is not searched but path is");
+        assert_eq!(
+            log.filtered(&f("abc", &[], &[])).len(),
+            1,
+            "query string is not searched but path is"
+        );
         assert!(log.has_errors());
     }
 
@@ -348,9 +425,18 @@ mod tests {
 
     #[test]
     fn labels_and_sizes() {
-        assert_eq!(status_label(&entry(1, "GET", "u", 404, State::Complete)), "404 Not Found");
-        assert_eq!(status_label(&entry(1, "GET", "u", 299, State::Complete)), "299");
-        assert_eq!(status_label(&entry(1, "GET", "u", 0, State::Failed)), "Failed");
+        assert_eq!(
+            status_label(&entry(1, "GET", "u", 404, State::Complete)),
+            "404 Not Found"
+        );
+        assert_eq!(
+            status_label(&entry(1, "GET", "u", 299, State::Complete)),
+            "299"
+        );
+        assert_eq!(
+            status_label(&entry(1, "GET", "u", 0, State::Failed)),
+            "Failed"
+        );
         assert_eq!(format_size(512), "512 B");
         assert_eq!(format_size(1536), "1.5 KB");
     }

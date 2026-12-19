@@ -3,8 +3,9 @@
 //! Inspector and carry none of the CDR's credentials.
 
 use super::{
-    btn, is_inspector_shortcut, px, rgb, Context, Div, ElementId, Explorer, Field, FontWeight, InteractiveElement, KeyDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window,
-    div, BORDER, MONO, MUTED, PRIMARY, SURFACE, SURFACE_HOVER, TEXT, TEXT2,
+    btn, div, is_inspector_shortcut, px, rgb, Context, Div, ElementId, Explorer, Field, FontWeight,
+    InteractiveElement, KeyDownEvent, ParentElement, SharedString, StatefulInteractiveElement,
+    Styled, Window, BORDER, MONO, MUTED, PRIMARY, SURFACE, SURFACE_HOVER, TEXT, TEXT2,
 };
 use crate::net;
 use crate::terminology::{self as tx, CodeDescription, Expansion, Validation};
@@ -63,7 +64,13 @@ const CODE: usize = 1;
 const CODE_B: usize = 2;
 const VALUESET: usize = 3;
 const FILTER: usize = 4;
-const LABELS: [&str; 5] = ["Code system", "Code", "Code B (Code is Code A)", "Value set (canonical URL)", "Filter (optional)"];
+const LABELS: [&str; 5] = [
+    "Code system",
+    "Code",
+    "Code B (Code is Code A)",
+    "Value set (canonical URL)",
+    "Filter (optional)",
+];
 
 pub enum Outcome {
     Describe(CodeDescription),
@@ -85,14 +92,35 @@ impl Explorer {
     /// The terminology server in effect: `--terminology` (session override), the profile's own, else the global setting.
     pub fn terminology_server(&self) -> Option<String> {
         let clean = |u: String| Some(u.trim().to_string()).filter(|u| !u.is_empty());
-        super::arg("--terminology").and_then(clean).or_else(|| self.server.as_ref().and_then(|s| s.terminology_url.clone()).and_then(clean)).or_else(|| self.settings.terminology_server_url.clone().and_then(clean))
+        super::arg("--terminology")
+            .and_then(clean)
+            .or_else(|| {
+                self.server
+                    .as_ref()
+                    .and_then(|s| s.terminology_url.clone())
+                    .and_then(clean)
+            })
+            .or_else(|| self.settings.terminology_server_url.clone().and_then(clean))
     }
 
     fn term_ui(&mut self, cx: &mut Context<Self>) -> &mut TermUi {
         if self.x.term.is_none() {
             let f = |cx: &mut Context<Self>, t: &str, p: &'static str| Field::new(cx, t, false, p);
-            let fields = vec![f(cx, "SNOMED-CT", "e.g. SNOMED-CT, LOINC or a URI"), f(cx, "", "e.g. 91302008"), f(cx, "", "second code"), f(cx, "", "http://hl7.org/fhir/ValueSet/…"), f(cx, "", "text to narrow the list")];
-            self.x.term = Some(TermUi { tab: Tab::Lookup, fields, busy: false, err: None, out: None, req: 0 });
+            let fields = vec![
+                f(cx, "SNOMED-CT", "e.g. SNOMED-CT, LOINC or a URI"),
+                f(cx, "", "e.g. 91302008"),
+                f(cx, "", "second code"),
+                f(cx, "", "http://hl7.org/fhir/ValueSet/…"),
+                f(cx, "", "text to narrow the list"),
+            ];
+            self.x.term = Some(TermUi {
+                tab: Tab::Lookup,
+                fields,
+                busy: false,
+                err: None,
+                out: None,
+                req: 0,
+            });
         }
         self.x.term.as_mut().expect("just created")
     }
@@ -104,7 +132,11 @@ impl Explorer {
         }
         match ks.key.as_str() {
             "tab" => {
-                if ks.modifiers.shift { window.focus_prev() } else { window.focus_next() }
+                if ks.modifiers.shift {
+                    window.focus_prev()
+                } else {
+                    window.focus_next()
+                }
                 cx.notify();
                 return;
             }
@@ -116,7 +148,9 @@ impl Explorer {
             _ => {}
         }
         let paste = Self::paste_for(ks, cx);
-        let Some(t) = self.x.term.as_mut() else { return };
+        let Some(t) = self.x.term.as_mut() else {
+            return;
+        };
         if let Some(f) = t.fields.iter_mut().find(|f| f.focus.is_focused(window)) {
             f.handle_key(ks, paste);
         }
@@ -135,7 +169,10 @@ impl Explorer {
 
     fn run_terminology(&mut self, cx: &mut Context<Self>) {
         let Some(base) = self.terminology_server() else {
-            self.term_ui(cx).err = Some("No terminology server configured. Set one in Settings, or on this server profile.".into());
+            self.term_ui(cx).err = Some(
+                "No terminology server configured. Set one in Settings, or on this server profile."
+                    .into(),
+            );
             return;
         };
         let t = self.term_ui(cx);
@@ -144,12 +181,24 @@ impl Explorer {
         }
         let text = |i: usize| t.fields[i].text.trim().to_string();
         let tab = t.tab;
-        let (system, code, code_b, value_set, filter) = (system_or_empty(&text(SYSTEM)), text(CODE), text(CODE_B), text(VALUESET), text(FILTER));
+        let (system, code, code_b, value_set, filter) = (
+            system_or_empty(&text(SYSTEM)),
+            text(CODE),
+            text(CODE_B),
+            text(VALUESET),
+            text(FILTER),
+        );
         // What the tab needs before it can run, like the Tauri `canLookup` & co.
         let missing = match tab {
-            Tab::Lookup | Tab::Validate if system.is_empty() || code.is_empty() => Some("Enter a code system and a code."),
-            Tab::Expand if value_set.is_empty() => Some("Enter a value set URL (or pick one of the presets)."),
-            Tab::Subsumes if system.is_empty() || code.is_empty() || code_b.is_empty() => Some("Enter a code system and both codes."),
+            Tab::Lookup | Tab::Validate if system.is_empty() || code.is_empty() => {
+                Some("Enter a code system and a code.")
+            }
+            Tab::Expand if value_set.is_empty() => {
+                Some("Enter a value set URL (or pick one of the presets).")
+            }
+            Tab::Subsumes if system.is_empty() || code.is_empty() || code_b.is_empty() => {
+                Some("Enter a code system and both codes.")
+            }
             _ => None,
         };
         if let Some(m) = missing {
@@ -163,14 +212,25 @@ impl Explorer {
         let req = t.req;
         let server = self.server.clone().unwrap_or_else(net::Profile::detached);
         self.analytics.track("terminology_query_run", Some(serde_json::json!({ "operation": match tab { Tab::Lookup => "lookup", Tab::Expand => "expand", Tab::Validate => "validate", Tab::Subsumes => "subsumes" } })));
-        self.spawn_net_any(cx, async move { run(&server, &base, tab, &system, &code, &code_b, &value_set, &filter).await }, move |this, res, _cx| {
-            let Some(t) = this.x.term.as_mut().filter(|t| t.req == req) else { return };
-            t.busy = false;
-            match res {
-                Ok(o) => t.out = Some(o),
-                Err(e) => t.err = Some(e.into()),
-            }
-        });
+        self.spawn_net_any(
+            cx,
+            async move {
+                run(
+                    &server, &base, tab, &system, &code, &code_b, &value_set, &filter,
+                )
+                .await
+            },
+            move |this, res, _cx| {
+                let Some(t) = this.x.term.as_mut().filter(|t| t.req == req) else {
+                    return;
+                };
+                t.busy = false;
+                match res {
+                    Ok(o) => t.out = Some(o),
+                    Err(e) => t.err = Some(e.into()),
+                }
+            },
+        );
     }
 
     pub fn terminology_view(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
@@ -180,53 +240,116 @@ impl Explorer {
         let tab = t.tab;
         let mut tabs = div().flex().gap_2();
         for x in Tab::ALL {
-            tabs = tabs.child(btn(SharedString::from(format!("term-tab-{}", x.operation())), x.label(), x == tab, cx.listener(move |this, _, _, cx| {
-                this.set_term_tab(x, cx);
-                cx.notify();
-            })));
+            tabs = tabs.child(btn(
+                SharedString::from(format!("term-tab-{}", x.operation())),
+                x.label(),
+                x == tab,
+                cx.listener(move |this, _, _, cx| {
+                    this.set_term_tab(x, cx);
+                    cx.notify();
+                }),
+            ));
         }
         let mut form = div().flex().flex_col().gap_3().max_w(px(640.));
         for &i in tab.fields() {
-            form = form.child(Self::labelled(LABELS[i], div().child(Self::input_box(&t.fields[i], ElementId::from(("term-field", i)), window))));
+            form = form.child(Self::labelled(
+                LABELS[i],
+                div().child(Self::input_box(
+                    &t.fields[i],
+                    ElementId::from(("term-field", i)),
+                    window,
+                )),
+            ));
         }
         if tab == Tab::Expand {
             let mut presets = div().flex().flex_wrap().gap_2();
             for (n, (label, url)) in tx::EXPAND_PRESETS.iter().enumerate() {
-                presets = presets.child(btn(("term-preset", n), *label, false, cx.listener(move |this, _, _, cx| {
-                    let t = this.term_ui(cx);
-                    t.fields[VALUESET].text = (*url).to_string();
-                    t.fields[VALUESET].cursor = url.chars().count();
-                    cx.notify();
-                })));
+                presets = presets.child(btn(
+                    ("term-preset", n),
+                    *label,
+                    false,
+                    cx.listener(move |this, _, _, cx| {
+                        let t = this.term_ui(cx);
+                        t.fields[VALUESET].text = (*url).to_string();
+                        t.fields[VALUESET].cursor = url.chars().count();
+                        cx.notify();
+                    }),
+                ));
             }
             form = form.child(Self::labelled("Presets", presets));
         }
-        let run = btn("term-run", if t.busy { "Running…" } else { "Run" }, true, cx.listener(|this, _, _, cx| {
-            this.run_terminology(cx);
-            cx.notify();
-        }));
+        let run = btn(
+            "term-run",
+            if t.busy { "Running…" } else { "Run" },
+            true,
+            cx.listener(|this, _, _, cx| {
+                this.run_terminology(cx);
+                cx.notify();
+            }),
+        );
         let subtitle = match &server {
             Some(u) => format!("Terminology server: {u}"),
-            None => "No terminology server configured. Set one in Settings, or on this server profile.".to_string(),
+            None => {
+                "No terminology server configured. Set one in Settings, or on this server profile."
+                    .to_string()
+            }
         };
-        div().flex_1().p_6().flex().flex_col().gap_3().overflow_hidden()
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.term_key(ev, window, cx)))
+        div()
+            .flex_1()
+            .p_6()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .overflow_hidden()
+            .on_key_down(
+                cx.listener(|this, ev: &KeyDownEvent, window, cx| this.term_key(ev, window, cx)),
+            )
             .child(Self::page_title("Terminology", subtitle))
             .child(tabs)
-            .child(div().flex().flex_col().gap_1().child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(PRIMARY)).child(tab.operation())).child(Self::help(tab.blurb())))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_family(MONO)
+                            .text_color(rgb(PRIMARY))
+                            .child(tab.operation()),
+                    )
+                    .child(Self::help(tab.blurb())),
+            )
             .child(form)
             .child(div().flex().child(run))
-            .children(t.err.clone().map(|e| div().text_size(px(13.)).text_color(rgb(0xff7b7b)).child(e)))
+            .children(
+                t.err
+                    .clone()
+                    .map(|e| div().text_size(px(13.)).text_color(rgb(0xff7b7b)).child(e)),
+            )
             .children(t.out.as_ref().map(|o| outcome_view(o, cx)))
     }
 }
 
 fn system_or_empty(s: &str) -> String {
-    if s.is_empty() { String::new() } else { tx::system_for(s) }
+    if s.is_empty() {
+        String::new()
+    } else {
+        tx::system_for(s)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn run(server: &net::Profile, base: &str, tab: Tab, system: &str, code: &str, code_b: &str, value_set: &str, filter: &str) -> Result<Outcome, String> {
+async fn run(
+    server: &net::Profile,
+    base: &str,
+    tab: Tab,
+    system: &str,
+    code: &str,
+    code_b: &str,
+    value_set: &str,
+    filter: &str,
+) -> Result<Outcome, String> {
     let (url, requested) = match tab {
         Tab::Lookup => (tx::lookup_url(base, system, code), system),
         Tab::Expand => (tx::expand_url(base, value_set, filter, 100), value_set),
@@ -246,14 +369,46 @@ async fn run(server: &net::Profile, base: &str, tab: Tab, system: &str, code: &s
 }
 
 fn kv(k: &str, v: String) -> Div {
-    div().flex().gap_3().child(div().w(px(150.)).flex_none().text_size(px(13.)).text_color(rgb(MUTED)).child(k.to_string())).child(div().text_size(px(13.)).font_family(MONO).text_color(rgb(TEXT)).child(v))
+    div()
+        .flex()
+        .gap_3()
+        .child(
+            div()
+                .w(px(150.))
+                .flex_none()
+                .text_size(px(13.))
+                .text_color(rgb(MUTED))
+                .child(k.to_string()),
+        )
+        .child(
+            div()
+                .text_size(px(13.))
+                .font_family(MONO)
+                .text_color(rgb(TEXT))
+                .child(v),
+        )
 }
 
 fn outcome_view(o: &Outcome, cx: &mut Context<Explorer>) -> Div {
-    let card = div().flex().flex_col().gap_1().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).max_w(px(900.));
+    let card = div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .p_3()
+        .rounded(px(6.))
+        .bg(rgb(SURFACE))
+        .border_1()
+        .border_color(rgb(BORDER))
+        .max_w(px(900.));
     match o {
         Outcome::Describe(d) => {
-            let mut c = card.child(kv("System", d.system.clone())).child(kv("Code", d.code.clone())).child(kv("Preferred term", d.display.clone().unwrap_or_else(|| "—".into())));
+            let mut c = card
+                .child(kv("System", d.system.clone()))
+                .child(kv("Code", d.code.clone()))
+                .child(kv(
+                    "Preferred term",
+                    d.display.clone().unwrap_or_else(|| "—".into()),
+                ));
             for s in &d.designations {
                 c = c.child(kv("Synonym", s.clone()));
             }
@@ -263,7 +418,13 @@ fn outcome_view(o: &Outcome, cx: &mut Context<Explorer>) -> Div {
             c
         }
         Outcome::Validate(v) => {
-            let mut c = card.child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(if v.result { 0x6ee7a0 } else { 0xff7b7b })).child(if v.result { "Valid" } else { "Not valid" }));
+            let mut c = card.child(
+                div()
+                    .text_size(px(14.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(if v.result { 0x6ee7a0 } else { 0xff7b7b }))
+                    .child(if v.result { "Valid" } else { "Not valid" }),
+            );
             if let Some(d) = &v.display {
                 c = c.child(kv("Display", d.clone()));
             }
@@ -272,25 +433,65 @@ fn outcome_view(o: &Outcome, cx: &mut Context<Explorer>) -> Div {
             }
             c
         }
-        Outcome::Subsumes(o) => card.child(kv("Outcome", o.clone())).child(div().text_size(px(13.)).text_color(rgb(TEXT2)).child(tx::explain_subsumption(o))),
+        Outcome::Subsumes(o) => card.child(kv("Outcome", o.clone())).child(
+            div()
+                .text_size(px(13.))
+                .text_color(rgb(TEXT2))
+                .child(tx::explain_subsumption(o)),
+        ),
         Outcome::Expand(e) => {
-            let head = format!("{} concept{} shown{}", e.concepts.len(), if e.concepts.len() == 1 { "" } else { "s" }, e.total.map_or(String::new(), |t| format!(" of {t}")));
+            let head = format!(
+                "{} concept{} shown{}",
+                e.concepts.len(),
+                if e.concepts.len() == 1 { "" } else { "s" },
+                e.total.map_or(String::new(), |t| format!(" of {t}"))
+            );
             let mut c = card.child(div().text_size(px(13.)).text_color(rgb(MUTED)).child(head));
             for (i, k) in e.concepts.iter().enumerate() {
                 let (code, system) = (k.code.clone().unwrap_or_default(), k.system.clone());
                 c = c.child(
-                    div().id(("term-concept", i)).flex().gap_3().py_1().px_1().rounded(px(4.)).cursor_pointer().hover(|s| s.bg(rgb(SURFACE_HOVER)))
+                    div()
+                        .id(("term-concept", i))
+                        .flex()
+                        .gap_3()
+                        .py_1()
+                        .px_1()
+                        .rounded(px(4.))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgb(SURFACE_HOVER)))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             // The expansion -> lookup hop of the Tauri browser: describe the clicked concept.
                             let (code, system) = (code.clone(), system.clone());
                             this.describe_concept(system, code, cx);
                             cx.notify();
                         }))
-                        .child(div().w(px(180.)).flex_none().text_size(px(12.)).font_family(MONO).text_color(rgb(PRIMARY)).child(k.code.clone().unwrap_or_default()))
-                        .child(div().text_size(px(13.)).text_color(rgb(TEXT)).child(k.display.clone().unwrap_or_default())),
+                        .child(
+                            div()
+                                .w(px(180.))
+                                .flex_none()
+                                .text_size(px(12.))
+                                .font_family(MONO)
+                                .text_color(rgb(PRIMARY))
+                                .child(k.code.clone().unwrap_or_default()),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(13.))
+                                .text_color(rgb(TEXT))
+                                .child(k.display.clone().unwrap_or_default()),
+                        ),
                 );
             }
-            div().flex().flex_col().flex_1().min_h_0().child(div().id("term-expansion").flex().flex_col().flex_1().min_h_0().overflow_y_scroll().child(c))
+            div().flex().flex_col().flex_1().min_h_0().child(
+                div()
+                    .id("term-expansion")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(c),
+            )
         }
     }
 }

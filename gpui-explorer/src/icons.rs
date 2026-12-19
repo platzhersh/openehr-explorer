@@ -18,9 +18,36 @@ macro_rules! icons {
 }
 
 icons!(
-    "arrow-left", "book", "check", "clock", "compass", "dashboard", "database", "docs", "document", "download", "filter", "format", "key", "lock",
-    "paths", "pencil", "play", "plug", "plus-circle", "query", "save", "search", "server", "settings", "share", "sidebar", "sparkle", "star",
-    "template", "trash",
+    "arrow-left",
+    "book",
+    "check",
+    "clock",
+    "compass",
+    "dashboard",
+    "database",
+    "docs",
+    "document",
+    "download",
+    "filter",
+    "format",
+    "key",
+    "lock",
+    "paths",
+    "pencil",
+    "play",
+    "plug",
+    "plus-circle",
+    "query",
+    "save",
+    "search",
+    "server",
+    "settings",
+    "share",
+    "sidebar",
+    "sparkle",
+    "star",
+    "template",
+    "trash",
 );
 
 /// Serves the embedded icons to GPUI's `svg()` element.
@@ -32,14 +59,20 @@ impl AssetSource for Assets {
     }
 
     fn list(&self, path: &str) -> gpui::Result<Vec<SharedString>> {
-        let all = NAMES.iter().map(|n| SharedString::from(format!("icons/{n}.svg")));
+        let all = NAMES
+            .iter()
+            .map(|n| SharedString::from(format!("icons/{n}.svg")));
         Ok(all.filter(|p| p.starts_with(path)).collect())
     }
 }
 
 /// An icon of `size` pixels in `colour` (0xRRGGBB). Svg elements do not inherit the text colour, so it is always given.
 pub fn icon(name: &str, size: Pixels, colour: u32) -> Svg {
-    svg().path(format!("icons/{name}.svg")).size(size).flex_none().text_color(rgb(colour))
+    svg()
+        .path(format!("icons/{name}.svg"))
+        .size(size)
+        .flex_none()
+        .text_color(rgb(colour))
 }
 
 #[cfg(test)]
@@ -51,7 +84,18 @@ mod tests {
         for n in NAMES {
             assert!(bytes(&format!("icons/{n}.svg")).is_some(), "{n}");
         }
-        let mut on_disk: Vec<String> = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons")).unwrap().map(|e| e.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned()).collect();
+        let mut on_disk: Vec<String> =
+            std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icons"))
+                .unwrap()
+                .map(|e| {
+                    e.unwrap()
+                        .path()
+                        .file_stem()
+                        .unwrap()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .collect();
         on_disk.sort();
         let mut listed: Vec<String> = NAMES.iter().map(|s| s.to_string()).collect();
         listed.sort();

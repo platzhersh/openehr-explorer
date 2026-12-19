@@ -47,8 +47,12 @@ pub fn committed_uid(location: Option<&str>, body: &str) -> Result<String, Strin
     if body.trim().is_empty() {
         return Err("No Location header or response body found".to_string());
     }
-    let v: Value = serde_json::from_str(body).map_err(|e| format!("Failed to parse response: {e}"))?;
-    v.pointer("/uid/value").and_then(Value::as_str).map(String::from).ok_or_else(|| "Composition UID not found in response".to_string())
+    let v: Value =
+        serde_json::from_str(body).map_err(|e| format!("Failed to parse response: {e}"))?;
+    v.pointer("/uid/value")
+        .and_then(Value::as_str)
+        .map(String::from)
+        .ok_or_else(|| "Composition UID not found in response".to_string())
 }
 
 /// Pretty-printed text for the editor.
@@ -62,11 +66,26 @@ mod tests {
 
     #[test]
     fn media_type_and_header_follow_the_server_type() {
-        assert_eq!(flat_content_type(ServerType::Ehrbase), "application/openehr.wt.flat.schema+json");
-        assert_eq!(flat_content_type(ServerType::BetterPlatform), "application/openehr.wt.flat+json");
-        assert_eq!(flat_content_type(ServerType::FerroEhr), "application/openehr.wt.flat+json");
-        assert_eq!(template_id_header(ServerType::BetterPlatform), "openEHR-TEMPLATE_ID");
-        assert_eq!(template_id_header(ServerType::Ehrbase), "openehr-template-id");
+        assert_eq!(
+            flat_content_type(ServerType::Ehrbase),
+            "application/openehr.wt.flat.schema+json"
+        );
+        assert_eq!(
+            flat_content_type(ServerType::BetterPlatform),
+            "application/openehr.wt.flat+json"
+        );
+        assert_eq!(
+            flat_content_type(ServerType::FerroEhr),
+            "application/openehr.wt.flat+json"
+        );
+        assert_eq!(
+            template_id_header(ServerType::BetterPlatform),
+            "openEHR-TEMPLATE_ID"
+        );
+        assert_eq!(
+            template_id_header(ServerType::Ehrbase),
+            "openehr-template-id"
+        );
     }
 
     #[test]
@@ -79,13 +98,25 @@ mod tests {
     fn only_json_objects_are_flat_compositions() {
         assert!(parse_flat(r#"{"ctx/language":"en"}"#).is_ok());
         assert!(parse_flat("[1]").unwrap_err().contains("object"));
-        assert!(parse_flat("{oops").unwrap_err().starts_with("Not valid JSON"));
+        assert!(parse_flat("{oops")
+            .unwrap_err()
+            .starts_with("Not valid JSON"));
     }
 
     #[test]
     fn the_new_uid_comes_from_location_then_body() {
-        assert_eq!(committed_uid(Some("http://h/rest/openehr/v1/ehr/e/composition/u1::s::1"), "").unwrap(), "u1::s::1");
-        assert_eq!(committed_uid(None, r#"{"uid":{"value":"u2::s::1"}}"#).unwrap(), "u2::s::1");
+        assert_eq!(
+            committed_uid(
+                Some("http://h/rest/openehr/v1/ehr/e/composition/u1::s::1"),
+                ""
+            )
+            .unwrap(),
+            "u1::s::1"
+        );
+        assert_eq!(
+            committed_uid(None, r#"{"uid":{"value":"u2::s::1"}}"#).unwrap(),
+            "u2::s::1"
+        );
         assert!(committed_uid(None, "").unwrap_err().contains("No Location"));
         assert!(committed_uid(None, "{}").unwrap_err().contains("not found"));
         assert!(committed_uid(Some("http://h/x/"), "").is_ok());

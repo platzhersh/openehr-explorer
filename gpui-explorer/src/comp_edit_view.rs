@@ -4,7 +4,11 @@
 //! `comp_edit.rs`.
 
 use super::{
-    btn, px, rgb, point, App, Context, Div, Explorer, FocusHandle, InteractiveElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, editor, highlight, inspector_ui, AqlEd, View, BG3, BORDER, MONO, MUTED, PRIMARY, SURFACE, SURFACE_HOVER, TEXT, ClipboardItem,
+    btn, div, editor, highlight, inspector_ui, point, px, rgb, App, AqlEd, ClipboardItem, Context,
+    Div, Explorer, FocusHandle, InteractiveElement, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, ScrollHandle, SharedString,
+    StatefulInteractiveElement, Styled, View, Window, BG3, BORDER, MONO, MUTED, PRIMARY, SURFACE,
+    SURFACE_HOVER, TEXT,
 };
 use crate::comp_edit;
 
@@ -60,7 +64,12 @@ impl FlatEd {
     const FONT: f32 = AqlEd::FONT;
 
     fn new(cx: &mut App) -> Self {
-        Self { ed: editor::Editor::new(""), focus: cx.focus_handle().tab_stop(true), scroll: ScrollHandle::new(), dragging: false }
+        Self {
+            ed: editor::Editor::new(""),
+            focus: cx.focus_handle().tab_stop(true),
+            scroll: ScrollHandle::new(),
+            dragging: false,
+        }
     }
 
     fn line_text(&self, line: usize) -> String {
@@ -74,7 +83,8 @@ impl FlatEd {
         let x = f32::from(p.x - b.origin.x) - Self::PAD;
         let y = f32::from(p.y - b.origin.y) - f32::from(off.y) - Self::PAD;
         let line = ((y / Self::LINE_H).floor().max(0.0) as usize).min(self.ed.line_count() - 1);
-        self.ed.pos_at(line, AqlEd::col_at(window, &self.line_text(line), x))
+        self.ed
+            .pos_at(line, AqlEd::col_at(window, &self.line_text(line), x))
     }
 
     fn reveal_cursor(&mut self) {
@@ -90,11 +100,31 @@ impl FlatEd {
         if sel_a < sel_b && sel_a <= row_end && sel_b > row_start {
             let x0 = AqlEd::x_of(window, line, sel_a.max(row_start) - row_start);
             let x1 = AqlEd::x_of(window, line, sel_b.min(row_end) - row_start);
-            let extra = if sel_b > row_end { Self::FONT * 0.4 } else { 0.0 };
-            row = row.child(div().absolute().top_0().left(px(x0)).w(px(x1 - x0 + extra)).h(px(Self::LINE_H)).bg(rgb(0x2b4a7d)));
+            let extra = if sel_b > row_end {
+                Self::FONT * 0.4
+            } else {
+                0.0
+            };
+            row = row.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(px(x0))
+                    .w(px(x1 - x0 + extra))
+                    .h(px(Self::LINE_H))
+                    .bg(rgb(0x2b4a7d)),
+            );
         }
         if i == cur_line && focused {
-            row = row.child(div().absolute().top(px(1.)).left(px(AqlEd::x_of(window, line, cur_col) - 0.75)).w(px(1.5)).h(px(Self::LINE_H - 2.)).bg(rgb(PRIMARY)));
+            row = row.child(
+                div()
+                    .absolute()
+                    .top(px(1.))
+                    .left(px(AqlEd::x_of(window, line, cur_col) - 0.75))
+                    .w(px(1.5))
+                    .h(px(Self::LINE_H - 2.))
+                    .bg(rgb(PRIMARY)),
+            );
         }
         if !line.is_empty() {
             row = row.child(inspector_ui::highlighted(line, &highlight::json_line(line)));
@@ -105,24 +135,50 @@ impl FlatEd {
 
 impl CompEd {
     fn new(cx: &mut App, mode: Mode, ehr_id: String, template_id: String) -> Self {
-        Self { mode, ehr_id, template_id, ed: FlatEd::new(cx), loading: false, busy: false, err: None, req: 0 }
+        Self {
+            mode,
+            ehr_id,
+            template_id,
+            ed: FlatEd::new(cx),
+            loading: false,
+            busy: false,
+            err: None,
+            req: 0,
+        }
     }
 }
 
 impl Explorer {
     /// "New composition" from the EHR detail.
     pub fn open_compose_create(&mut self, cx: &mut Context<Self>) {
-        let Some(ehr) = self.selected_ehr_ref().map(|e| e.id.to_string()) else { return };
+        let Some(ehr) = self.selected_ehr_ref().map(|e| e.id.to_string()) else {
+            return;
+        };
         self.x.compose = Some(CompEd::new(cx, Mode::Create, ehr, String::new()));
         self.view = View::Compose;
     }
 
     /// "Edit" on the open composition: its FLAT form is fetched fresh, so what is edited is what the server holds.
     pub fn open_compose_edit(&mut self, cx: &mut Context<Self>) {
-        let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else { return };
-        let Some(ehr) = self.selected_ehr_ref().map(|e| e.id.to_string()) else { return };
-        let uid = self.x.viewing_uid.as_ref().filter(|u| !u.is_empty()).unwrap_or(&c.uid).to_string();
-        self.x.compose = Some(CompEd::new(cx, Mode::Edit(uid.clone()), ehr.clone(), c.template.to_string()));
+        let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else {
+            return;
+        };
+        let Some(ehr) = self.selected_ehr_ref().map(|e| e.id.to_string()) else {
+            return;
+        };
+        let uid = self
+            .x
+            .viewing_uid
+            .as_ref()
+            .filter(|u| !u.is_empty())
+            .unwrap_or(&c.uid)
+            .to_string();
+        self.x.compose = Some(CompEd::new(
+            cx,
+            Mode::Edit(uid.clone()),
+            ehr.clone(),
+            c.template.to_string(),
+        ));
         self.view = View::Compose;
         let Some(server) = self.server.clone() else {
             if let Some(ce) = self.x.compose.as_mut() {
@@ -131,13 +187,19 @@ impl Explorer {
             return;
         };
         let req = self.compose_begin_load();
-        self.spawn_net(cx, async move { server.composition_flat(&ehr, &uid).await }, move |this, res, _cx| {
-            this.compose_loaded(req, res.map(|v| comp_edit::pretty(&v)));
-        });
+        self.spawn_net(
+            cx,
+            async move { server.composition_flat(&ehr, &uid).await },
+            move |this, res, _cx| {
+                this.compose_loaded(req, res.map(|v| comp_edit::pretty(&v)));
+            },
+        );
     }
 
     fn compose_begin_load(&mut self) -> u64 {
-        let Some(ce) = self.x.compose.as_mut() else { return 0 };
+        let Some(ce) = self.x.compose.as_mut() else {
+            return 0;
+        };
         ce.req += 1;
         ce.loading = true;
         ce.err = None;
@@ -145,7 +207,9 @@ impl Explorer {
     }
 
     fn compose_loaded(&mut self, req: u64, res: Result<String, String>) {
-        let Some(ce) = self.x.compose.as_mut().filter(|c| c.req == req) else { return };
+        let Some(ce) = self.x.compose.as_mut().filter(|c| c.req == req) else {
+            return;
+        };
         ce.loading = false;
         match res {
             Ok(text) => {
@@ -158,17 +222,28 @@ impl Explorer {
 
     /// Pick a template for a new composition and load its example FLAT document.
     pub(crate) fn compose_pick_template(&mut self, template_id: String, cx: &mut Context<Self>) {
-        let Some(ce) = self.x.compose.as_mut() else { return };
+        let Some(ce) = self.x.compose.as_mut() else {
+            return;
+        };
         ce.template_id = template_id.clone();
         let Some(server) = self.server.clone() else {
             ce.err = Some("Creating needs a server (demo data is read-only).".into());
             return;
         };
         let req = self.compose_begin_load();
-        self.spawn_net(cx, async move { server.template_example(&template_id, "FLAT", "medium").await }, move |this, res, _cx| {
-            let res = res.and_then(|body| comp_edit::parse_flat(&body).map(|v| comp_edit::pretty(&v)));
-            this.compose_loaded(req, res);
-        });
+        self.spawn_net(
+            cx,
+            async move {
+                server
+                    .template_example(&template_id, "FLAT", "medium")
+                    .await
+            },
+            move |this, res, _cx| {
+                let res = res
+                    .and_then(|body| comp_edit::parse_flat(&body).map(|v| comp_edit::pretty(&v)));
+                this.compose_loaded(req, res);
+            },
+        );
     }
 
     /// Validate the editor and mark it busy; `None` when there is nothing to send (the reason is shown under the editor).
@@ -177,7 +252,11 @@ impl Explorer {
         if ce.busy || ce.loading {
             return None;
         }
-        let checked = if ce.template_id.is_empty() { Err("Pick a template first.".to_string()) } else { comp_edit::parse_flat(&ce.ed.ed.text()) };
+        let checked = if ce.template_id.is_empty() {
+            Err("Pick a template first.".to_string())
+        } else {
+            comp_edit::parse_flat(&ce.ed.ed.text())
+        };
         match checked {
             Err(e) => {
                 ce.err = Some(e.into());
@@ -186,14 +265,23 @@ impl Explorer {
             Ok(flat) => {
                 ce.busy = true;
                 ce.err = None;
-                Some((ce.mode.clone(), ce.ehr_id.clone(), ce.template_id.clone(), flat))
+                Some((
+                    ce.mode.clone(),
+                    ce.ehr_id.clone(),
+                    ce.template_id.clone(),
+                    flat,
+                ))
             }
         }
     }
 
     fn compose_submit(&mut self, cx: &mut Context<Self>) {
-        let Some(server) = self.server.clone() else { return };
-        let Some((mode, ehr, tpl, flat)) = self.compose_prepare() else { return };
+        let Some(server) = self.server.clone() else {
+            return;
+        };
+        let Some((mode, ehr, tpl, flat)) = self.compose_prepare() else {
+            return;
+        };
         let (event, done) = match &mode {
             Mode::Create => ("composition_created", "Composition created"),
             Mode::Edit(_) => ("composition_updated", "Composition updated"),
@@ -212,7 +300,9 @@ impl Explorer {
     }
 
     fn compose_done(&mut self, res: Result<String, String>, done: &str, cx: &mut Context<Self>) {
-        let Some(ce) = self.x.compose.as_mut() else { return };
+        let Some(ce) = self.x.compose.as_mut() else {
+            return;
+        };
         ce.busy = false;
         match res {
             Err(e) => ce.err = Some(e.into()),
@@ -230,7 +320,11 @@ impl Explorer {
 
     fn compose_close(&mut self) {
         self.x.compose = None;
-        self.view = if self.comp_sel.is_some() && self.x.viewing_uid.is_some() { View::Composition } else { View::Ehrs };
+        self.view = if self.comp_sel.is_some() && self.x.viewing_uid.is_some() {
+            View::Composition
+        } else {
+            View::Ehrs
+        };
     }
 
     fn compose_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -243,12 +337,24 @@ impl Explorer {
             cx.stop_propagation();
             return;
         }
-        let paste = if ctrl && ks.key == "v" { cx.read_from_clipboard().and_then(|c| c.text()) } else { None };
-        let Some(ce) = self.x.compose.as_mut() else { return };
+        let paste = if ctrl && ks.key == "v" {
+            cx.read_from_clipboard().and_then(|c| c.text())
+        } else {
+            None
+        };
+        let Some(ce) = self.x.compose.as_mut() else {
+            return;
+        };
         if !ce.ed.focus.is_focused(window) {
             return;
         }
-        let key = editor::Key { name: ks.key.as_str(), ch: ks.key_char.as_deref(), ctrl, shift: m.shift, alt: m.alt };
+        let key = editor::Key {
+            name: ks.key.as_str(),
+            ch: ks.key_char.as_deref(),
+            ctrl,
+            shift: m.shift,
+            alt: m.alt,
+        };
         let out = ce.ed.ed.key(&key, paste);
         if out.handled {
             ce.ed.reveal_cursor();
@@ -261,7 +367,9 @@ impl Explorer {
     }
 
     fn compose_mouse(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(ce) = self.x.compose.as_mut() else { return };
+        let Some(ce) = self.x.compose.as_mut() else {
+            return;
+        };
         let fe = &mut ce.ed;
         fe.focus.focus(window);
         let pos = fe.pos_from_point(ev.position, window);
@@ -276,7 +384,9 @@ impl Explorer {
     }
 
     fn compose_drag(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(fe) = self.x.compose.as_mut().map(|c| &mut c.ed) else { return };
+        let Some(fe) = self.x.compose.as_mut().map(|c| &mut c.ed) else {
+            return;
+        };
         if !fe.dragging || ev.pressed_button != Some(MouseButton::Left) {
             fe.dragging = false;
             return;
@@ -288,31 +398,76 @@ impl Explorer {
     }
 
     pub fn compose_view(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let templates: Vec<(String, String)> = self.templates.iter().map(|t| (t.id.to_string(), t.concept.to_string())).collect();
+        let templates: Vec<(String, String)> = self
+            .templates
+            .iter()
+            .map(|t| (t.id.to_string(), t.concept.to_string()))
+            .collect();
         let Some(ce) = self.x.compose.as_ref() else {
             return div().flex_1().p_6().child(Self::back_to_ehrs(cx));
         };
         let creating = ce.mode == Mode::Create;
         let (title, subtitle) = if creating {
-            ("New composition", format!("EHR {} · {}", ce.ehr_id, if ce.template_id.is_empty() { "no template yet".to_string() } else { ce.template_id.clone() }))
+            (
+                "New composition",
+                format!(
+                    "EHR {} · {}",
+                    ce.ehr_id,
+                    if ce.template_id.is_empty() {
+                        "no template yet".to_string()
+                    } else {
+                        ce.template_id.clone()
+                    }
+                ),
+            )
         } else {
-            ("Edit composition", format!("EHR {} · {}", ce.ehr_id, ce.template_id))
+            (
+                "Edit composition",
+                format!("EHR {} · {}", ce.ehr_id, ce.template_id),
+            )
         };
-        let mut page = div().flex_1().min_w_0().p_6().flex().flex_col().gap_3().child(
-            div()
-                .flex()
-                .items_start()
-                .justify_between()
-                .child(Self::page_title(title, subtitle))
-                .child(btn("compose-close", "Cancel", false, cx.listener(|this, _, _, cx| {
-                    this.compose_close();
-                    cx.notify();
-                }))),
-        );
+        let mut page = div()
+            .flex_1()
+            .min_w_0()
+            .p_6()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .justify_between()
+                    .child(Self::page_title(title, subtitle))
+                    .child(btn(
+                        "compose-close",
+                        "Cancel",
+                        false,
+                        cx.listener(|this, _, _, cx| {
+                            this.compose_close();
+                            cx.notify();
+                        }),
+                    )),
+            );
         if creating {
-            let mut list = div().id("compose-templates").flex().flex_col().max_h(px(150.)).overflow_y_scroll().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE));
+            let mut list = div()
+                .id("compose-templates")
+                .flex()
+                .flex_col()
+                .max_h(px(150.))
+                .overflow_y_scroll()
+                .rounded(px(6.))
+                .border_1()
+                .border_color(rgb(BORDER))
+                .bg(rgb(SURFACE));
             if templates.is_empty() {
-                list = list.child(div().p_3().text_size(px(12.)).text_color(rgb(MUTED)).child("No templates on this server."));
+                list = list.child(
+                    div()
+                        .p_3()
+                        .text_size(px(12.))
+                        .text_color(rgb(MUTED))
+                        .child("No templates on this server."),
+                );
             }
             for (i, (id, concept)) in templates.into_iter().enumerate() {
                 let on = id == ce.template_id;
@@ -332,8 +487,20 @@ impl Explorer {
                             this.compose_pick_template(pick.clone(), cx);
                             cx.notify();
                         }))
-                        .child(div().w(px(260.)).text_size(px(13.)).text_color(rgb(if on { PRIMARY } else { TEXT })).child(concept))
-                        .child(div().text_size(px(11.)).font_family(MONO).text_color(rgb(MUTED)).child(id)),
+                        .child(
+                            div()
+                                .w(px(260.))
+                                .text_size(px(13.))
+                                .text_color(rgb(if on { PRIMARY } else { TEXT }))
+                                .child(concept),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .font_family(MONO)
+                                .text_color(rgb(MUTED))
+                                .child(id),
+                        ),
                 );
             }
             page = page.child(Self::help("Pick a template: its example FLAT composition (medium detail) is loaded below. Edit the values, then Create.")).child(list);
@@ -342,7 +509,14 @@ impl Explorer {
         let focused = fe.focus.is_focused(window);
         let text = fe.ed.text();
         let mut starts = vec![0usize];
-        starts.extend(fe.ed.chars.iter().enumerate().filter(|(_, c)| **c == '\n').map(|(i, _)| i + 1));
+        starts.extend(
+            fe.ed
+                .chars
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| **c == '\n')
+                .map(|(i, _)| i + 1),
+        );
         let mut body = div().relative().flex_1().min_w_0().p(px(FlatEd::PAD));
         for (i, line) in text.split('\n').enumerate() {
             body = body.child(fe.row(window, i, line, starts[i], focused));
@@ -366,14 +540,26 @@ impl Explorer {
             .text_color(rgb(TEXT))
             .overflow_y_scroll()
             .cursor_text()
-            .on_mouse_down(MouseButton::Left, cx.listener(|this, ev: &MouseDownEvent, window, cx| this.compose_mouse(ev, window, cx)))
-            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, cx| this.compose_drag(ev, window, cx)))
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, _| {
-                if let Some(ce) = this.x.compose.as_mut() {
-                    ce.ed.dragging = false;
-                }
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, ev: &MouseDownEvent, window, cx| {
+                    this.compose_mouse(ev, window, cx)
+                }),
+            )
+            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, cx| {
+                this.compose_drag(ev, window, cx)
             }))
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.compose_key(ev, window, cx)))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseUpEvent, _, _| {
+                    if let Some(ce) = this.x.compose.as_mut() {
+                        ce.ed.dragging = false;
+                    }
+                }),
+            )
+            .on_key_down(
+                cx.listener(|this, ev: &KeyDownEvent, window, cx| this.compose_key(ev, window, cx)),
+            )
             .child(body);
         let verb = if creating { "Create" } else { "Save changes" };
         let label = if ce.busy { "Saving…" } else { verb };
@@ -382,14 +568,36 @@ impl Explorer {
                 .flex()
                 .items_center()
                 .gap_3()
-                .child(btn("compose-submit", label, true, cx.listener(|this, _, _, cx| {
-                    this.compose_submit(cx);
-                    cx.notify();
-                })))
-                .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(if ce.loading { "Loading…".to_string() } else { format!("Ctrl+Enter {}s · the FLAT document is sent as typed", verb.to_lowercase().split(' ').next().unwrap_or("save")) })),
+                .child(btn(
+                    "compose-submit",
+                    label,
+                    true,
+                    cx.listener(|this, _, _, cx| {
+                        this.compose_submit(cx);
+                        cx.notify();
+                    }),
+                ))
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(MUTED))
+                        .child(if ce.loading {
+                            "Loading…".to_string()
+                        } else {
+                            format!(
+                                "Ctrl+Enter {}s · the FLAT document is sent as typed",
+                                verb.to_lowercase().split(' ').next().unwrap_or("save")
+                            )
+                        }),
+                ),
         );
         if let Some(e) = &ce.err {
-            page = page.child(div().text_size(px(12.)).text_color(rgb(0xff7b7b)).child(e.clone()));
+            page = page.child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(rgb(0xff7b7b))
+                    .child(e.clone()),
+            );
         }
         div().flex().size_full().child(page)
     }

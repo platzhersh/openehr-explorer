@@ -25,7 +25,9 @@ pub fn path() -> PathBuf {
 /// A missing file is an empty store; an unreadable or unparsable one is an error, so a bad file is never overwritten by a save.
 pub fn load_from(p: &Path) -> Result<Vec<SavedQuery>, String> {
     match std::fs::read_to_string(p) {
-        Ok(d) => serde_json::from_str::<Store>(&d).map(|s| s.queries).map_err(|e| format!("{} is not valid: {e}", p.display())),
+        Ok(d) => serde_json::from_str::<Store>(&d)
+            .map(|s| s.queries)
+            .map_err(|e| format!("{} is not valid: {e}", p.display())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(format!("{}: {e}", p.display())),
     }
@@ -33,7 +35,10 @@ pub fn load_from(p: &Path) -> Result<Vec<SavedQuery>, String> {
 
 /// Re-read the shared file, apply one change, write it back and return the result. Working from the file rather than a
 /// possibly stale in-memory copy keeps queries the Tauri app saved in the meantime.
-pub fn mutate(p: &Path, change: impl FnOnce(&mut Vec<SavedQuery>)) -> Result<Vec<SavedQuery>, String> {
+pub fn mutate(
+    p: &Path,
+    change: impl FnOnce(&mut Vec<SavedQuery>),
+) -> Result<Vec<SavedQuery>, String> {
     let mut all = load_from(p)?;
     change(&mut all);
     save_to(p, &all)?;
@@ -44,17 +49,22 @@ pub fn save_to(p: &Path, queries: &[SavedQuery]) -> Result<(), String> {
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let data = serde_json::to_string_pretty(&Store { queries: queries.to_vec() }).map_err(|e| e.to_string())?;
+    let data = serde_json::to_string_pretty(&Store {
+        queries: queries.to_vec(),
+    })
+    .map_err(|e| e.to_string())?;
     crate::profiles::write_atomic(p, &data, false)
 }
 
 /// What the AQL page lists: queries of the active server plus those saved for no particular server (Tauri's rule).
 pub fn for_server<'a>(all: &'a [SavedQuery], server_id: Option<&str>) -> Vec<&'a SavedQuery> {
-    all.iter().filter(|q| match (server_id, q.server_id.as_deref()) {
-        (None, _) => true,
-        (Some(s), Some(q)) => s == q,
-        (Some(_), None) => true,
-    }).collect()
+    all.iter()
+        .filter(|q| match (server_id, q.server_id.as_deref()) {
+            (None, _) => true,
+            (Some(s), Some(q)) => s == q,
+            (Some(_), None) => true,
+        })
+        .collect()
 }
 
 /// Insert or replace by id (the Tauri `save_query` semantics).
@@ -71,7 +81,9 @@ pub fn remove(all: &mut Vec<SavedQuery>, id: &str) {
 
 /// UTC `YYYY-MM-DDTHH:MM:SS.mmmZ`, the format `Date.toISOString()` gives the Tauri frontend.
 pub fn iso_now() -> String {
-    let d = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let d = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
     iso_from_millis(d.as_millis() as u64)
 }
 
@@ -88,11 +100,22 @@ pub fn iso_from_millis(ms: u64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{milli:03}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{milli:03}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
 }
 
 pub fn new_query(name: &str, query: &str, server_id: Option<&str>) -> SavedQuery {
-    SavedQuery { id: uuid::Uuid::new_v4().to_string(), name: name.trim().to_string(), query: query.to_string(), server_id: server_id.map(String::from), created_at: iso_now() }
+    SavedQuery {
+        id: uuid::Uuid::new_v4().to_string(),
+        name: name.trim().to_string(),
+        query: query.to_string(),
+        server_id: server_id.map(String::from),
+        created_at: iso_now(),
+    }
 }
 
 #[cfg(test)]
@@ -100,7 +123,13 @@ mod tests {
     use super::*;
 
     fn q(id: &str, server: Option<&str>) -> SavedQuery {
-        SavedQuery { id: id.into(), name: id.into(), query: "SELECT 1".into(), server_id: server.map(String::from), created_at: "t".into() }
+        SavedQuery {
+            id: id.into(),
+            name: id.into(),
+            query: "SELECT 1".into(),
+            server_id: server.map(String::from),
+            created_at: "t".into(),
+        }
     }
 
     #[test]
@@ -141,9 +170,15 @@ mod tests {
         save_to(&p, &[q("a", None), q("b", None)]).unwrap();
         // … so saving "c" must not drop it.
         let all = mutate(&p, |all| all.push(q("c", None))).unwrap();
-        assert_eq!(all.iter().map(|q| q.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert_eq!(
+            all.iter().map(|q| q.id.as_str()).collect::<Vec<_>>(),
+            ["a", "b", "c"]
+        );
         let all = mutate(&p, |all| remove(all, "a")).unwrap();
-        assert_eq!(all.iter().map(|q| q.id.as_str()).collect::<Vec<_>>(), ["b", "c"]);
+        assert_eq!(
+            all.iter().map(|q| q.id.as_str()).collect::<Vec<_>>(),
+            ["b", "c"]
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -161,13 +196,19 @@ mod tests {
         upsert(&mut all, q("d", None));
         assert_eq!(all.len(), 4);
         remove(&mut all, "b");
-        assert_eq!(all.iter().map(|q| q.id.as_str()).collect::<Vec<_>>(), ["a", "c", "d"]);
+        assert_eq!(
+            all.iter().map(|q| q.id.as_str()).collect::<Vec<_>>(),
+            ["a", "c", "d"]
+        );
     }
 
     #[test]
     fn iso_timestamps() {
         assert_eq!(iso_from_millis(0), "1970-01-01T00:00:00.000Z");
-        assert_eq!(iso_from_millis(1_709_210_096_789), "2024-02-29T12:34:56.789Z");
+        assert_eq!(
+            iso_from_millis(1_709_210_096_789),
+            "2024-02-29T12:34:56.789Z"
+        );
         assert_eq!(iso_from_millis(951_782_400_000), "2000-02-29T00:00:00.000Z");
     }
 }

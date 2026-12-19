@@ -53,7 +53,11 @@ pub fn detect(content_type: Option<&str>, body: &str) -> Lang {
         return Lang::Xml;
     }
     let head = body.trim_start();
-    let lower: String = head.chars().take(64).collect::<String>().to_ascii_lowercase();
+    let lower: String = head
+        .chars()
+        .take(64)
+        .collect::<String>()
+        .to_ascii_lowercase();
     if lower.starts_with("<!doctype html") || lower.starts_with("<html") {
         Lang::Html
     } else if lower.starts_with("<?xml") || lower.starts_with('<') {
@@ -83,7 +87,10 @@ pub fn json_line(line: &str) -> Runs {
                     i += if b[i].1 == '\\' { 2 } else { 1 };
                 }
                 i = (i + 1).min(b.len());
-                let colon = b[i..].iter().find(|(_, x)| !x.is_whitespace()).is_some_and(|(_, x)| *x == ':');
+                let colon = b[i..]
+                    .iter()
+                    .find(|(_, x)| !x.is_whitespace())
+                    .is_some_and(|(_, x)| *x == ':');
                 if colon {
                     Kind::Key
                 } else {
@@ -95,7 +102,9 @@ pub fn json_line(line: &str) -> Runs {
                 Kind::Punct
             }
             c if c == '-' || c.is_ascii_digit() => {
-                while i < b.len() && (b[i].1.is_ascii_digit() || matches!(b[i].1, '-' | '+' | '.' | 'e' | 'E')) {
+                while i < b.len()
+                    && (b[i].1.is_ascii_digit() || matches!(b[i].1, '-' | '+' | '.' | 'e' | 'E'))
+                {
                     i += 1;
                 }
                 Kind::Number
@@ -125,7 +134,13 @@ fn push(out: &mut Runs, r: Range<usize>, kind: Kind) {
         return;
     }
     match out.last_mut() {
-        Some((prev, k)) if *k == kind && matches!(kind, Kind::Plain | Kind::AttrValue) && prev.end == r.start => prev.end = r.end,
+        Some((prev, k))
+            if *k == kind
+                && matches!(kind, Kind::Plain | Kind::AttrValue)
+                && prev.end == r.start =>
+        {
+            prev.end = r.end
+        }
         _ => out.push((r, kind)),
     }
 }
@@ -156,7 +171,10 @@ fn text_runs(line: &str, from: usize, to: usize, out: &mut Runs) {
             Some(i) => {
                 let amp = pos + i;
                 push(out, pos..amp, Kind::Plain);
-                match line[amp..to].find(';').filter(|j| *j <= 10 && !line[amp + 1..amp + *j].contains(char::is_whitespace)) {
+                match line[amp..to]
+                    .find(';')
+                    .filter(|j| *j <= 10 && !line[amp + 1..amp + *j].contains(char::is_whitespace))
+                {
                     Some(j) => {
                         push(out, amp..amp + j + 1, Kind::Entity);
                         pos = amp + j + 1;
@@ -188,7 +206,10 @@ fn tag_body(line: &str, mut pos: usize, st: &mut MarkupState, out: &mut Runs) ->
         }
         let c = line[pos..].chars().next().unwrap_or(' ');
         let clen = c.len_utf8();
-        if c == '>' || (c == '/' && line[pos..].starts_with("/>")) || (c == '?' && line[pos..].starts_with("?>")) {
+        if c == '>'
+            || (c == '/' && line[pos..].starts_with("/>"))
+            || (c == '?' && line[pos..].starts_with("?>"))
+        {
             let n = if c == '>' { 1 } else { 2 };
             push(out, pos..pos + n, Kind::Tag);
             st.in_tag = false;
@@ -210,7 +231,11 @@ fn tag_body(line: &str, mut pos: usize, st: &mut MarkupState, out: &mut Runs) ->
             pos += clen;
             continue;
         }
-        let end = line[pos..].find(|x: char| x.is_whitespace() || matches!(x, '=' | '>' | '/' | '"' | '\'')).map(|i| pos + i).unwrap_or(line.len()).max(pos + clen);
+        let end = line[pos..]
+            .find(|x: char| x.is_whitespace() || matches!(x, '=' | '>' | '/' | '"' | '\''))
+            .map(|i| pos + i)
+            .unwrap_or(line.len())
+            .max(pos + clen);
         push(out, pos..end, Kind::Attr);
         pos = end;
     }
@@ -250,14 +275,26 @@ pub fn markup_line(line: &str, st: &mut MarkupState) -> Runs {
             st.in_comment = true;
             push(&mut out, lt..lt + 4, Kind::Comment);
             pos = lt + 4;
-        } else if rest.starts_with("<![CDATA[") || rest.starts_with("<!") || rest.starts_with("<?") {
-            let (close, kind) = if rest.starts_with("<?") { ("?>", Kind::Doctype) } else if rest.starts_with("<![CDATA[") { ("]]>", Kind::String) } else { (">", Kind::Doctype) };
-            let end = find_from(line, lt + 2, close).map(|e| e + close.len()).unwrap_or(line.len());
+        } else if rest.starts_with("<![CDATA[") || rest.starts_with("<!") || rest.starts_with("<?")
+        {
+            let (close, kind) = if rest.starts_with("<?") {
+                ("?>", Kind::Doctype)
+            } else if rest.starts_with("<![CDATA[") {
+                ("]]>", Kind::String)
+            } else {
+                (">", Kind::Doctype)
+            };
+            let end = find_from(line, lt + 2, close)
+                .map(|e| e + close.len())
+                .unwrap_or(line.len());
             push(&mut out, lt..end, kind);
             pos = end;
         } else {
             let name_start = lt + if rest.starts_with("</") { 2 } else { 1 };
-            let name_end = line[name_start..].find(|c: char| c.is_whitespace() || matches!(c, '>' | '/')).map(|i| name_start + i).unwrap_or(line.len());
+            let name_end = line[name_start..]
+                .find(|c: char| c.is_whitespace() || matches!(c, '>' | '/'))
+                .map(|i| name_start + i)
+                .unwrap_or(line.len());
             if name_end == name_start {
                 // A lone '<' in text.
                 push(&mut out, lt..lt + 1, Kind::Plain);
@@ -303,7 +340,9 @@ pub(crate) fn split_markup(body: &str) -> Vec<(bool, String)> {
 fn inline_element(parts: &[(bool, String)], i: usize) -> Option<(String, usize)> {
     let open = &parts[i].1;
     match (parts.get(i + 1), parts.get(i + 2)) {
-        (Some((false, t)), Some((true, c))) if c.starts_with("</") => Some((format!("{open}{t}{c}"), 3)),
+        (Some((false, t)), Some((true, c))) if c.starts_with("</") => {
+            Some((format!("{open}{t}{c}"), 3))
+        }
         (Some((true, c)), _) if c.starts_with("</") => Some((format!("{open}{c}"), 2)),
         _ => None,
     }
@@ -358,7 +397,16 @@ pub fn highlight_lines(lang: Lang, lines: &[String]) -> Vec<Runs> {
             let mut st = MarkupState::default();
             lines.iter().map(|l| markup_line(l, &mut st)).collect()
         }
-        Lang::Plain => lines.iter().map(|l| if l.is_empty() { vec![] } else { vec![(0..l.len(), Kind::Plain)] }).collect(),
+        Lang::Plain => lines
+            .iter()
+            .map(|l| {
+                if l.is_empty() {
+                    vec![]
+                } else {
+                    vec![(0..l.len(), Kind::Plain)]
+                }
+            })
+            .collect(),
     }
 }
 
@@ -367,7 +415,10 @@ mod tests {
     use super::*;
 
     fn kinds(line: &str, runs: &Runs) -> Vec<(String, Kind)> {
-        runs.iter().filter(|(_, k)| *k != Kind::Plain).map(|(r, k)| (line[r.clone()].to_string(), *k)).collect()
+        runs.iter()
+            .filter(|(_, k)| *k != Kind::Plain)
+            .map(|(r, k)| (line[r.clone()].to_string(), *k))
+            .collect()
     }
 
     #[test]
@@ -424,12 +475,21 @@ mod tests {
         let l2 = "end --><p";
         let l3 = "  class=\"a";
         let l4 = "b\">hi</p>";
-        assert_eq!(kinds(l1, &markup_line(l1, &mut st)), vec![("<!--".into(), Kind::Comment), (" start".into(), Kind::Comment)]);
+        assert_eq!(
+            kinds(l1, &markup_line(l1, &mut st)),
+            vec![
+                ("<!--".into(), Kind::Comment),
+                (" start".into(), Kind::Comment)
+            ]
+        );
         let k2 = kinds(l2, &markup_line(l2, &mut st));
         assert_eq!(k2[0], ("end -->".into(), Kind::Comment));
         assert!(st.in_tag);
         markup_line(l3, &mut st);
-        assert!(st.quote.is_some(), "unterminated attribute value carries over");
+        assert!(
+            st.quote.is_some(),
+            "unterminated attribute value carries over"
+        );
         let k4 = kinds(l4, &markup_line(l4, &mut st));
         assert_eq!(k4[0], ("b\"".into(), Kind::AttrValue));
         assert!(!st.in_tag);
@@ -462,7 +522,10 @@ mod tests {
 
     #[test]
     fn detection() {
-        assert_eq!(detect(Some("application/json; charset=utf-8"), ""), Lang::Json);
+        assert_eq!(
+            detect(Some("application/json; charset=utf-8"), ""),
+            Lang::Json
+        );
         assert_eq!(detect(Some("application/openehr.wt+json"), "x"), Lang::Json);
         assert_eq!(detect(Some("text/html"), ""), Lang::Html);
         assert_eq!(detect(Some("application/xml"), ""), Lang::Xml);
@@ -475,7 +538,20 @@ mod tests {
     #[test]
     fn minified_xml_is_reindented_with_inline_text() {
         let f = format_markup("<?xml version=\"1.0\"?><status><version>2.7</version><list><item/><item>x</item></list><empty></empty></status>");
-        assert_eq!(f, vec!["<?xml version=\"1.0\"?>", "<status>", "  <version>2.7</version>", "  <list>", "    <item/>", "    <item>x</item>", "  </list>", "  <empty></empty>", "</status>"]);
+        assert_eq!(
+            f,
+            vec![
+                "<?xml version=\"1.0\"?>",
+                "<status>",
+                "  <version>2.7</version>",
+                "  <list>",
+                "    <item/>",
+                "    <item>x</item>",
+                "  </list>",
+                "  <empty></empty>",
+                "</status>"
+            ]
+        );
     }
 
     #[test]
@@ -487,6 +563,9 @@ mod tests {
     #[test]
     fn already_formatted_markup_is_untouched() {
         let body = "<a>\n  <b/>\n  <c/>\n  <d/>\n</a>";
-        assert_eq!(format_markup(body), body.lines().map(str::to_string).collect::<Vec<_>>());
+        assert_eq!(
+            format_markup(body),
+            body.lines().map(str::to_string).collect::<Vec<_>>()
+        );
     }
 }

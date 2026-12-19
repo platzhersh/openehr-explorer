@@ -26,9 +26,17 @@ pub enum Do {
 pub enum Step {
     Run,
     /// A typed value (`optional`: an empty value is allowed).
-    Prompt { label: &'static str, placeholder: &'static str, optional: bool },
+    Prompt {
+        label: &'static str,
+        placeholder: &'static str,
+        optional: bool,
+    },
     /// One of a list built when the command is chosen.
-    Pick { label: &'static str, placeholder: &'static str, empty: &'static str },
+    Pick {
+        label: &'static str,
+        placeholder: &'static str,
+        empty: &'static str,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -50,38 +58,129 @@ pub struct Choice {
     pub detail: Option<String>,
 }
 
-const fn cmd(id: &'static str, label: &'static str, keywords: &'static [&'static str], shortcut: Option<&'static str>, step: Step, run: Do) -> Command {
-    Command { id, label, keywords, shortcut, step, run }
+const fn cmd(
+    id: &'static str,
+    label: &'static str,
+    keywords: &'static [&'static str],
+    shortcut: Option<&'static str>,
+    step: Step,
+    run: Do,
+) -> Command {
+    Command {
+        id,
+        label,
+        keywords,
+        shortcut,
+        step,
+        run,
+    }
 }
 
-const fn go(id: &'static str, label: &'static str, keywords: &'static [&'static str], view: View) -> Command {
+const fn go(
+    id: &'static str,
+    label: &'static str,
+    keywords: &'static [&'static str],
+    view: View,
+) -> Command {
     cmd(id, label, keywords, None, Step::Run, Do::Goto(view))
 }
 
 pub const COMMANDS: &[Command] = &[
-    go("go:dashboard", "Go to Dashboard", &["Dashboard", "dashboard", "home", "overview"], View::Dashboard),
-    go("go:ehrs", "Go to EHR Browser", &["EHR Browser", "ehrs"], View::Ehrs),
-    go("go:templates", "Go to Templates", &["Templates", "templates"], View::Templates),
-    go("go:aql", "Go to AQL Runner", &["AQL Runner", "aql"], View::Aql),
-    go("go:terminology", "Go to Terminology", &["Terminology", "terminology"], View::Terminology),
-    go("go:servers", "Go to Servers", &["Servers", "servers"], View::Servers),
-    go("go:settings", "Go to Settings", &["settings", "preferences", "options"], View::Settings),
+    go(
+        "go:dashboard",
+        "Go to Dashboard",
+        &["Dashboard", "dashboard", "home", "overview"],
+        View::Dashboard,
+    ),
+    go(
+        "go:ehrs",
+        "Go to EHR Browser",
+        &["EHR Browser", "ehrs"],
+        View::Ehrs,
+    ),
+    go(
+        "go:templates",
+        "Go to Templates",
+        &["Templates", "templates"],
+        View::Templates,
+    ),
+    go(
+        "go:aql",
+        "Go to AQL Runner",
+        &["AQL Runner", "aql"],
+        View::Aql,
+    ),
+    go(
+        "go:terminology",
+        "Go to Terminology",
+        &["Terminology", "terminology"],
+        View::Terminology,
+    ),
+    go(
+        "go:servers",
+        "Go to Servers",
+        &["Servers", "servers"],
+        View::Servers,
+    ),
+    go(
+        "go:settings",
+        "Go to Settings",
+        &["settings", "preferences", "options"],
+        View::Settings,
+    ),
     cmd(
         "ehr:search",
         "Search EHRs",
         &["find", "filter", "subject", "ehr"],
         None,
-        Step::Prompt { label: "Search EHRs", placeholder: "EHR ID prefix or subject:ID, namespace:…, created-after:…", optional: true },
+        Step::Prompt {
+            label: "Search EHRs",
+            placeholder: "EHR ID prefix or subject:ID, namespace:…, created-after:…",
+            optional: true,
+        },
         Do::SearchEhrs,
     ),
-    cmd("ehr:open", "Open EHR by ID", &["ehr", "id", "uuid", "goto"], None, Step::Prompt { label: "Open EHR", placeholder: "EHR ID (UUID)", optional: false }, Do::OpenEhr),
-    cmd("template:open", "Open template by ID", &["template", "opt", "web template"], None, Step::Prompt { label: "Open template", placeholder: "Template ID", optional: false }, Do::OpenTemplate),
+    cmd(
+        "ehr:open",
+        "Open EHR by ID",
+        &["ehr", "id", "uuid", "goto"],
+        None,
+        Step::Prompt {
+            label: "Open EHR",
+            placeholder: "EHR ID (UUID)",
+            optional: false,
+        },
+        Do::OpenEhr,
+    ),
+    cmd(
+        "template:open",
+        "Open template by ID",
+        &["template", "opt", "web template"],
+        None,
+        Step::Prompt {
+            label: "Open template",
+            placeholder: "Template ID",
+            optional: false,
+        },
+        Do::OpenTemplate,
+    ),
     cmd(
         "composition:new",
         "New composition from template",
-        &["create", "add", "template", "compose", "form", "composition"],
+        &[
+            "create",
+            "add",
+            "template",
+            "compose",
+            "form",
+            "composition",
+        ],
         None,
-        Step::Pick { label: "New composition", placeholder: "Pick a template", empty: "No templates on this server" },
+        Step::Pick {
+            label: "New composition",
+            placeholder: "Pick a template",
+            empty: "No templates on this server",
+        },
         Do::NewComposition,
     ),
     cmd(
@@ -89,7 +188,11 @@ pub const COMMANDS: &[Command] = &[
         "Run saved query",
         &["aql", "execute", "saved", "query"],
         None,
-        Step::Pick { label: "Run saved query", placeholder: "Pick a saved query to run", empty: "No saved queries for this server" },
+        Step::Pick {
+            label: "Run saved query",
+            placeholder: "Pick a saved query to run",
+            empty: "No saved queries for this server",
+        },
         Do::RunSavedQuery,
     ),
     cmd(
@@ -97,15 +200,86 @@ pub const COMMANDS: &[Command] = &[
         "Switch server",
         &["server", "profile", "connection", "cdr", "change"],
         None,
-        Step::Pick { label: "Switch server", placeholder: "Pick a server profile", empty: "No servers configured" },
+        Step::Pick {
+            label: "Switch server",
+            placeholder: "Pick a server profile",
+            empty: "No servers configured",
+        },
         Do::SwitchServer,
     ),
-    cmd("server:add", "Add server", &["server", "profile", "connection", "cdr", "new", "create", "connect"], None, Step::Run, Do::AddServer),
-    cmd("server:test", "Test connection to active server", &["server", "connection", "ping", "check", "status", "health"], None, Step::Run, Do::TestConnection),
-    cmd("app:docs", "Open documentation", &["docs", "help", "manual", "guide"], Some("Ctrl+Shift+D"), Step::Run, Do::OpenDocs),
-    cmd("sidebar:toggle", "Toggle sidebar", &["sidebar", "collapse", "expand", "minimize", "navigation", "icons", "hide", "show"], Some("Ctrl+B"), Step::Run, Do::ToggleSidebar),
-    cmd("inspector:toggle", "Toggle Request Inspector", &["inspector", "requests", "http", "log", "debug", "show", "hide"], Some("Ctrl+Shift+I"), Step::Run, Do::ToggleInspector),
-    cmd("inspector:clear", "Clear Request Inspector history", &["inspector", "requests", "log", "history", "clear", "delete"], None, Step::Run, Do::ClearInspector),
+    cmd(
+        "server:add",
+        "Add server",
+        &[
+            "server",
+            "profile",
+            "connection",
+            "cdr",
+            "new",
+            "create",
+            "connect",
+        ],
+        None,
+        Step::Run,
+        Do::AddServer,
+    ),
+    cmd(
+        "server:test",
+        "Test connection to active server",
+        &["server", "connection", "ping", "check", "status", "health"],
+        None,
+        Step::Run,
+        Do::TestConnection,
+    ),
+    cmd(
+        "app:docs",
+        "Open documentation",
+        &["docs", "help", "manual", "guide"],
+        Some("Ctrl+Shift+D"),
+        Step::Run,
+        Do::OpenDocs,
+    ),
+    cmd(
+        "sidebar:toggle",
+        "Toggle sidebar",
+        &[
+            "sidebar",
+            "collapse",
+            "expand",
+            "minimize",
+            "navigation",
+            "icons",
+            "hide",
+            "show",
+        ],
+        Some("Ctrl+B"),
+        Step::Run,
+        Do::ToggleSidebar,
+    ),
+    cmd(
+        "inspector:toggle",
+        "Toggle Request Inspector",
+        &[
+            "inspector",
+            "requests",
+            "http",
+            "log",
+            "debug",
+            "show",
+            "hide",
+        ],
+        Some("Ctrl+Shift+I"),
+        Step::Run,
+        Do::ToggleInspector,
+    ),
+    cmd(
+        "inspector:clear",
+        "Clear Request Inspector history",
+        &["inspector", "requests", "log", "history", "clear", "delete"],
+        None,
+        Step::Run,
+        Do::ClearInspector,
+    ),
 ];
 
 /// Score `query` against `text`: higher is better, `None` means no match. Prefix and word-start matches beat plain substrings,
@@ -162,7 +336,11 @@ fn score_command(query: &str, c: &Command) -> Option<i32> {
     // Every whitespace-separated word must match the label or a keyword; the label beats keyword hits.
     let mut total = 0;
     for word in query.split_whitespace() {
-        let best = std::iter::once(c.label).chain(c.keywords.iter().copied()).enumerate().filter_map(|(i, text)| score_text(word, text).map(|s| if i == 0 { s } else { s - 50 })).max()?;
+        let best = std::iter::once(c.label)
+            .chain(c.keywords.iter().copied())
+            .enumerate()
+            .filter_map(|(i, text)| score_text(word, text).map(|s| if i == 0 { s } else { s - 50 }))
+            .max()?;
         total += best;
     }
     Some(total)
@@ -173,7 +351,11 @@ pub fn filter_commands<'a>(query: &str, commands: &'a [Command]) -> Vec<&'a Comm
     if query.trim().is_empty() {
         return commands.iter().collect();
     }
-    let mut hits: Vec<(i32, usize, &Command)> = commands.iter().enumerate().filter_map(|(order, c)| score_command(query, c).map(|s| (s, order, c))).collect();
+    let mut hits: Vec<(i32, usize, &Command)> = commands
+        .iter()
+        .enumerate()
+        .filter_map(|(order, c)| score_command(query, c).map(|s| (s, order, c)))
+        .collect();
     hits.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     hits.into_iter().map(|h| h.2).collect()
 }
@@ -205,7 +387,10 @@ mod tests {
     use super::*;
 
     fn labels(q: &str) -> Vec<&'static str> {
-        filter_commands(q, COMMANDS).iter().map(|c| c.label).collect()
+        filter_commands(q, COMMANDS)
+            .iter()
+            .map(|c| c.label)
+            .collect()
     }
 
     #[test]
@@ -247,8 +432,16 @@ mod tests {
     #[test]
     fn choices_match_label_or_detail() {
         let cs = vec![
-            Choice { id: "1".into(), label: "Local".into(), detail: Some("http://localhost:8080".into()) },
-            Choice { id: "2".into(), label: "Better".into(), detail: Some("https://better.example.org".into()) },
+            Choice {
+                id: "1".into(),
+                label: "Local".into(),
+                detail: Some("http://localhost:8080".into()),
+            },
+            Choice {
+                id: "2".into(),
+                label: "Better".into(),
+                detail: Some("https://better.example.org".into()),
+            },
         ];
         assert_eq!(filter_choices("", &cs).len(), 2);
         assert_eq!(filter_choices("better", &cs)[0].id, "2");

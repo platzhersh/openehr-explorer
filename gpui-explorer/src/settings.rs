@@ -72,7 +72,8 @@ pub fn save(settings: &GlobalSettings) -> Result<(), String> {
     let path = path();
     if let Ok(existing) = fs::read_to_string(&path) {
         if serde_json::from_str::<GlobalSettings>(&existing).is_err() {
-            fs::write(path.with_extension("json.invalid"), existing).map_err(|e| format!("Could not back up the unreadable settings file: {e}"))?;
+            fs::write(path.with_extension("json.invalid"), existing)
+                .map_err(|e| format!("Could not back up the unreadable settings file: {e}"))?;
         }
     }
     let data = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
@@ -85,7 +86,10 @@ pub fn config_files() -> Vec<(&'static str, &'static str, bool)> {
     [
         ("profiles.json", "Server profiles (no secrets)"),
         ("settings.json", "Global settings"),
-        ("credentials.enc", "Encrypted credentials (only without an OS keychain)"),
+        (
+            "credentials.enc",
+            "Encrypted credentials (only without an OS keychain)",
+        ),
     ]
     .into_iter()
     .map(|(f, what)| (f, what, dir.join(f).exists()))
@@ -101,7 +105,11 @@ pub fn open_dir(dir: &std::path::Path) -> Result<(), String> {
     } else {
         "xdg-open"
     };
-    std::process::Command::new(opener).arg(dir).spawn().map(|_| ()).map_err(|e| format!("Could not run {opener}: {e}"))
+    std::process::Command::new(opener)
+        .arg(dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Could not run {opener}: {e}"))
 }
 
 #[cfg(test)]
@@ -123,8 +131,16 @@ mod tests {
     #[test]
     fn reads_what_tauri_writes() {
         let s: GlobalSettings = serde_json::from_str(TAURI_FIXTURE).unwrap();
-        assert_eq!(s.terminology_server_url.as_deref(), Some("https://tx.example.org/fhir"));
-        assert!(!s.check_updates_on_startup && s.analytics_enabled && s.analytics_consent_asked && !s.tours_enabled);
+        assert_eq!(
+            s.terminology_server_url.as_deref(),
+            Some("https://tx.example.org/fhir")
+        );
+        assert!(
+            !s.check_updates_on_startup
+                && s.analytics_enabled
+                && s.analytics_consent_asked
+                && !s.tours_enabled
+        );
         assert_eq!(s.completed_tours, vec!["app", "ehrs"]);
         assert_eq!(s.last_seen_version.as_deref(), Some("0.10.3"));
     }
@@ -133,7 +149,8 @@ mod tests {
     fn round_trip_preserves_fields_this_app_does_not_edit() {
         let mut s: GlobalSettings = serde_json::from_str(TAURI_FIXTURE).unwrap();
         s.terminology_server_url = None; // an edit made here
-        let back: GlobalSettings = serde_json::from_str(&serde_json::to_string_pretty(&s).unwrap()).unwrap();
+        let back: GlobalSettings =
+            serde_json::from_str(&serde_json::to_string_pretty(&s).unwrap()).unwrap();
         assert_eq!(back.completed_tours, vec!["app", "ehrs"]);
         assert_eq!(back.last_seen_version.as_deref(), Some("0.10.3"));
         assert!(back.analytics_consent_asked && !back.tours_enabled);
@@ -151,6 +168,9 @@ mod tests {
     #[test]
     fn analytics_is_off_by_default() {
         assert!(!GlobalSettings::default().analytics_enabled);
-        assert_eq!(GlobalSettings::default().terminology_server_url.as_deref(), Some("https://tx.fhir.ch/r4"));
+        assert_eq!(
+            GlobalSettings::default().terminology_server_url.as_deref(),
+            Some("https://tx.fhir.ch/r4")
+        );
     }
 }

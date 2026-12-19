@@ -54,7 +54,11 @@ impl Row {
     pub fn summary(&self) -> String {
         let mut parts: Vec<String> = Vec::new();
         for source in [Source::Composition, Source::EhrStatus, Source::Directory] {
-            let of: Vec<&Component> = self.components.iter().filter(|c| c.source == source).collect();
+            let of: Vec<&Component> = self
+                .components
+                .iter()
+                .filter(|c| c.source == source)
+                .collect();
             if of.is_empty() {
                 continue;
             }
@@ -78,22 +82,44 @@ pub fn group(entries: Vec<(Sourced, Option<String>)>) -> Vec<Row> {
     let mut grouped: Vec<Row> = Vec::new();
     let mut ungrouped: Vec<Row> = Vec::new();
     for (sv, uid) in entries {
-        if let Some(existing) = uid.as_ref().and_then(|u| grouped.iter_mut().find(|r| r.uid.as_ref() == Some(u))) {
+        if let Some(existing) = uid
+            .as_ref()
+            .and_then(|u| grouped.iter_mut().find(|r| r.uid.as_ref() == Some(u)))
+        {
             existing.components.push(sv.component);
             continue;
         }
-        let row = Row { uid: uid.clone(), components: vec![sv.component], change_type: sv.change_type, committer: sv.committer, time_committed: sv.time_committed };
-        if uid.is_some() { grouped.push(row) } else { ungrouped.push(row) }
+        let row = Row {
+            uid: uid.clone(),
+            components: vec![sv.component],
+            change_type: sv.change_type,
+            committer: sv.committer,
+            time_committed: sv.time_committed,
+        };
+        if uid.is_some() {
+            grouped.push(row)
+        } else {
+            ungrouped.push(row)
+        }
     }
     grouped.extend(ungrouped);
     // Stable sort: equal (or missing) times keep their grouped-first order.
-    grouped.sort_by(|a, b| b.time_committed.as_deref().unwrap_or("").cmp(a.time_committed.as_deref().unwrap_or("")));
+    grouped.sort_by(|a, b| {
+        b.time_committed
+            .as_deref()
+            .unwrap_or("")
+            .cmp(a.time_committed.as_deref().unwrap_or(""))
+    });
     grouped
 }
 
 /// `contribution.id.value` of a `GET …/version/{uid}` answer.
 pub fn version_contribution_uid(body: &Value) -> Option<String> {
-    body.get("contribution")?.get("id")?.get("value")?.as_str().map(String::from)
+    body.get("contribution")?
+        .get("id")?
+        .get("value")?
+        .as_str()
+        .map(String::from)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -137,7 +163,14 @@ pub fn parse_contribution(body: &Value) -> Detail {
         versions: body
             .get("versions")
             .and_then(Value::as_array)
-            .map(|vs| vs.iter().map(|v| VersionRef { id: nested(v, "id", "value").unwrap_or_default(), kind: v.get("type").and_then(Value::as_str).map(String::from) }).collect())
+            .map(|vs| {
+                vs.iter()
+                    .map(|v| VersionRef {
+                        id: nested(v, "id", "value").unwrap_or_default(),
+                        kind: v.get("type").and_then(Value::as_str).map(String::from),
+                    })
+                    .collect()
+            })
             .unwrap_or_default(),
     }
 }
@@ -148,39 +181,110 @@ mod tests {
     use serde_json::json;
 
     fn sv(source: Source, detail: Option<&str>, version: &str, time: Option<&str>) -> Sourced {
-        Sourced { component: Component { source, detail: detail.map(String::from), version_id: version.into() }, change_type: Some("creation".into()), committer: Some("Dr. A".into()), time_committed: time.map(String::from) }
+        Sourced {
+            component: Component {
+                source,
+                detail: detail.map(String::from),
+                version_id: version.into(),
+            },
+            change_type: Some("creation".into()),
+            committer: Some("Dr. A".into()),
+            time_committed: time.map(String::from),
+        }
     }
 
     #[test]
     fn versions_sharing_a_contribution_become_one_row_and_unresolved_ones_stay_single() {
         let rows = group(vec![
-            (sv(Source::EhrStatus, None, "s::1", Some("2026-01-01T00:00:00Z")), Some("c1".into())),
-            (sv(Source::Composition, Some("Vital Signs"), "v::1", Some("2026-01-01T00:00:01Z")), Some("c1".into())),
-            (sv(Source::Composition, Some("Vital Signs"), "v::2", Some("2026-03-01T00:00:00Z")), Some("c2".into())),
-            (sv(Source::Directory, None, "d::1", Some("2026-02-01T00:00:00Z")), None),
+            (
+                sv(
+                    Source::EhrStatus,
+                    None,
+                    "s::1",
+                    Some("2026-01-01T00:00:00Z"),
+                ),
+                Some("c1".into()),
+            ),
+            (
+                sv(
+                    Source::Composition,
+                    Some("Vital Signs"),
+                    "v::1",
+                    Some("2026-01-01T00:00:01Z"),
+                ),
+                Some("c1".into()),
+            ),
+            (
+                sv(
+                    Source::Composition,
+                    Some("Vital Signs"),
+                    "v::2",
+                    Some("2026-03-01T00:00:00Z"),
+                ),
+                Some("c2".into()),
+            ),
+            (
+                sv(
+                    Source::Directory,
+                    None,
+                    "d::1",
+                    Some("2026-02-01T00:00:00Z"),
+                ),
+                None,
+            ),
         ]);
-        assert_eq!(rows.iter().map(|r| r.uid.as_deref()).collect::<Vec<_>>(), vec![Some("c2"), None, Some("c1")], "newest first");
-        let c1 = rows.iter().find(|r| r.uid.as_deref() == Some("c1")).unwrap();
+        assert_eq!(
+            rows.iter().map(|r| r.uid.as_deref()).collect::<Vec<_>>(),
+            vec![Some("c2"), None, Some("c1")],
+            "newest first"
+        );
+        let c1 = rows
+            .iter()
+            .find(|r| r.uid.as_deref() == Some("c1"))
+            .unwrap();
         assert_eq!(c1.components.len(), 2);
-        assert_eq!(c1.time_committed.as_deref(), Some("2026-01-01T00:00:00Z"), "audit comes from the first version of the group");
+        assert_eq!(
+            c1.time_committed.as_deref(),
+            Some("2026-01-01T00:00:00Z"),
+            "audit comes from the first version of the group"
+        );
         assert_eq!(c1.summary(), "Composition (Vital Signs), EHR_STATUS");
     }
 
     #[test]
     fn summary_counts_repeated_sources() {
-        let r = Row { uid: None, components: vec![sv(Source::Composition, Some("A"), "1", None).component, sv(Source::Composition, Some("B"), "2", None).component], change_type: None, committer: None, time_committed: None };
+        let r = Row {
+            uid: None,
+            components: vec![
+                sv(Source::Composition, Some("A"), "1", None).component,
+                sv(Source::Composition, Some("B"), "2", None).component,
+            ],
+            change_type: None,
+            committer: None,
+            time_committed: None,
+        };
         assert_eq!(r.summary(), "Composition ×2 (A, B)");
     }
 
     #[test]
     fn rows_without_a_time_sort_last() {
-        let rows = group(vec![(sv(Source::EhrStatus, None, "a", None), Some("x".into())), (sv(Source::Directory, None, "b", Some("2026-01-01T00:00:00Z")), Some("y".into()))]);
+        let rows = group(vec![
+            (sv(Source::EhrStatus, None, "a", None), Some("x".into())),
+            (
+                sv(Source::Directory, None, "b", Some("2026-01-01T00:00:00Z")),
+                Some("y".into()),
+            ),
+        ]);
         assert_eq!(rows[0].uid.as_deref(), Some("y"));
     }
 
     #[test]
     fn contribution_reference_of_a_version() {
-        assert_eq!(version_contribution_uid(&json!({ "contribution": { "id": { "value": "c-1" } } })).as_deref(), Some("c-1"));
+        assert_eq!(
+            version_contribution_uid(&json!({ "contribution": { "id": { "value": "c-1" } } }))
+                .as_deref(),
+            Some("c-1")
+        );
         assert_eq!(version_contribution_uid(&json!({ "uid": {} })), None);
     }
 
@@ -192,9 +296,36 @@ mod tests {
             "audit": { "system_id": "sys", "committer": { "name": "Silvia" }, "time_committed": { "value": "2026-08-25T10:00:00Z" }, "change_type": { "value": "creation" }, "description": { "value": "Initial" } }
         }));
         assert_eq!(d.uid, "c-1");
-        assert_eq!(d.versions, vec![VersionRef { id: "v::1".into(), kind: Some("COMPOSITION".into()) }, VersionRef { id: "s::1".into(), kind: None }]);
+        assert_eq!(
+            d.versions,
+            vec![
+                VersionRef {
+                    id: "v::1".into(),
+                    kind: Some("COMPOSITION".into())
+                },
+                VersionRef {
+                    id: "s::1".into(),
+                    kind: None
+                }
+            ]
+        );
         let a = d.audit.unwrap();
-        assert_eq!((a.committer.as_deref(), a.change_type.as_deref(), a.description.as_deref(), a.system_id.as_deref()), (Some("Silvia"), Some("creation"), Some("Initial"), Some("sys")));
-        assert!(parse_contribution(&json!({ "uid": { "value": "x" } })).audit.is_none());
+        assert_eq!(
+            (
+                a.committer.as_deref(),
+                a.change_type.as_deref(),
+                a.description.as_deref(),
+                a.system_id.as_deref()
+            ),
+            (
+                Some("Silvia"),
+                Some("creation"),
+                Some("Initial"),
+                Some("sys")
+            )
+        );
+        assert!(parse_contribution(&json!({ "uid": { "value": "x" } }))
+            .audit
+            .is_none());
     }
 }

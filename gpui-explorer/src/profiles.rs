@@ -26,7 +26,12 @@ pub enum ServerType {
 }
 
 impl ServerType {
-    pub const ALL: [ServerType; 4] = [ServerType::Ehrbase, ServerType::BetterPlatform, ServerType::FerroEhr, ServerType::Generic];
+    pub const ALL: [ServerType; 4] = [
+        ServerType::Ehrbase,
+        ServerType::BetterPlatform,
+        ServerType::FerroEhr,
+        ServerType::Generic,
+    ];
 
     /// The serialized name, as shown by the Tauri UI badge.
     pub fn as_str(self) -> &'static str {
@@ -148,7 +153,11 @@ pub fn credential_backend() -> &'static str {
 pub fn normalize_api_path_prefix(prefix: Option<String>) -> Option<String> {
     let prefix = prefix?;
     let inner = prefix.trim().trim_matches('/');
-    Some(if inner.is_empty() { String::new() } else { format!("/{inner}") })
+    Some(if inner.is_empty() {
+        String::new()
+    } else {
+        format!("/{inner}")
+    })
 }
 
 pub fn normalize_bearer_token(raw: &str) -> Result<String, String> {
@@ -178,9 +187,18 @@ pub fn write_atomic(path: &std::path::Path, data: &str, harden: bool) -> Result<
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     // Unique per writer (process id + counter) and created exclusively, so two explorers never share a temp file.
     static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let tmp = dir.join(format!(".{}.{}.{}.tmp", path.file_name().and_then(|n| n.to_str()).unwrap_or("file"), std::process::id(), SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let tmp = dir.join(format!(
+        ".{}.{}.{}.tmp",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("file"),
+        std::process::id(),
+        SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
     let written = (|| -> Result<(), String> {
-        let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(|e| e.to_string())?;
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+            .map_err(|e| e.to_string())?;
         if harden {
             harden_file_permissions(&tmp);
         }
@@ -204,25 +222,44 @@ pub fn load_stored() -> Result<Vec<StoredProfile>, String> {
     if !path.exists() {
         return Ok(Vec::new());
     }
-    let data = fs::read_to_string(&path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
-    serde_json::from_str::<ProfileStore>(&data).map(|s| s.profiles).map_err(|e| format!("Could not parse {}: {e}. Fix or remove the file; nothing was changed.", path.display()))
+    let data =
+        fs::read_to_string(&path).map_err(|e| format!("Could not read {}: {e}", path.display()))?;
+    serde_json::from_str::<ProfileStore>(&data)
+        .map(|s| s.profiles)
+        .map_err(|e| {
+            format!(
+                "Could not parse {}: {e}. Fix or remove the file; nothing was changed.",
+                path.display()
+            )
+        })
 }
 
 fn save_stored(profiles: &[StoredProfile]) -> Result<(), String> {
-    let data = serde_json::to_string_pretty(&ProfileStore { profiles: profiles.to_vec() }).map_err(|e| e.to_string())?;
+    let data = serde_json::to_string_pretty(&ProfileStore {
+        profiles: profiles.to_vec(),
+    })
+    .map_err(|e| e.to_string())?;
     write_atomic(&profiles_path(), &data, true)
 }
 
 fn to_stored_auth(auth: &AuthMethod) -> StoredAuthMethod {
     match auth {
         AuthMethod::None => StoredAuthMethod::None,
-        AuthMethod::Basic { username, .. } => StoredAuthMethod::Basic { username: username.clone() },
+        AuthMethod::Basic { username, .. } => StoredAuthMethod::Basic {
+            username: username.clone(),
+        },
         AuthMethod::Bearer { .. } => StoredAuthMethod::Bearer,
     }
 }
 
 /// Write the secrets this auth method carries (an empty password/token means "keep the stored one").
-fn put_auth_secrets(mgr: &CredentialManager, id: &str, prefix: &str, auth: &AuthMethod, dir: &std::path::Path) -> Result<(), String> {
+fn put_auth_secrets(
+    mgr: &CredentialManager,
+    id: &str,
+    prefix: &str,
+    auth: &AuthMethod,
+    dir: &std::path::Path,
+) -> Result<(), String> {
     match auth {
         AuthMethod::None => {}
         AuthMethod::Basic { password, .. } => {
@@ -254,11 +291,23 @@ fn stale_secret_fields(prefix: &str, auth: &AuthMethod) -> Vec<String> {
 const SECRET_FIELDS: [&str; 4] = ["password", "token", "admin_password", "admin_token"];
 
 /// Current secrets of a profile, to restore them if committing the profile fails.
-fn snapshot_secrets(mgr: &CredentialManager, id: &str, dir: &std::path::Path) -> Result<Vec<(&'static str, Option<String>)>, String> {
-    SECRET_FIELDS.iter().map(|f| Ok((*f, mgr.load_secret(id, f, dir)?))).collect()
+fn snapshot_secrets(
+    mgr: &CredentialManager,
+    id: &str,
+    dir: &std::path::Path,
+) -> Result<Vec<(&'static str, Option<String>)>, String> {
+    SECRET_FIELDS
+        .iter()
+        .map(|f| Ok((*f, mgr.load_secret(id, f, dir)?)))
+        .collect()
 }
 
-fn restore_secrets(mgr: &CredentialManager, id: &str, snapshot: &[(&'static str, Option<String>)], dir: &std::path::Path) {
+fn restore_secrets(
+    mgr: &CredentialManager,
+    id: &str,
+    snapshot: &[(&'static str, Option<String>)],
+    dir: &std::path::Path,
+) {
     for (field, value) in snapshot {
         let _ = match value {
             Some(v) => mgr.store_secret(id, field, v.clone(), dir),
@@ -267,14 +316,26 @@ fn restore_secrets(mgr: &CredentialManager, id: &str, snapshot: &[(&'static str,
     }
 }
 
-fn resolve_auth(mgr: &CredentialManager, id: &str, prefix: &str, stored: &StoredAuthMethod, dir: &std::path::Path) -> Result<AuthMethod, String> {
+fn resolve_auth(
+    mgr: &CredentialManager,
+    id: &str,
+    prefix: &str,
+    stored: &StoredAuthMethod,
+    dir: &std::path::Path,
+) -> Result<AuthMethod, String> {
     Ok(match stored {
         StoredAuthMethod::None => AuthMethod::None,
         StoredAuthMethod::Basic { username } => AuthMethod::Basic {
             username: username.clone(),
-            password: mgr.load_secret(id, &format!("{prefix}password"), dir)?.unwrap_or_default(),
+            password: mgr
+                .load_secret(id, &format!("{prefix}password"), dir)?
+                .unwrap_or_default(),
         },
-        StoredAuthMethod::Bearer => AuthMethod::Bearer { token: mgr.load_secret(id, &format!("{prefix}token"), dir)?.unwrap_or_default() },
+        StoredAuthMethod::Bearer => AuthMethod::Bearer {
+            token: mgr
+                .load_secret(id, &format!("{prefix}token"), dir)?
+                .unwrap_or_default(),
+        },
     })
 }
 
@@ -319,16 +380,22 @@ pub fn save(input: ProfileInput) -> Result<Vec<StoredProfile>, String> {
     let mgr = cred_manager();
     let mut profiles = load_stored()?;
     let snapshot = snapshot_secrets(mgr, &input.id, &dir)?;
-    let staged = put_auth_secrets(mgr, &input.id, "", &input.auth_method, &dir).and_then(|_| match &input.admin_auth_method {
-        Some(admin) => put_auth_secrets(mgr, &input.id, "admin_", admin, &dir),
-        None => Ok(()),
+    let staged = put_auth_secrets(mgr, &input.id, "", &input.auth_method, &dir).and_then(|_| {
+        match &input.admin_auth_method {
+            Some(admin) => put_auth_secrets(mgr, &input.id, "admin_", admin, &dir),
+            None => Ok(()),
+        }
     });
     if let Err(e) = staged {
         restore_secrets(mgr, &input.id, &snapshot, &dir);
         return Err(e);
     }
     // Preserve the existing default flag; the form doesn't carry it.
-    let is_default = profiles.iter().find(|p| p.id == input.id).map(|p| p.is_default).unwrap_or(false);
+    let is_default = profiles
+        .iter()
+        .find(|p| p.id == input.id)
+        .map(|p| p.is_default)
+        .unwrap_or(false);
     let stored = StoredProfile {
         id: input.id.clone(),
         name: input.name,
@@ -381,7 +448,11 @@ pub fn set_default(id: &str) -> Result<Vec<StoredProfile>, String> {
 
 /// The in-memory part of `set_default`: clicking the current default clears it, otherwise `id` becomes the only default.
 fn toggle_default_flag(profiles: &mut [StoredProfile], id: &str) -> Result<(), String> {
-    let already = profiles.iter().find(|p| p.id == id).map(|p| p.is_default).ok_or_else(|| format!("Server profile '{id}' not found"))?;
+    let already = profiles
+        .iter()
+        .find(|p| p.id == id)
+        .map(|p| p.is_default)
+        .ok_or_else(|| format!("Server profile '{id}' not found"))?;
     for p in profiles.iter_mut() {
         p.is_default = !already && p.id == id;
     }
@@ -390,7 +461,10 @@ fn toggle_default_flag(profiles: &mut [StoredProfile], id: &str) -> Result<(), S
 
 /// The profile the app starts on: the default one, else the first (same rule as the Tauri store).
 pub fn initial_active(profiles: &[StoredProfile]) -> Option<&StoredProfile> {
-    profiles.iter().find(|p| p.is_default).or_else(|| profiles.first())
+    profiles
+        .iter()
+        .find(|p| p.is_default)
+        .or_else(|| profiles.first())
 }
 
 #[cfg(test)]
@@ -434,14 +508,30 @@ mod tests {
     fn reads_what_tauri_writes() {
         let store: ProfileStore = serde_json::from_str(TAURI_FIXTURE).unwrap();
         assert_eq!(store.profiles.len(), 3);
-        assert_eq!(store.profiles[0].auth_method, StoredAuthMethod::Basic { username: "ehrbase-user".into() });
-        assert_eq!(store.profiles[0].admin_auth_method, Some(StoredAuthMethod::Basic { username: "ehrbase-admin".into() }));
+        assert_eq!(
+            store.profiles[0].auth_method,
+            StoredAuthMethod::Basic {
+                username: "ehrbase-user".into()
+            }
+        );
+        assert_eq!(
+            store.profiles[0].admin_auth_method,
+            Some(StoredAuthMethod::Basic {
+                username: "ehrbase-admin".into()
+            })
+        );
         assert!(store.profiles[0].is_default);
         assert_eq!(store.profiles[1].auth_method, StoredAuthMethod::Bearer);
-        assert_eq!(store.profiles[1].api_path_prefix.as_deref(), Some("/rest/v1"));
+        assert_eq!(
+            store.profiles[1].api_path_prefix.as_deref(),
+            Some("/rest/v1")
+        );
         assert_eq!(store.profiles[2].server_type, ServerType::FerroEhr);
         assert!(!store.profiles[2].is_default);
-        assert_eq!(initial_active(&store.profiles).unwrap().name, "Local EHRBase");
+        assert_eq!(
+            initial_active(&store.profiles).unwrap().name,
+            "Local EHRBase"
+        );
     }
 
     #[test]
@@ -451,7 +541,10 @@ mod tests {
             name: "n".into(),
             base_url: "http://h".into(),
             server_type: ServerType::BetterPlatform,
-            auth_method: to_stored_auth(&AuthMethod::Basic { username: "u".into(), password: "SECRET".into() }),
+            auth_method: to_stored_auth(&AuthMethod::Basic {
+                username: "u".into(),
+                password: "SECRET".into(),
+            }),
             admin_auth_method: None,
             terminology_url: None,
             api_path_prefix: Some("/x".into()),
@@ -467,21 +560,35 @@ mod tests {
     #[test]
     fn api_prefix_normalisation_matches_tauri() {
         assert_eq!(normalize_api_path_prefix(None), None);
-        assert_eq!(normalize_api_path_prefix(Some("  rest/v2/ ".into())).as_deref(), Some("/rest/v2"));
-        assert_eq!(normalize_api_path_prefix(Some("/".into())).as_deref(), Some(""));
-        assert_eq!(normalize_api_path_prefix(Some("".into())).as_deref(), Some(""));
+        assert_eq!(
+            normalize_api_path_prefix(Some("  rest/v2/ ".into())).as_deref(),
+            Some("/rest/v2")
+        );
+        assert_eq!(
+            normalize_api_path_prefix(Some("/".into())).as_deref(),
+            Some("")
+        );
+        assert_eq!(
+            normalize_api_path_prefix(Some("".into())).as_deref(),
+            Some("")
+        );
     }
 
     #[test]
     fn bearer_token_normalisation_matches_tauri() {
-        assert_eq!(normalize_bearer_token("  Bearer abc.def.ghi \n").unwrap(), "abc.def.ghi");
+        assert_eq!(
+            normalize_bearer_token("  Bearer abc.def.ghi \n").unwrap(),
+            "abc.def.ghi"
+        );
         assert!(normalize_bearer_token("abc…").is_err());
         assert!(normalize_bearer_token("a b").is_err());
     }
 
     #[test]
     fn default_toggle_semantics() {
-        let mut ps: Vec<StoredProfile> = serde_json::from_str::<ProfileStore>(TAURI_FIXTURE).unwrap().profiles;
+        let mut ps: Vec<StoredProfile> = serde_json::from_str::<ProfileStore>(TAURI_FIXTURE)
+            .unwrap()
+            .profiles;
         let id = ps[0].id.clone();
         // Setting a default clears the flag on every other profile...
         let other = ps[1].id.clone();
@@ -496,9 +603,29 @@ mod tests {
 
     #[test]
     fn stale_fields_follow_the_auth_method() {
-        assert_eq!(stale_secret_fields("", &AuthMethod::None), vec!["password", "token"]);
-        assert_eq!(stale_secret_fields("", &AuthMethod::Basic { username: "u".into(), password: String::new() }), vec!["token"]);
-        assert_eq!(stale_secret_fields("admin_", &AuthMethod::Bearer { token: String::new() }), vec!["admin_password"]);
+        assert_eq!(
+            stale_secret_fields("", &AuthMethod::None),
+            vec!["password", "token"]
+        );
+        assert_eq!(
+            stale_secret_fields(
+                "",
+                &AuthMethod::Basic {
+                    username: "u".into(),
+                    password: String::new()
+                }
+            ),
+            vec!["token"]
+        );
+        assert_eq!(
+            stale_secret_fields(
+                "admin_",
+                &AuthMethod::Bearer {
+                    token: String::new()
+                }
+            ),
+            vec!["admin_password"]
+        );
     }
 
     #[test]
@@ -533,21 +660,56 @@ mod tests {
             fs::remove_dir_all(&dir).ok();
             return;
         }
-        let input = |auth: AuthMethod| ProfileInput { id: "p1".into(), name: "P".into(), base_url: "http://h".into(), server_type: ServerType::Ehrbase, auth_method: auth, admin_auth_method: None, terminology_url: None, api_path_prefix: Some("/".into()) };
+        let input = |auth: AuthMethod| ProfileInput {
+            id: "p1".into(),
+            name: "P".into(),
+            base_url: "http://h".into(),
+            server_type: ServerType::Ehrbase,
+            auth_method: auth,
+            admin_auth_method: None,
+            terminology_url: None,
+            api_path_prefix: Some("/".into()),
+        };
 
-        let list = save(input(AuthMethod::Basic { username: "u".into(), password: "pw".into() })).unwrap();
+        let list = save(input(AuthMethod::Basic {
+            username: "u".into(),
+            password: "pw".into(),
+        }))
+        .unwrap();
         assert_eq!(list.len(), 1);
-        assert_eq!(list[0].api_path_prefix.as_deref(), Some(""), "an explicit root survives as \"\"");
-        assert!(matches!(resolve(&list[0]).unwrap().auth_method, AuthMethod::Basic { ref password, .. } if password == "pw"));
+        assert_eq!(
+            list[0].api_path_prefix.as_deref(),
+            Some(""),
+            "an explicit root survives as \"\""
+        );
+        assert!(
+            matches!(resolve(&list[0]).unwrap().auth_method, AuthMethod::Basic { ref password, .. } if password == "pw")
+        );
 
         // Empty password keeps the stored one; switching to bearer retires the password only after the commit.
-        let list = save(input(AuthMethod::Basic { username: "u2".into(), password: String::new() })).unwrap();
-        assert!(matches!(resolve(&list[0]).unwrap().auth_method, AuthMethod::Basic { ref password, .. } if password == "pw"));
-        let list = save(input(AuthMethod::Bearer { token: "  Bearer tok123 ".into() })).unwrap();
-        assert!(matches!(resolve(&list[0]).unwrap().auth_method, AuthMethod::Bearer { ref token } if token == "tok123"));
+        let list = save(input(AuthMethod::Basic {
+            username: "u2".into(),
+            password: String::new(),
+        }))
+        .unwrap();
+        assert!(
+            matches!(resolve(&list[0]).unwrap().auth_method, AuthMethod::Basic { ref password, .. } if password == "pw")
+        );
+        let list = save(input(AuthMethod::Bearer {
+            token: "  Bearer tok123 ".into(),
+        }))
+        .unwrap();
+        assert!(
+            matches!(resolve(&list[0]).unwrap().auth_method, AuthMethod::Bearer { ref token } if token == "tok123")
+        );
         // Whitespace-only token = keep.
-        let list = save(input(AuthMethod::Bearer { token: "   ".into() })).unwrap();
-        assert!(matches!(resolve(&list[0]).unwrap().auth_method, AuthMethod::Bearer { ref token } if token == "tok123"));
+        let list = save(input(AuthMethod::Bearer {
+            token: "   ".into(),
+        }))
+        .unwrap();
+        assert!(
+            matches!(resolve(&list[0]).unwrap().auth_method, AuthMethod::Bearer { ref token } if token == "tok123")
+        );
 
         // A store that cannot be read blocks every mutation and is left exactly as it was.
         let path = dir.join("openehr-explorer").join("profiles.json");
@@ -558,13 +720,19 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), "{ broken");
         assert!(load_stored().is_err());
         fs::remove_file(&path).unwrap();
-        assert!(load_stored().unwrap().is_empty(), "a missing file is just an empty store");
+        assert!(
+            load_stored().unwrap().is_empty(),
+            "a missing file is just an empty store"
+        );
 
         // Delete removes profile and secrets.
         let list = save(input(AuthMethod::Bearer { token: "t".into() })).unwrap();
         assert_eq!(list.len(), 1);
         assert!(delete("p1").unwrap().is_empty());
-        assert!(matches!(cred_manager().load_secret("p1", "token", &config_dir()), Ok(None)));
+        assert!(matches!(
+            cred_manager().load_secret("p1", "token", &config_dir()),
+            Ok(None)
+        ));
         fs::remove_dir_all(&dir).ok();
     }
 }
