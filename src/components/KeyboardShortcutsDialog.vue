@@ -19,24 +19,14 @@ useModalDialog(dialogRef);
 const mac = isMacPlatform();
 const groups = shortcutGroups();
 
-// Every way of closing (Escape, the button, the backdrop) ends in `close`.
+// Every way of closing (Escape, the button) ends in `close`.
 function close() {
   dialogRef.value?.close();
-}
-
-function onBackdropClick(event: MouseEvent) {
-  if (event.target === dialogRef.value) close();
 }
 </script>
 
 <template>
-  <dialog
-    ref="dialogRef"
-    class="dialog"
-    aria-labelledby="shortcuts-title"
-    @close="hide"
-    @click="onBackdropClick"
-  >
+  <dialog ref="dialogRef" class="dialog" aria-labelledby="shortcuts-title" @close="hide">
     <div class="dialog-header">
       <h2 id="shortcuts-title">Keyboard shortcuts</h2>
     </div>

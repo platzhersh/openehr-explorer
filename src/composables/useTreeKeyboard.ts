@@ -32,29 +32,40 @@ export interface TreeKeyState {
 
 export const TREE_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
 
+function focusAction(index: number): TreeAction {
+  return { type: "focus", index };
+}
+
+function verticalAction(key: string, s: TreeKeyState): TreeAction {
+  const last = s.count - 1;
+  const target =
+    {
+      ArrowDown: s.index + 1,
+      ArrowUp: s.index - 1,
+      Home: 0,
+      End: last,
+    }[key] ?? s.index;
+  const clamped = Math.min(Math.max(target, 0), last);
+  return clamped === s.index ? null : focusAction(clamped);
+}
+
+function arrowRightAction(s: TreeKeyState): TreeAction {
+  if (s.expanded === false) return { type: "toggle" };
+  if (s.expanded === true && s.firstChildIndex !== null) return focusAction(s.firstChildIndex);
+  return null;
+}
+
+function arrowLeftAction(s: TreeKeyState): TreeAction {
+  if (s.expanded === true) return { type: "toggle" };
+  return s.parentIndex === null ? null : focusAction(s.parentIndex);
+}
+
 /** What a key press does, given where focus is. Pure so it is unit-testable. */
 export function treeKeyAction(key: string, s: TreeKeyState): TreeAction {
-  switch (key) {
-    case "ArrowDown":
-      return s.index < s.count - 1 ? { type: "focus", index: s.index + 1 } : null;
-    case "ArrowUp":
-      return s.index > 0 ? { type: "focus", index: s.index - 1 } : null;
-    case "Home":
-      return s.index > 0 ? { type: "focus", index: 0 } : null;
-    case "End":
-      return s.index < s.count - 1 ? { type: "focus", index: s.count - 1 } : null;
-    case "ArrowRight":
-      if (s.expanded === false) return { type: "toggle" };
-      if (s.expanded === true && s.firstChildIndex !== null) {
-        return { type: "focus", index: s.firstChildIndex };
-      }
-      return null;
-    case "ArrowLeft":
-      if (s.expanded === true) return { type: "toggle" };
-      return s.parentIndex !== null ? { type: "focus", index: s.parentIndex } : null;
-    default:
-      return null;
-  }
+  if (key === "ArrowRight") return arrowRightAction(s);
+  if (key === "ArrowLeft") return arrowLeftAction(s);
+  if (["ArrowDown", "ArrowUp", "Home", "End"].includes(key)) return verticalAction(key, s);
+  return null;
 }
 
 const ROW = "[data-tree-row]";
@@ -62,7 +73,8 @@ const NODE = "[data-tree-node]";
 
 function readExpanded(row: HTMLElement): boolean | null {
   const value = row.getAttribute("aria-expanded");
-  return value === "true" ? true : value === "false" ? false : null;
+  if (value === null) return null;
+  return value === "true";
 }
 
 /**
