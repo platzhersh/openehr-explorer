@@ -72,6 +72,14 @@ pub struct State {
     pub confirm_tpl: Option<(TplAction, String)>,
     pub saved: Vec<saved_queries::SavedQuery>,
     pub saved_open: bool,
+    /// Server-side stored queries of the AQL Runner (see `stored_view.rs`).
+    pub stored: Vec<crate::stored::Summary>,
+    pub stored_err: Option<SharedString>,
+    pub stored_loading: bool,
+    pub stored_loaded: bool,
+    pub stored_open: bool,
+    pub stored_req: u64,
+    pub stored_sel: Option<crate::stored_view::StoredSel>,
     pub save_name: Option<Field>,
     /// Bottom-right notice: (message, is_error).
     pub toast: Option<(SharedString, bool)>,
@@ -144,6 +152,13 @@ impl State {
             confirm_tpl: None,
             saved: saved_queries::load_from(&saved_queries::path()).unwrap_or_default(),
             saved_open: false,
+            stored: Vec::new(),
+            stored_err: None,
+            stored_loading: false,
+            stored_loaded: false,
+            stored_open: false,
+            stored_req: 0,
+            stored_sel: None,
             save_name: None,
             toast: None,
             status: None,
@@ -382,7 +397,8 @@ impl Explorer {
             .child(btn("saved-toggle", format!("Saved ({n_saved})"), self.x.saved_open, cx.listener(|this, _, _, cx| {
                 this.x.saved_open = !this.x.saved_open;
                 cx.notify();
-            })));
+            })))
+            .child(self.stored_toggle(cx));
         if has_rows {
             bar = bar
                 .child(div().w(px(1.)).h(px(18.)).bg(rgb(BORDER)))
@@ -440,7 +456,8 @@ impl Explorer {
             }
             col
         });
-        div().flex().flex_col().gap_2().child(bar).children(name_bar).children(list)
+        let stored = self.stored_section(window, cx);
+        div().flex().flex_col().gap_2().child(bar).children(name_bar).children(list).children(stored)
     }
 
     // ---- EHR status ---------------------------------------------------------------------------------
