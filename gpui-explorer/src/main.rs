@@ -2902,9 +2902,14 @@ impl Explorer {
                             ),
                     );
                 }
+                div().flex_1().min_w_0().flex().flex_col().child(
                 div()
+                    .id("ehr-detail")
                     .flex_1()
+                    .min_h_0()
                     .min_w_0()
+                    // The raw status JSON, directory and compositions can be taller than the window: scroll the whole pane.
+                    .overflow_y_scroll()
                     .p_6()
                     .flex()
                     .flex_col()
@@ -2924,6 +2929,7 @@ impl Explorer {
                     .child(self.contributions_card(cx))
                     .child(self.compositions_heading(cx))
                     .child(comps)
+                )
             }
         };
         let detail = if self.x.ehr_form.is_some() { self.ehr_form_view(window, cx) } else if self.x.status_form.is_some() { self.status_form_view(window, cx) } else if self.x.filter_form.is_some() { self.filter_form_view(window, cx) } else if self.x.dir_form.is_some() { self.directory_form_view(window, cx) } else { detail };
