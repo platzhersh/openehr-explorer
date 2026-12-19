@@ -206,6 +206,7 @@ onUnmounted(() => {
         :id="controlId"
         type="button"
         class="searchable-select-trigger"
+        :data-tooltip="selectedOption?.label"
         aria-haspopup="true"
         :aria-expanded="isOpen"
         :aria-controls="listboxId"
@@ -214,7 +215,7 @@ onUnmounted(() => {
         @click="toggle"
         @keydown="onControlKeydown"
       >
-        <span class="searchable-select-value" :title="selectedOption?.label">
+        <span class="searchable-select-value">
           <slot v-if="selectedOption" name="selected" :option="selectedOption">{{
             selectedOption.label
           }}</slot>
@@ -228,7 +229,8 @@ onUnmounted(() => {
         v-if="clearable && selectedOption && !disabled"
         type="button"
         class="searchable-select-clear"
-        title="Clear selection"
+        aria-label="Clear selection"
+        data-tooltip="Clear selection"
         @click="clearSelection"
       >
         &times;
@@ -259,7 +261,7 @@ onUnmounted(() => {
           :key="optionKey(option)"
           :aria-selected="option.value === modelValue"
           :data-highlighted="index === highlightedIndex"
-          :title="option.label"
+          :data-tooltip="option.label"
           class="searchable-select-option"
           :class="{
             'is-highlighted': index === highlightedIndex,
@@ -311,6 +313,12 @@ onUnmounted(() => {
 .searchable-select-control:focus-within,
 .searchable-select-control.open {
   border-color: var(--color-primary-dim);
+}
+
+/* The trigger drops its own outline, so ring the whole control for keyboard focus. */
+.searchable-select-control:has(:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .searchable-select.is-disabled .searchable-select-control {

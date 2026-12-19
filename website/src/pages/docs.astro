@@ -781,9 +781,20 @@ const navGroups = [
             <tr><td><code>Ctrl/Cmd + Enter</code></td><td>Execute AQL query</td><td>AQL Runner</td></tr>
             <tr><td><code>Ctrl/Cmd + Shift + I</code></td><td>Toggle Request Inspector</td><td>Global</td></tr>
             <tr><td><code>Ctrl/Cmd + Shift + D</code></td><td>Open Documentation</td><td>Global</td></tr>
+            <tr><td><code>?</code></td><td>Show all keyboard shortcuts</td><td>Global (outside text fields)</td></tr>
             <tr><td><code>Escape</code></td><td>Close dialog / panel</td><td>Global</td></tr>
           </tbody>
         </table>
+        <h3 id="keyboard-navigation"><a class="heading-anchor" href="#keyboard-navigation">Moving around with the keyboard</a></h3>
+        <p>
+          The focused control always has a visible ring. Press <kbd>Tab</kbd> once at the top of a screen to reveal
+          the <strong>Skip to main content</strong> link. In dialogs, <kbd>Tab</kbd> stays inside the dialog and
+          focus returns to where you were when it closes. In the EHR, template and saved-query lists, use{" "}
+          <code>↑</code>/<code>↓</code>, <code>Home</code> and <code>End</code> to move between rows. In the composition,
+          JSON and directory trees the whole tree is a single <kbd>Tab</kbd> stop: <code>↑</code>/<code>↓</code> move
+          between rows, <code>→</code> expands a node (or steps into its first child) and <code>←</code> collapses it
+          (or steps to its parent).
+        </p>
       </section>
 
       <!-- Reference -->

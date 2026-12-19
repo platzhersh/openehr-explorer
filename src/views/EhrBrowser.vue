@@ -27,6 +27,8 @@ import RefreshButton from "../components/RefreshButton.vue";
 import TrashIcon from "../components/TrashIcon.vue";
 import PencilIcon from "../components/PencilIcon.vue";
 import ClockIcon from "../components/ClockIcon.vue";
+import { useFocusTrap } from "../composables/useFocusTrap";
+import { vListKeyboard } from "../directives/listKeyboard";
 import {
   addItem as addDirectoryItem,
   addSubfolder as addDirectorySubfolder,
@@ -1566,6 +1568,10 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
     onClick: selectContributionsTab,
   },
 ]);
+const deleteEhrOverlayEl = ref<HTMLElement | null>(null);
+const deleteDirectoryOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(deleteEhrOverlayEl);
+useFocusTrap(deleteDirectoryOverlayEl);
 </script>
 
 <template>
@@ -1616,16 +1622,18 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
             type="button"
             class="clear-btn"
             @click="clearSearch"
-            title="Clear search"
+            aria-label="Clear search"
+            data-tooltip="Clear search"
           >
             &times;
           </button>
           <button
             type="button"
             class="filter-btn"
+            aria-label="Filters"
             data-tour="ehr-search-filters"
             @click="showFilterModal = true"
-            title="Build filters — includes a shortcut-syntax reference"
+            data-tooltip="Build filters — includes a shortcut-syntax reference"
           >
             <FilterIcon />
             <span v-if="filterChips.length" class="filter-count-badge">{{
@@ -1654,7 +1662,8 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
               type="button"
               class="chip-remove"
               @click="removeFilterChip(chip.key)"
-              :title="`Remove filter: ${chip.label}`"
+              :aria-label="`Remove filter: ${chip.label}`"
+              :data-tooltip="`Remove filter: ${chip.label}`"
             >
               &times;
             </button>
@@ -1709,7 +1718,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           <h3>No EHRs match your search.</h3>
           <p><a href="#" @click.prevent="clearSearch">Clear search</a></p>
         </div>
-        <div v-else class="ehr-list">
+        <div v-else v-list-keyboard class="ehr-list">
           <EhrListItem
             v-for="ehr in ehrStore.searchResults"
             :key="ehr.ehr_id"
@@ -1729,7 +1738,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
             class="input sort-select"
             :value="ehrStore.sortBy"
             :disabled="!ehrStore.sortApplied"
-            :title="!ehrStore.sortApplied ? sortUnsupportedTitle : undefined"
+            :data-tooltip="!ehrStore.sortApplied ? sortUnsupportedTitle : undefined"
             @change="onSortFieldChange(($event.target as HTMLSelectElement).value)"
           >
             <option v-for="opt in sortFieldOptions" :key="opt.value" :value="opt.value">
@@ -1740,7 +1749,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
             type="button"
             class="btn btn-sm sort-dir-btn"
             :disabled="!ehrStore.sortApplied"
-            :title="
+            :data-tooltip="
               !ehrStore.sortApplied
                 ? sortUnsupportedTitle
                 : ehrStore.sortDir === 'asc'
@@ -1757,7 +1766,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           Sorting isn't supported by this server — showing default order.
         </div>
 
-        <div class="ehr-list">
+        <div v-list-keyboard class="ehr-list">
           <EhrListItem
             v-for="ehr in ehrStore.ehrs"
             :key="ehr.ehr_id"
@@ -1839,7 +1848,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
             <button
               type="button"
               class="btn btn-sm btn-danger delete-ehr-btn"
-              title="Delete EHR"
+              data-tooltip="Delete EHR"
               aria-label="Delete EHR"
               @click="openDeleteDialog"
             >
@@ -2232,14 +2241,11 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                   type="button"
                   class="activity-bar"
                   :aria-label="`${bucket.day}: ${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
+                  :data-tooltip="`${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
+                  :data-tooltip-desc="bucket.day"
+                  data-tooltip-placement="top"
                 >
                   <div class="activity-bar-fill" :style="{ height: bucket.pct + '%' }"></div>
-                  <div class="activity-bar-tooltip" role="tooltip">
-                    <span class="activity-bar-tooltip-value"
-                      >{{ bucket.count }} commit{{ bucket.count === 1 ? "" : "s" }}</span
-                    >
-                    <span class="activity-bar-tooltip-day">{{ bucket.day }}</span>
-                  </div>
                 </button>
               </div>
               <div class="version-list">
@@ -2419,12 +2425,19 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
     <!-- EHR Delete Confirmation Dialog -->
     <div
       v-if="showDeleteDialog"
+      ref="deleteEhrOverlayEl"
       class="dialog-overlay"
-      @click="showDeleteDialog = false"
+      @click.self="showDeleteDialog = false"
       @keydown.esc.prevent="showDeleteDialog = false"
     >
-      <div class="dialog" @click.stop @keydown.esc.stop.prevent="showDeleteDialog = false">
-        <h3>Delete EHR</h3>
+      <div
+        class="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-ehr-title"
+        @keydown.esc.stop.prevent="showDeleteDialog = false"
+      >
+        <h3 id="delete-ehr-title">Delete EHR</h3>
         <p>
           This action cannot be undone. This will permanently delete the EHR and all its
           compositions.
@@ -2438,6 +2451,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           type="text"
           class="input"
           placeholder="Enter EHR ID to confirm"
+          aria-label="EHR ID to confirm deletion"
           :disabled="deleting"
         />
         <div v-if="deleteError" class="delete-error">
@@ -2452,6 +2466,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           <button
             type="button"
             class="btn btn-sm"
+            data-autofocus
             @click="showDeleteDialog = false"
             :disabled="deleting"
           >
@@ -2472,12 +2487,19 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
     <!-- Directory Delete Confirmation Dialog -->
     <div
       v-if="showDeleteDirectoryDialog"
+      ref="deleteDirectoryOverlayEl"
       class="dialog-overlay"
-      @click="showDeleteDirectoryDialog = false"
+      @click.self="showDeleteDirectoryDialog = false"
       @keydown.esc.prevent="showDeleteDirectoryDialog = false"
     >
-      <div class="dialog" @click.stop @keydown.esc.stop.prevent="showDeleteDirectoryDialog = false">
-        <h3>Delete Directory</h3>
+      <div
+        class="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-directory-title"
+        @keydown.esc.stop.prevent="showDeleteDirectoryDialog = false"
+      >
+        <h3 id="delete-directory-title">Delete Directory</h3>
         <p>
           This removes the entire DIRECTORY folder structure for this EHR. This action cannot be
           undone. The compositions it references are not deleted.
@@ -2490,6 +2512,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           <button
             type="button"
             class="btn btn-sm"
+            data-autofocus
             @click="showDeleteDirectoryDialog = false"
             :disabled="deletingDirectory"
           >
@@ -2662,7 +2685,6 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   resize: vertical;
 }
 .json-editor-textarea:focus {
-  outline: none;
   border-color: var(--color-primary-dim);
 }
 .json-editor-textarea.mono {
@@ -3183,7 +3205,6 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 .activity-bar:hover,
 .activity-bar:focus-visible {
   background: var(--color-surface-hover);
-  outline: none;
 }
 .activity-bar-fill {
   width: 100%;
@@ -3198,66 +3219,6 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 .activity-bar:focus-visible .activity-bar-fill {
   background: var(--color-primary);
   box-shadow: 0 0 0 1px var(--color-primary-dim);
-}
-
-.activity-bar-tooltip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 6px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-bg);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
-  white-space: nowrap;
-  opacity: 0;
-  transform: translate(-50%, 4px);
-  transition:
-    opacity 0.12s ease,
-    transform 0.12s ease;
-  pointer-events: none;
-  z-index: 5;
-}
-/* Both pointer triangles share position/transform/border-style; only size,
-   vertical offset, and color actually differ between the border ring
-   (::after) and the fill on top of it (::before). */
-.activity-bar-tooltip::after,
-.activity-bar-tooltip::before {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  border-style: solid;
-  border-color: transparent;
-}
-.activity-bar-tooltip::after {
-  border-width: 5px;
-  border-top-color: var(--color-border);
-}
-.activity-bar-tooltip::before {
-  top: calc(100% - 1px);
-  border-width: 4px;
-  border-top-color: var(--color-bg);
-  z-index: 1;
-}
-.activity-bar:hover .activity-bar-tooltip,
-.activity-bar:focus-visible .activity-bar-tooltip {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-.activity-bar-tooltip-value {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text);
-}
-.activity-bar-tooltip-day {
-  font-size: 11px;
-  color: var(--color-text-muted);
 }
 
 /* Visually hidden but still reachable by screen readers — pairs the

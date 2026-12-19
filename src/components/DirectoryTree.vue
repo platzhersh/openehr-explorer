@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import CaretIcon from "./CaretIcon.vue";
+import { useTreeKeyboard } from "../composables/useTreeKeyboard";
 
 // The openEHR DIRECTORY resource is a FOLDER tree: each FOLDER has a name,
 // optional nested `folders`, and `items` (OBJECT_REFs pointing at versioned
@@ -34,6 +35,10 @@ const emit = defineEmits<{
 const folder = computed(() => props.folder as FolderNode);
 
 const expanded = ref(props.depth < 2);
+
+// Arrow-key navigation lives on the outermost folder only (see useTreeKeyboard).
+const nodeEl = ref<HTMLElement | null>(null);
+useTreeKeyboard(nodeEl, () => props.depth === 0);
 
 const label = computed(() => folder.value.name?.value ?? "(unnamed folder)");
 const items = computed(() => folder.value.items ?? []);
@@ -69,8 +74,8 @@ function onItemClick(objectRef: ObjectRef) {
 </script>
 
 <template>
-  <div class="dir-node">
-    <button type="button" class="dir-row" :aria-expanded="expanded" @click="toggle">
+  <div ref="nodeEl" class="dir-node" data-tree-node>
+    <button type="button" class="dir-row" data-tree-row :aria-expanded="expanded" @click="toggle">
       <span class="toggle"><CaretIcon :direction="expanded ? 'down' : 'right'" :size="12" /></span>
       <span class="folder-icon">📁</span>
       <span class="folder-label">{{ label }}</span>
@@ -89,10 +94,14 @@ function onItemClick(objectRef: ObjectRef) {
         :is="isCompositionRef(item) ? 'button' : 'div'"
         v-for="(item, i) in items"
         :key="item.id?.value ?? i"
-        v-bind="isCompositionRef(item) ? { type: 'button' } : {}"
+        v-bind="
+          isCompositionRef(item)
+            ? { type: 'button', 'data-tree-node': '', 'data-tree-row': '' }
+            : {}
+        "
         class="dir-item"
         :class="{ clickable: isCompositionRef(item) }"
-        :title="isCompositionRef(item) ? 'Open composition' : undefined"
+        :data-tooltip="isCompositionRef(item) ? 'Open composition' : undefined"
         @click.stop="onItemClick(item)"
       >
         <span class="item-icon">📄</span>

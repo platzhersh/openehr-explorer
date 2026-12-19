@@ -68,6 +68,8 @@ pub struct Profile {
     /// Credentials for vendor admin APIs (EHRBase `/rest/admin`); falls back to `auth` when unset.
     admin_auth: Option<Auth>,
     admin_error: Option<String>,
+    /// The profile's own terminology server (overrides the global setting).
+    pub terminology_url: Option<String>,
     client: reqwest::Client,
 }
 
@@ -129,6 +131,13 @@ pub struct Counts {
     pub templates: u64,
 }
 
+/// The reconstructed contribution list of an EHR plus what could not be loaded.
+#[derive(Debug, Clone)]
+pub struct ContributionsLoad {
+    pub rows: Vec<crate::contributions::Row>,
+    pub warning: Option<String>,
+}
+
 /// One entry of a composition's revision history.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VersionRow {
@@ -138,6 +147,153 @@ pub struct VersionRow {
     pub committer: Option<String>,
     pub time_committed: Option<String>,
     pub description: Option<String>,
+}
+
+/// The fields of an EHR_STATUS worth showing as a summary (the raw JSON is shown alongside).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EhrStatusSummary {
+    pub uid: Option<String>,
+    pub subject_id: Option<String>,
+    pub subject_namespace: Option<String>,
+    pub is_queryable: Option<bool>,
+    pub is_modifiable: Option<bool>,
+    pub archetype_node_id: Option<String>,
+}
+
+/// Extract the summary from an EHR_STATUS (`uid.value`, `subject.external_ref.{id.value,namespace}`, flags).
+pub fn parse_ehr_status(v: &Value) -> EhrStatusSummary {
+    let text = |p: Option<&Value>| p.and_then(|x| x.as_str()).map(String::from);
+    let ext = v.get("subject").and_then(|s| s.get("external_ref"));
+    EhrStatusSummary {
+        uid: text(v.get("uid").and_then(|u| u.get("value"))),
+        subject_id: text(ext.and_then(|e| e.get("id")).and_then(|i| i.get("value"))),
+        subject_namespace: text(ext.and_then(|e| e.get("namespace"))),
+        is_queryable: v.get("is_queryable").and_then(|b| b.as_bool()),
+        is_modifiable: v.get("is_modifiable").and_then(|b| b.as_bool()),
+        archetype_node_id: text(v.get("archetype_node_id")),
+    }
+}
+
+/// Formats and detail levels the example endpoint is asked for (ITS-REST Definition API `format` / `detail_level`).
+pub const EXAMPLE_FORMATS: [&str; 4] = ["JSON", "XML", "FLAT", "STRUCTURED"];
+pub const EXAMPLE_DETAIL_LEVELS: [&str; 3] = ["required", "medium", "complete"];
+
+/// `Accept` matching the requested example format (same table as the Tauri `example_accept`): FerroEHR wants the spec's FLAT media
+/// type, which EHRBase doesn't know; other servers keep `application/json` for FLAT.
+pub fn example_accept(format: &str, server_type: crate::profiles::ServerType) -> &'static str {
+    match format {
+        "XML" => "application/xml",
+        "STRUCTURED" => "application/openehr.wt.structured+json",
+        "FLAT" if server_type == crate::profiles::ServerType::FerroEhr => "application/openehr.wt.flat+json",
+        _ => "application/json",
+    }
+}
+
+/// Standard Definition API example URL; `detail_level` defaults to `required` in the spec, which strict CDRs honour, so callers ask for `medium`.
+pub fn standard_example_url(api_root: &str, template_id: &str, format: &str, detail_level: &str) -> String {
+    format!("{}/definition/template/adl1.4/{}/example?format={}&detail_level={}", api_root, urlencode(template_id), format, detail_level)
+}
+
+/// Better's own example endpoint (`{server root}/rest/v1/template/{id}/example`): input/output is `exampleFilter`, no detail level.
+pub fn better_example_url(server_root: &str, template_id: &str, format: &str) -> String {
+    format!("{}/rest/v1/template/{}/example?format={}&exampleFilter=INPUT", server_root, urlencode(template_id), format)
+}
+
+/// Splits a tag filter into the criteria Better ANDs together (port of `parseTagFilter`): `&` separates criteria, `|` inside one
+/// means either and is left for the server, so `ward:icu|ward:er & wound` reads as (ICU or ER) and wound.
+pub fn parse_tag_filter(input: &str) -> Vec<String> {
+    input
+        .split('&')
+        .map(|c| c.split('|').map(str::trim).filter(|a| !a.is_empty()).collect::<Vec<_>>().join("|"))
+        .filter(|c| !c.is_empty())
+        .collect()
+}
+
+/// The `templates` array of Better's template list / tag answers; both reply 204 with no body when there is nothing to report.
+pub fn parse_better_templates(status: u16, body: &str) -> Result<Vec<Value>, String> {
+    if status == 204 {
+        return Ok(Vec::new());
+    }
+    serde_json::from_str::<Value>(body)
+        .map_err(|e| format!("Failed to parse templates: {e}"))?
+        .get("templates")
+        .and_then(Value::as_array)
+        .cloned()
+        .ok_or_else(|| "Unexpected response: no templates list".to_string())
+}
+
+pub fn better_template_ids(templates: &[Value]) -> Vec<String> {
+    templates.iter().filter_map(|t| t.get("templateId")?.as_str().map(String::from)).collect()
+}
+
+/// Tag name to values, for the first template in the answer.
+pub fn first_template_tags(templates: &[Value]) -> std::collections::BTreeMap<String, Vec<String>> {
+    templates
+        .first()
+        .and_then(|t| t.get("tags")?.as_object())
+        .map(|tags| {
+            tags.iter()
+                .map(|(name, values)| (name.clone(), values.as_array().map(|vs| vs.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn with_server_said(head: String, body: &str) -> String {
+    let said: String = body.trim().chars().take(200).collect();
+    if said.is_empty() { head } else { format!("{head}. Server said: {said}") }
+}
+
+/// Explain a refused template deletion (wording of the Tauri `delete_template_error`).
+pub fn delete_template_error(status: u16, body: &str) -> String {
+    let reason = match status {
+        401 => "the server rejected the credentials; deleting uses the admin credentials of the server profile",
+        403 => "the account needs admin rights; add admin credentials to the server profile",
+        404 => "the server did not find the template, or its Admin API is not enabled",
+        409 | 422 => "the template is still used by at least one composition, so it can't be deleted",
+        _ => return format!("Delete failed (HTTP {status}): {body}"),
+    };
+    with_server_said(format!("Delete failed (HTTP {status}): {reason}"), body)
+}
+
+/// Explain a refused retire (`unretire = false`) or unretire (`true`).
+pub fn retire_template_error(unretire: bool, status: u16, body: &str) -> String {
+    let (verb, noun, state) = if unretire { ("Unretire", "unretiring", "not retired") } else { ("Retire", "retiring", "already retired") };
+    let reason = match status {
+        401 => format!("the server rejected the credentials; {noun} uses the admin credentials of the server profile"),
+        403 => "the account needs admin rights; add admin credentials to the server profile".to_string(),
+        404 => "the server did not find the template, or its Admin API is not enabled".to_string(),
+        409 => format!("the template is {state}"),
+        _ => return format!("{verb} failed (HTTP {status}): {body}"),
+    };
+    with_server_said(format!("{verb} failed (HTTP {status}): {reason}"), body)
+}
+
+/// Where a composition version stands in its history (Better Platform `meta`, see the Tauri `CompositionState`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CompositionState {
+    /// Whether the latest version is a deletion.
+    pub deleted: bool,
+    /// Whether the version being looked at is the latest one.
+    pub is_latest: bool,
+    pub latest_uid: String,
+}
+
+/// Reads the `meta` answer for the *latest* version against the version on screen. A bare uid (no `::`) stands for the latest.
+pub fn parse_composition_state(requested_uid: &str, body: &str) -> Result<CompositionState, String> {
+    let json: Value = serde_json::from_str(body).map_err(|e| format!("Failed to parse composition state: {e}"))?;
+    let latest_uid = json.get("compositionUid").and_then(Value::as_str).ok_or("Composition state has no compositionUid")?.to_string();
+    let deleted = json.get("deleted").and_then(Value::as_bool).ok_or("Composition state has no deleted flag")?;
+    let is_latest = !requested_uid.contains("::") || requested_uid == latest_uid;
+    Ok(CompositionState { deleted, is_latest, latest_uid })
+}
+
+/// The new version uid out of a restore answer.
+pub fn parse_restored_uid(body: &str) -> Result<String, String> {
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|j| j.get("compositionUid")?.as_str().map(String::from))
+        .ok_or_else(|| "Restored, but the server did not return the new version UID".to_string())
 }
 
 /// Input of "Create EHR" (the Tauri `CreateEhrRequest`).
@@ -177,6 +333,18 @@ pub fn parse_versions(body: &Value) -> Vec<VersionRow> {
             }
         })
         .collect()
+}
+
+/// The directory URL for a version uid and/or a `version_at_time` instant (`base` is `…/ehr/{ehr}/directory`).
+pub fn directory_at_url(base: &str, version_uid: Option<&str>, at_time: Option<&str>) -> Result<String, String> {
+    let mut url = reqwest::Url::parse(base).map_err(|e| format!("Invalid server URL: {e}"))?;
+    if let Some(v) = version_uid {
+        url.path_segments_mut().map_err(|_| "Invalid server URL".to_string())?.push(v);
+    }
+    if let Some(t) = at_time {
+        url.query_pairs_mut().append_pair("version_at_time", t);
+    }
+    Ok(url.to_string())
 }
 
 /// Index of the newest revision, judged by `time_committed` (ISO-8601 sorts lexicographically) rather than list position,
@@ -227,6 +395,7 @@ impl Profile {
             auth,
             admin_auth: None,
             admin_error: None,
+            terminology_url: None,
             client,
         }
     }
@@ -253,6 +422,19 @@ impl Profile {
         });
         profile.admin_error = p.admin_auth_error.clone();
         profile
+    }
+
+    /// A profile for requests that need none of its settings (the terminology server is separate), so the Terminology browser also
+    /// works with no openEHR server connected.
+    pub fn detached() -> Self {
+        Self::new("http://localhost", None, Auth::None)
+    }
+
+    /// `GET` a terminology server URL through the Request Inspector, without this profile's credentials (they belong to the CDR, not to
+    /// the terminology server). Returns the status and body.
+    pub async fn terminology_get(&self, url: &str) -> Result<(u16, String), String> {
+        let resp = self.send_logged(self.client.get(url).header("Accept", "application/fhir+json, application/json")).await?;
+        Ok((resp.status, resp.body))
     }
 
     /// The same check as the Tauri app's "Test Connection": an authenticated GET of the template list; any 2xx passes.
@@ -371,27 +553,34 @@ impl Profile {
     pub async fn aql(&self, query: &str) -> Result<AqlOut, String> {
         let t = Instant::now();
         let body = self.aql_body(query).await?;
-        let columns = body
-            .get("columns")
-            .and_then(|c| c.as_array())
-            .map(|a| {
-                a.iter()
-                    .map(|c| {
-                        c.get("name")
-                            .and_then(|n| n.as_str())
-                            .or_else(|| c.get("path").and_then(|n| n.as_str()))
-                            .unwrap_or("?")
-                            .to_string()
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let rows = body
-            .get("rows")
-            .and_then(|r| r.as_array())
-            .map(|a| a.iter().map(|row| row.as_array().map(|cells| cells.iter().map(cell_to_string).collect()).unwrap_or_default()).collect())
-            .unwrap_or_default();
-        Ok(AqlOut { columns, rows, server_ms: Some(t.elapsed().as_secs_f64() * 1000.0) })
+        Ok(aql_out(&body, t))
+    }
+
+    /// `GET /definition/query`: the STORED_QUERY definitions registered on the CDR.
+    pub async fn stored_queries(&self) -> Result<Vec<crate::stored::Summary>, String> {
+        let url = format!("{}/definition/query", self.api_root());
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::stored::parse_list(&v))
+    }
+
+    /// `GET /definition/query/{name}[/{version}]`.
+    pub async fn stored_query_definition(&self, name: &str, version: Option<&str>) -> Result<crate::stored::Definition, String> {
+        let url = crate::stored::url_with(&format!("{}/definition/query", self.api_root()), name, version, urlencode);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::stored::parse_definition(&v, name, version))
+    }
+
+    /// `POST /query/{name}[/{version}]` with `{ "query_parameters": { ... } }`; the same result envelope as ad-hoc AQL.
+    pub async fn execute_stored_query(&self, name: &str, version: Option<&str>, params: &[(String, String)]) -> Result<AqlOut, String> {
+        let t = Instant::now();
+        let url = crate::stored::url_with(&format!("{}/query", self.api_root()), name, version, urlencode);
+        let rb = self.req(Method::POST, &url).header("Content-Type", "application/json").header("Accept", "application/json").json(&crate::stored::request_body(params));
+        let resp = self.send_logged(rb).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(format!("Stored query error (HTTP {}): {}", resp.status, resp.body));
+        }
+        let body: Value = serde_json::from_str(&resp.body).map_err(|e| format!("Failed to parse query response: {e}"))?;
+        Ok(aql_out(&body, t))
     }
 
     /// One page of EHRs in the requested order. Requests `limit + 1` rows to learn whether another page exists, and
@@ -582,6 +771,423 @@ impl Profile {
         Ok(parse_versions(&v))
     }
 
+    /// `GET /ehr/{ehr}/ehr_status`; a 404 means "no status" (`None`), like the Tauri `get_ehr_status`.
+    pub async fn ehr_status(&self, ehr_id: &str) -> Result<Option<Value>, String> {
+        self.ehr_status_at(ehr_id, None).await
+    }
+
+    /// `GET /ehr/{ehr}/ehr_status/{version_uid}` (a historical version) or, with `None`, the latest.
+    pub async fn ehr_status_at(&self, ehr_id: &str, version_uid: Option<&str>) -> Result<Option<Value>, String> {
+        // Reuses the path-character validation of the composition URL.
+        self.composition_url(ehr_id, version_uid.unwrap_or("x"))?;
+        let url = match version_uid {
+            Some(v) => format!("{}/ehr/{}/ehr_status/{}", self.api_root(), ehr_id, v),
+            None => format!("{}/ehr/{}/ehr_status", self.api_root(), ehr_id),
+        };
+        let resp = self.send_logged(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        if resp.status == 404 {
+            return Ok(None);
+        }
+        if !(200..300).contains(&resp.status) {
+            return Err(http_error(resp.status, &resp.body));
+        }
+        serde_json::from_str(&resp.body).map(Some).map_err(|e| format!("Failed to parse EHR_STATUS: {e}"))
+    }
+
+    // ---- DIRECTORY ------------------------------------------------------------------------------------
+
+    fn directory_url(&self, ehr_id: &str) -> Result<String, String> {
+        // Reuses the path-character validation of the composition URL.
+        self.composition_url(ehr_id, "x")?;
+        Ok(format!("{}/ehr/{}/directory", self.api_root(), ehr_id))
+    }
+
+    /// `GET /ehr/{ehr}/directory`; a 404 means "no directory" (`None`).
+    pub async fn directory(&self, ehr_id: &str) -> Result<Option<Value>, String> {
+        self.directory_at(ehr_id, None, None).await
+    }
+
+    /// `GET /ehr/{ehr}/directory[/{version_uid}][?version_at_time=…]` (`None` = 404: no such directory or version).
+    pub async fn directory_at(&self, ehr_id: &str, version_uid: Option<&str>, at_time: Option<&str>) -> Result<Option<Value>, String> {
+        let base = self.directory_url(ehr_id)?;
+        let url = directory_at_url(&base, version_uid, at_time)?;
+        let resp = self.send_logged(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        if resp.status == 404 {
+            return Ok(None);
+        }
+        if !(200..300).contains(&resp.status) {
+            return Err(http_error(resp.status, &resp.body));
+        }
+        serde_json::from_str(&resp.body).map(Some).map_err(|e| format!("Failed to parse directory: {e}"))
+    }
+
+    /// `POST` the FOLDER tree, then re-read it: servers differ in whether the POST answers with a body at all, so the GET is the one
+    /// path that always yields the stored representation (with its assigned `uid`).
+    pub async fn create_directory(&self, ehr_id: &str, folder: &Value) -> Result<Value, String> {
+        let url = self.directory_url(ehr_id)?;
+        self.send_ok(self.req(Method::POST, &url).header("Content-Type", "application/json").header("Accept", "application/json").json(folder)).await?;
+        self.directory(ehr_id).await?.ok_or_else(|| "Directory was created but could not be re-fetched".to_string())
+    }
+
+    /// `PUT` the FOLDER tree with the version on screen as `If-Match` (a changed directory is rejected, not overwritten), then re-read it.
+    pub async fn update_directory(&self, ehr_id: &str, folder: &Value, preceding_version_uid: &str) -> Result<Value, String> {
+        let url = self.directory_url(ehr_id)?;
+        let rb = self.req(Method::PUT, &url).header("Content-Type", "application/json").header("Accept", "application/json").header("If-Match", preceding_version_uid).json(folder);
+        self.send_ok(rb).await?;
+        self.directory(ehr_id).await?.ok_or_else(|| "Directory was updated but could not be re-fetched".to_string())
+    }
+
+    /// `DELETE /ehr/{ehr}/directory?version_uid=…` (the DIRECTORY has no per-version path to address instead).
+    pub async fn delete_directory(&self, ehr_id: &str, preceding_version_uid: &str) -> Result<String, String> {
+        let url = format!("{}?version_uid={}", self.directory_url(ehr_id)?, urlencode(preceding_version_uid));
+        self.send_ok(self.req(Method::DELETE, &url)).await?;
+        Ok(format!("Directory for EHR {ehr_id} deleted"))
+    }
+
+    /// Like the Tauri `update_ehr_status`: read the current EHR_STATUS, change the flags / subject and `PUT` it back with its
+    /// `uid` as `If-Match` (a concurrent change makes the server answer 412/409 instead of being overwritten). Returns the
+    /// EHR id with the status as stored afterwards.
+    pub async fn update_ehr_status(&self, ehr_id: &str, queryable: bool, modifiable: bool, namespace: &str, subject_id: &str) -> Result<(String, Value), String> {
+        let current = self.ehr_status(ehr_id).await?.ok_or("The server has no EHR_STATUS for this EHR")?;
+        let uid = crate::status_edit::version_uid(&current).ok_or("Version UID not found in current status")?.to_string();
+        let body = crate::status_edit::updated_status(&current, queryable, modifiable, namespace, subject_id)?;
+        let url = format!("{}/ehr/{}/ehr_status", self.api_root(), ehr_id);
+        let rb = self.req(Method::PUT, &url).header("Content-Type", "application/json").header("Accept", "application/json").header("If-Match", uid).json(&body);
+        self.send_ok(rb).await?;
+        let stored = self.ehr_status(ehr_id).await?.unwrap_or(body);
+        Ok((ehr_id.to_string(), stored))
+    }
+
+    /// The root vendor endpoints hang off: `base_url`, minus the default openEHR path when the prefix is empty (like the Tauri `server_root`).
+    fn server_root(&self) -> String {
+        if self.api_prefix.trim_matches('/').is_empty() {
+            self.base_url.strip_suffix("/rest/openehr/v1").unwrap_or(&self.base_url).to_string()
+        } else {
+            self.base_url.clone()
+        }
+    }
+
+    /// An example composition for a template as the raw response body (`format` one of `EXAMPLE_FORMATS`, `detail_level` one of
+    /// `EXAMPLE_DETAIL_LEVELS`). Like the Tauri `get_template_example`: Better doesn't implement the standard endpoint, so a 404 there
+    /// falls back to its own.
+    pub async fn template_example(&self, template_id: &str, format: &str, detail_level: &str) -> Result<String, String> {
+        if !EXAMPLE_FORMATS.contains(&format) {
+            return Err(format!("Unsupported example format: {format}"));
+        }
+        if !EXAMPLE_DETAIL_LEVELS.contains(&detail_level) {
+            return Err(format!("Unsupported detail level: {detail_level}"));
+        }
+        let accept = example_accept(format, self.server_type);
+        let url = standard_example_url(&self.api_root(), template_id, format, detail_level);
+        let mut resp = self.send_logged(self.req(Method::GET, &url).header("Accept", accept)).await?;
+        if resp.status == 404 && self.server_type == crate::profiles::ServerType::BetterPlatform {
+            let url = better_example_url(&self.server_root(), template_id, format);
+            resp = self.send_logged(self.req(Method::GET, &url).header("Accept", accept)).await?;
+        }
+        if !(200..300).contains(&resp.status) {
+            let said: String = resp.body.trim().chars().take(500).collect();
+            return Err(if said.is_empty() { format!("Server returned HTTP {}", resp.status) } else { format!("Server returned HTTP {}: {}", resp.status, said) });
+        }
+        Ok(resp.body)
+    }
+
+    /// Better Platform's own template API (`{server root}/rest/v1/template…`); `None` elsewhere: the openEHR REST API has no template
+    /// tags (ADR-0030). Based on the Better 5.x spec, like the Tauri backend: not verified against a live server.
+    fn better_template_url(&self, suffix: &str) -> Option<String> {
+        (self.server_type == crate::profiles::ServerType::BetterPlatform).then(|| format!("{}/rest/v1/template{}", self.server_root(), suffix))
+    }
+
+    fn tag_filter_url(&self, tags: &[String]) -> Option<String> {
+        let query = tags.iter().map(|t| format!("tags={}", urlencode(t))).collect::<Vec<_>>().join("&");
+        self.better_template_url(&format!("?{query}"))
+    }
+
+    fn template_tags_url(&self, template_id: &str) -> Option<String> {
+        self.better_template_url(&format!("/tags?templateId={}", urlencode(template_id)))
+    }
+
+    pub fn supports_template_tags(&self) -> bool {
+        self.better_template_url("").is_some()
+    }
+
+    async fn fetch_better_templates(&self, url: &str) -> Result<Vec<Value>, String> {
+        let resp = self.send_logged(self.req(Method::GET, url).header("Accept", "application/json")).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(format!("Server returned HTTP {}: {}", resp.status, resp.body));
+        }
+        parse_better_templates(resp.status, &resp.body)
+    }
+
+    /// IDs of the templates matching the tag criteria (each criterion is its own `tags=` parameter, ANDed by the server).
+    pub async fn template_ids_by_tags(&self, tags: &[String]) -> Result<Vec<String>, String> {
+        let url = self.tag_filter_url(tags).ok_or("Template tags are not supported for this server type")?;
+        Ok(better_template_ids(&self.fetch_better_templates(&url).await?))
+    }
+
+    /// Tags of one template (name to values).
+    pub async fn template_tags(&self, template_id: &str) -> Result<std::collections::BTreeMap<String, Vec<String>>, String> {
+        let url = self.template_tags_url(template_id).ok_or("Template tags are not supported for this server type")?;
+        Ok(first_template_tags(&self.fetch_better_templates(&url).await?))
+    }
+
+    // ---- template delete / retire (vendor admin APIs, ADR-0030) --------------------------------------
+
+    fn admin_or_normal(&self) -> Auth {
+        self.admin_auth.clone().unwrap_or_else(|| self.auth.clone())
+    }
+
+    /// Where, and with which credentials, to delete a template; `None` for server types with no known delete route
+    /// (same table as the Tauri `delete_target`: EHRBase `/rest/admin/template`, FerroEHR under the API root, Better `/admin/rest/v1/templates`).
+    fn template_delete_target(&self, template_id: &str) -> Option<(String, Auth)> {
+        use crate::profiles::ServerType;
+        let id = urlencode(template_id);
+        match self.server_type {
+            ServerType::Ehrbase => Some((format!("{}/rest/admin/template/{}", self.server_root().trim_end_matches('/'), id), self.admin_or_normal())),
+            ServerType::FerroEhr => Some((format!("{}/admin/template/{}", self.api_root().trim_end_matches('/'), id), self.admin_or_normal())),
+            ServerType::BetterPlatform => Some((format!("{}/admin/rest/v1/templates/{}", self.server_root().trim_end_matches('/'), id), self.admin_or_normal())),
+            ServerType::Generic => None,
+        }
+    }
+
+    /// Better Platform only: `PUT {server root}/admin/rest/v1/templates/{id}/{retire|unretire}`.
+    fn template_retire_target(&self, template_id: &str, action: &str) -> Option<(String, Auth)> {
+        (self.server_type == crate::profiles::ServerType::BetterPlatform)
+            .then(|| (format!("{}/admin/rest/v1/templates/{}/{}", self.server_root().trim_end_matches('/'), urlencode(template_id), action), self.admin_or_normal()))
+    }
+
+    pub fn can_delete_templates(&self) -> bool {
+        self.template_delete_target("x").is_some()
+    }
+
+    pub fn can_retire_templates(&self) -> bool {
+        self.template_retire_target("x", "retire").is_some()
+    }
+
+    /// Permanently delete a template through the vendor admin API.
+    pub async fn delete_template(&self, template_id: &str) -> Result<String, String> {
+        let (url, auth) = self.template_delete_target(template_id).ok_or("Deleting templates is not supported for this server type")?;
+        if let (Some(e), true) = (&self.admin_error, self.needs_admin_auth()) {
+            return Err(format!("Cannot delete: the admin credentials could not be read ({e})"));
+        }
+        let resp = self.send_logged(self.req_with(Method::DELETE, &url, &auth)).await?;
+        if (200..300).contains(&resp.status) {
+            Ok(format!("Template {template_id} deleted"))
+        } else {
+            Err(delete_template_error(resp.status, &resp.body))
+        }
+    }
+
+    pub fn set_server_type(&mut self, t: crate::profiles::ServerType) {
+        self.server_type = t;
+    }
+
+    pub fn server_type(&self) -> crate::profiles::ServerType {
+        self.server_type
+    }
+
+    /// Upload an OPT (`POST /definition/template/adl1.4`, `application/xml`). With `overwrite` the existing template is replaced
+    /// through EHRBase's admin `PUT /rest/admin/template/{id}` instead (no other server type has a verified way; ADR-0030).
+    pub async fn upload_template(&self, opt_xml: String, overwrite: bool) -> Result<String, String> {
+        use crate::profiles::ServerType;
+        let rb = if overwrite {
+            let id = crate::template_upload::template_id(&opt_xml).ok_or("Could not find a template ID in the OPT file")?;
+            if self.server_type != ServerType::Ehrbase {
+                return Err("Overwriting an existing template is not supported for this server type".into());
+            }
+            if let (Some(e), true) = (&self.admin_error, self.needs_admin_auth()) {
+                return Err(format!("Cannot overwrite: the admin credentials could not be read ({e})"));
+            }
+            let url = format!("{}/rest/admin/template/{}", self.server_root().trim_end_matches('/'), urlencode(&id));
+            self.req_with(Method::PUT, &url, &self.admin_or_normal())
+        } else {
+            self.req(Method::POST, &format!("{}/definition/template/adl1.4", self.api_root()))
+        };
+        let resp = self.send_logged(rb.header("Content-Type", "application/xml").body(opt_xml)).await?;
+        let verb = if overwrite { "overwritten" } else { "uploaded" };
+        match (resp.status, overwrite) {
+            (200..=299, _) => Ok(format!("Template {verb} successfully (HTTP {})", resp.status)),
+            (s, true) => Err(crate::template_upload::overwrite_error(s, &resp.body)),
+            (s, false) => Err(format!("Upload failed (HTTP {s}): {}", resp.body)),
+        }
+    }
+
+    /// Retire (`unretire = false`) or unretire a template (Better Platform).
+    pub async fn set_template_retired(&self, template_id: &str, unretire: bool) -> Result<String, String> {
+        let action = if unretire { "unretire" } else { "retire" };
+        let (url, auth) = self.template_retire_target(template_id, action).ok_or_else(|| format!("Cannot {action} templates on this server type"))?;
+        let resp = self.send_logged(self.req_with(Method::PUT, &url, &auth)).await?;
+        if (200..300).contains(&resp.status) {
+            Ok(format!("Template {template_id} {action}d"))
+        } else {
+            Err(retire_template_error(unretire, resp.status, &resp.body))
+        }
+}
+
+    /// Better Platform's own composition API (`meta`/`restore`), outside the openEHR root; `None` for every other server type
+    /// (the openEHR REST API has no restore operation, ADR-0030). Based on the Better 5.x spec, like the Tauri backend: not verified live.
+    fn better_composition_url(&self, uid: &str, action: &str) -> Option<String> {
+        (self.server_type == crate::profiles::ServerType::BetterPlatform).then(|| format!("{}/rest/v1/composition/{}/{}", self.server_root(), uid, action))
+    }
+
+    /// Better Platform only (`None` elsewhere): is the composition deleted / is `composition_uid` the latest version?
+    pub async fn composition_state(&self, composition_uid: &str) -> Result<Option<CompositionState>, String> {
+        let versioned = versioned_object_uid(composition_uid);
+        self.composition_url("x", versioned)?;
+        let Some(url) = self.better_composition_url(versioned, "meta") else { return Ok(None) };
+        let resp = self.send_logged(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(http_error(resp.status, &resp.body));
+        }
+        parse_composition_state(composition_uid, &resp.body).map(Some)
+    }
+
+    /// Undo a delete by committing a new version (`composition_uid` = the latest, deleted version). Returns the new version uid.
+    pub async fn restore_composition(&self, composition_uid: &str) -> Result<String, String> {
+        self.composition_url("x", composition_uid)?;
+        let url = self.better_composition_url(composition_uid, "restore").ok_or("Restoring a composition is not supported for this server type")?;
+        let resp = self.send_logged(self.req(Method::PUT, &url).header("Accept", "application/json")).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(http_error(resp.status, &resp.body));
+        }
+        parse_restored_uid(&resp.body)
+    }
+
+    /// `GET /ehr/{ehr}/versioned_ehr_status/revision_history` (same shape as a composition's).
+    pub async fn ehr_status_versions(&self, ehr_id: &str) -> Result<Vec<VersionRow>, String> {
+        self.composition_url(ehr_id, "x")?;
+        let url = format!("{}/ehr/{}/versioned_ehr_status/revision_history", self.api_root(), ehr_id);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(parse_versions(&v))
+    }
+
+    // ---- contributions (reconstructed from revision histories, see `contributions.rs`) ---------------
+
+    /// `GET /ehr/{ehr}/versioned_directory/revision_history` (a CDR without a directory answers 404).
+    pub async fn directory_versions(&self, ehr_id: &str) -> Result<Vec<VersionRow>, String> {
+        self.composition_url(ehr_id, "x")?;
+        let url = format!("{}/ehr/{}/versioned_directory/revision_history", self.api_root(), ehr_id);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(parse_versions(&v))
+    }
+
+    /// The CONTRIBUTION a version was committed in: `GET …/version/{uid}` and its `contribution.id.value` (`None` = not reported).
+    pub async fn version_contribution(&self, ehr_id: &str, source: crate::contributions::Source, version_id: &str) -> Result<Option<String>, String> {
+        use crate::contributions::Source;
+        self.composition_url(ehr_id, version_id)?;
+        let root = self.api_root();
+        let url = match source {
+            Source::EhrStatus => format!("{root}/ehr/{ehr_id}/versioned_ehr_status/version/{version_id}"),
+            Source::Directory => format!("{root}/ehr/{ehr_id}/versioned_directory/version/{version_id}"),
+            Source::Composition => format!("{root}/ehr/{ehr_id}/versioned_composition/{}/version/{version_id}", versioned_object_uid(version_id)),
+        };
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::contributions::version_contribution_uid(&v))
+    }
+
+    /// `GET /ehr/{ehr}/contribution/{uid}`.
+    pub async fn contribution(&self, ehr_id: &str, uid: &str) -> Result<crate::contributions::Detail, String> {
+        self.composition_url(ehr_id, uid)?;
+        let url = format!("{}/ehr/{}/contribution/{}", self.api_root(), ehr_id, uid);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::contributions::parse_contribution(&v))
+    }
+
+    /// Rebuilds the EHR's contribution list. Each revision history is fetched on its own (one failing only costs its own
+    /// versions, reported in `warning`); versions are resolved to their contribution at most `RESOLVE_CONCURRENCY` at a time.
+    /// `compositions` = (composition uid, label to show).
+    pub async fn contributions(&self, ehr_id: &str, compositions: Vec<(String, String)>) -> Result<ContributionsLoad, String> {
+        use crate::contributions::{Component, Source, Sourced};
+        const RESOLVE_CONCURRENCY: usize = 8;
+        type History = tokio::task::JoinHandle<Result<Vec<VersionRow>, String>>;
+        let mut sources: Vec<(String, Source, Option<String>, History)> = Vec::new();
+        let (me, id) = (self.clone(), ehr_id.to_string());
+        sources.push(("EHR_STATUS".into(), Source::EhrStatus, None, tokio::spawn(async move { me.ehr_status_versions(&id).await })));
+        let (me, id) = (self.clone(), ehr_id.to_string());
+        sources.push(("DIRECTORY".into(), Source::Directory, None, tokio::spawn(async move { me.directory_versions(&id).await })));
+        for (uid, label) in compositions {
+            let (me, id) = (self.clone(), ehr_id.to_string());
+            sources.push((format!("Composition: {label}"), Source::Composition, Some(label), tokio::spawn(async move { me.composition_versions(&id, &uid).await })));
+        }
+        let total = sources.len();
+        let mut versions: Vec<Sourced> = Vec::new();
+        let mut failed: Vec<String> = Vec::new();
+        for (label, source, detail, handle) in sources {
+            match handle.await.map_err(|e| e.to_string()).and_then(|r| r) {
+                Ok(rows) => versions.extend(rows.into_iter().map(|r| Sourced {
+                    component: Component { source, detail: detail.clone(), version_id: r.version_id },
+                    change_type: r.change_type,
+                    committer: r.committer,
+                    time_committed: r.time_committed,
+                })),
+                Err(_) => failed.push(label),
+            }
+        }
+        if failed.len() == total {
+            return Err("Failed to load revision history for this EHR.".to_string());
+        }
+        let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(RESOLVE_CONCURRENCY));
+        let tasks: Vec<_> = versions
+            .iter()
+            .map(|sv| {
+                let (me, gate, id, c) = (self.clone(), gate.clone(), ehr_id.to_string(), sv.component.clone());
+                tokio::spawn(async move {
+                    let _permit = gate.acquire().await.ok()?;
+                    me.version_contribution(&id, c.source, &c.version_id).await.ok().flatten()
+                })
+            })
+            .collect();
+        let mut entries = Vec::with_capacity(versions.len());
+        for (sv, task) in versions.into_iter().zip(tasks) {
+            entries.push((sv, task.await.ok().flatten()));
+        }
+        let unresolved = entries.iter().filter(|(_, u)| u.is_none()).count();
+        let mut warnings = Vec::new();
+        if !failed.is_empty() {
+            warnings.push(format!("Some sources failed to load and are missing from this list: {}.", failed.join(", ")));
+        }
+        if unresolved > 0 {
+            warnings.push(format!("{unresolved} version(s) could not be matched to a contribution and are shown individually."));
+        }
+        Ok(ContributionsLoad { rows: crate::contributions::group(entries), warning: (!warnings.is_empty()).then(|| warnings.join(" ")) })
+    }
+
+    /// `POST /ehr/{ehr}/composition?templateId=…` with a FLAT document (the template is named in the query and, as the openEHR REST
+    /// spec requires for Simplified Format, in a header). Returns the new composition uid.
+    pub async fn create_composition(&self, ehr_id: &str, template_id: &str, flat: &Value) -> Result<String, String> {
+        let url = format!("{}?templateId={}", self.composition_collection_url(ehr_id)?, urlencode(template_id));
+        self.commit(self.flat_request(Method::POST, &url, template_id, flat)).await
+    }
+
+    /// `PUT /ehr/{ehr}/composition/{versioned uid}` with the version on screen, quoted, as `If-Match`. Returns the new version uid.
+    pub async fn update_composition(&self, ehr_id: &str, uid: &str, template_id: &str, flat: &Value) -> Result<String, String> {
+        let url = self.composition_url(ehr_id, crate::comp_edit::versioned_object_uid(uid))?;
+        let rb = self.flat_request(Method::PUT, &url, template_id, flat).header("If-Match", format!("\"{uid}\""));
+        self.commit(rb).await
+    }
+
+    /// A FLAT commit request: the vendor's media type and template-id header, JSON accepted back.
+    fn flat_request(&self, method: Method, url: &str, template_id: &str, flat: &Value) -> reqwest::RequestBuilder {
+        self.req(method, url)
+            .header("Content-Type", crate::comp_edit::flat_content_type(self.server_type))
+            .header("Accept", "application/json")
+            .header(crate::comp_edit::template_id_header(self.server_type), template_id)
+            .json(flat)
+    }
+
+    fn composition_collection_url(&self, ehr_id: &str) -> Result<String, String> {
+        // Reuses the path-character validation of the composition URL.
+        self.composition_url(ehr_id, "x")?;
+        Ok(format!("{}/ehr/{}/composition", self.api_root(), ehr_id))
+    }
+
+    async fn commit(&self, rb: reqwest::RequestBuilder) -> Result<String, String> {
+        let resp = self.send_logged(rb).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(http_error(resp.status, &resp.body));
+        }
+        crate::comp_edit::committed_uid(resp.location.as_deref(), &resp.body)
+    }
+
     /// `DELETE /ehr/{ehr}/composition/{uid}` with the uid exactly as listed (like the Tauri backend).
     pub async fn delete_composition(&self, ehr_id: &str, uid: &str) -> Result<String, String> {
         let url = self.composition_url(ehr_id, uid)?;
@@ -667,12 +1273,17 @@ impl Profile {
 
     /// Flattened Web Template tree (depth-first), capped to keep the PoC responsive on huge templates.
     pub async fn web_template(&self, template_id: &str) -> Result<Vec<TreeRow>, String> {
+        let root = self.web_template_tree(template_id).await?;
+        let mut out = Vec::new();
+        flatten(&root, 0, &mut out);
+        Ok(out)
+    }
+
+    /// The root node of a Web Template (`tree`, or the document itself when the server answers the tree directly).
+    pub async fn web_template_tree(&self, template_id: &str) -> Result<Value, String> {
         let url = format!("{}/definition/template/adl1.4/{}", self.api_root(), urlencode(template_id));
         let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/openehr.wt+json")).await?;
-        let root = v.get("tree").unwrap_or(&v);
-        let mut out = Vec::new();
-        flatten(root, 0, &mut out);
-        Ok(out)
+        Ok(v.get("tree").cloned().unwrap_or(v))
     }
 }
 
@@ -706,6 +1317,31 @@ fn parse_count(v: &str) -> Option<u64> {
     v.parse::<u64>().ok().or_else(|| v.parse::<f64>().ok().filter(|f| *f >= 0.0).map(|f| f as u64))
 }
 
+/// The `{ columns, rows }` envelope shared by ad-hoc and stored query results.
+fn aql_out(body: &Value, t: Instant) -> AqlOut {
+    let columns = body
+        .get("columns")
+        .and_then(|c| c.as_array())
+        .map(|a| {
+            a.iter()
+                .map(|c| {
+                    c.get("name")
+                        .and_then(|n| n.as_str())
+                        .or_else(|| c.get("path").and_then(|n| n.as_str()))
+                        .unwrap_or("?")
+                        .to_string()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let rows = body
+        .get("rows")
+        .and_then(|r| r.as_array())
+        .map(|a| a.iter().map(|row| row.as_array().map(|cells| cells.iter().map(cell_to_string).collect()).unwrap_or_default()).collect())
+        .unwrap_or_default();
+    AqlOut { columns, rows, server_ms: Some(t.elapsed().as_secs_f64() * 1000.0) }
+}
+
 fn cell_to_string(v: &Value) -> String {
     match v {
         Value::Null => "—".to_string(),
@@ -717,7 +1353,7 @@ fn cell_to_string(v: &Value) -> String {
     }
 }
 
-fn urlencode(s: &str) -> String {
+pub(crate) fn urlencode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
@@ -728,7 +1364,120 @@ fn urlencode(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn directory_url_takes_a_version_and_or_a_time() {
+        let b = "http://h/rest/openehr/v1/ehr/e1/directory";
+        assert_eq!(super::directory_at_url(b, None, None).unwrap(), b);
+        assert_eq!(super::directory_at_url(b, Some("e1::sys::2"), None).unwrap(), format!("{b}/e1::sys::2"));
+        assert_eq!(super::directory_at_url(b, None, Some("2026-08-20T09:15:00Z")).unwrap(), format!("{b}?version_at_time=2026-08-20T09%3A15%3A00Z"));
+        assert!(super::directory_at_url("not a url", None, None).is_err());
+    }
+
     use super::*;
+
+    #[test]
+    fn example_urls_and_accept_follow_the_tauri_rules() {
+        use crate::profiles::ServerType::*;
+        assert_eq!(standard_example_url("http://h/rest/openehr/v1", "IDCR - List.v1", "FLAT", "medium"), "http://h/rest/openehr/v1/definition/template/adl1.4/IDCR%20-%20List.v1/example?format=FLAT&detail_level=medium");
+        assert_eq!(better_example_url("http://h", "t", "XML"), "http://h/rest/v1/template/t/example?format=XML&exampleFilter=INPUT");
+        assert_eq!(example_accept("XML", Ehrbase), "application/xml");
+        assert_eq!(example_accept("STRUCTURED", Ehrbase), "application/openehr.wt.structured+json");
+        assert_eq!(example_accept("FLAT", FerroEhr), "application/openehr.wt.flat+json");
+        assert_eq!(example_accept("FLAT", Ehrbase), "application/json");
+        assert_eq!(example_accept("JSON", FerroEhr), "application/json");
+    }
+
+    #[test]
+    fn tag_filter_splits_criteria_like_the_vue_helper() {
+        assert_eq!(parse_tag_filter("ward:icu|ward:er & wound"), vec!["ward:icu|ward:er", "wound"]);
+        assert_eq!(parse_tag_filter(" a:b c |  & & x "), vec!["a:b c", "x"], "values may contain spaces; empties are dropped");
+        assert!(parse_tag_filter("  &| ").is_empty());
+    }
+
+    #[test]
+    fn better_template_answers_parse() {
+        assert_eq!(parse_better_templates(204, "").unwrap(), Vec::<Value>::new());
+        assert!(parse_better_templates(200, "{}").is_err());
+        let t = parse_better_templates(200, r#"{"templates":[{"templateId":"a.v1","tags":{"ward":["icu","er"],"x":[]}},{"templateId":"b.v1"}]}"#).unwrap();
+        assert_eq!(better_template_ids(&t), vec!["a.v1", "b.v1"]);
+        let tags = first_template_tags(&t);
+        assert_eq!(tags.get("ward").unwrap(), &vec!["icu".to_string(), "er".to_string()]);
+        assert!(tags["x"].is_empty());
+        assert!(first_template_tags(&[]).is_empty());
+    }
+
+    #[test]
+    fn template_tag_urls_are_better_only_and_encoded() {
+        let mut p = Profile::new("http://h/cdr", None, Auth::None);
+        assert!(p.tag_filter_url(&["a".into()]).is_none() && !p.supports_template_tags());
+        p.server_type = crate::profiles::ServerType::BetterPlatform;
+        assert_eq!(p.tag_filter_url(&["ward:icu|ward:er".into(), "wound".into()]).unwrap(), "http://h/cdr/rest/v1/template?tags=ward%3Aicu%7Cward%3Aer&tags=wound");
+        assert_eq!(p.template_tags_url("IDCR - List.v1").unwrap(), "http://h/cdr/rest/v1/template/tags?templateId=IDCR%20-%20List.v1");
+    }
+
+    #[test]
+    fn template_lifecycle_routing_follows_server_type() {
+        use crate::profiles::ServerType;
+        let mut p = Profile::new("http://h/ehrbase", None, Auth::None);
+        p.admin_auth = Some(Auth::Bearer("adm".into()));
+        p.server_type = ServerType::Generic;
+        assert!(p.template_delete_target("t").is_none() && !p.can_delete_templates() && !p.can_retire_templates());
+        p.server_type = ServerType::Ehrbase;
+        let (url, auth) = p.template_delete_target("IDCR - List.v1").unwrap();
+        assert_eq!(url, "http://h/ehrbase/rest/admin/template/IDCR%20-%20List.v1");
+        assert!(matches!(auth, Auth::Bearer(t) if t == "adm"), "admin credentials are used");
+        assert!(p.can_delete_templates() && !p.can_retire_templates(), "retire is Better only");
+        p.server_type = ServerType::FerroEhr;
+        assert_eq!(p.template_delete_target("t").unwrap().0, "http://h/ehrbase/rest/openehr/v1/admin/template/t");
+        p.server_type = ServerType::BetterPlatform;
+        assert_eq!(p.template_delete_target("t").unwrap().0, "http://h/ehrbase/admin/rest/v1/templates/t");
+        assert_eq!(p.template_retire_target("t", "unretire").unwrap().0, "http://h/ehrbase/admin/rest/v1/templates/t/unretire");
+    }
+
+    #[test]
+    fn template_lifecycle_errors_use_the_tauri_wording() {
+        assert_eq!(delete_template_error(409, ""), "Delete failed (HTTP 409): the template is still used by at least one composition, so it can't be deleted");
+        assert!(delete_template_error(403, " denied ").ends_with("Server said: denied"));
+        assert_eq!(delete_template_error(500, "boom"), "Delete failed (HTTP 500): boom");
+        assert_eq!(retire_template_error(true, 409, ""), "Unretire failed (HTTP 409): the template is not retired");
+        assert!(retire_template_error(false, 401, "").contains("retiring uses the admin credentials"));
+}
+
+    fn parses_composition_state() {
+        let body = r#"{"compositionUid":"c1::sys::3","deleted":true}"#;
+        let s = parse_composition_state("c1::sys::3", body).unwrap();
+        assert_eq!(s, CompositionState { deleted: true, is_latest: true, latest_uid: "c1::sys::3".into() });
+        assert!(!parse_composition_state("c1::sys::2", body).unwrap().is_latest);
+        assert!(parse_composition_state("c1", body).unwrap().is_latest, "a bare uid stands for the latest");
+        assert!(parse_composition_state("c1", r#"{"deleted":true}"#).is_err());
+        assert!(parse_composition_state("c1", r#"{"compositionUid":"x"}"#).is_err());
+        assert_eq!(parse_restored_uid(r#"{"compositionUid":"c1::sys::4"}"#).unwrap(), "c1::sys::4");
+        assert!(parse_restored_uid("{}").is_err());
+    }
+
+    #[test]
+    fn better_composition_urls_only_for_better_platform() {
+        let mut p = Profile::new("http://h/ehrbase", None, Auth::None);
+        assert_eq!(p.better_composition_url("c1", "meta"), None);
+        p.server_type = crate::profiles::ServerType::BetterPlatform;
+        assert_eq!(p.better_composition_url("c1", "meta").as_deref(), Some("http://h/ehrbase/rest/v1/composition/c1/meta"));
+        // An empty prefix means base_url is the openEHR root: vendor endpoints hang off the server root above it.
+        let mut q = Profile::new("http://h/rest/openehr/v1", Some(String::new()), Auth::None);
+        q.server_type = crate::profiles::ServerType::BetterPlatform;
+        assert_eq!(q.better_composition_url("c1", "restore").as_deref(), Some("http://h/rest/v1/composition/c1/restore"));
+    }
+
+    #[test]
+    fn parses_ehr_status_summary() {
+        let v = json!({"_type":"EHR_STATUS","uid":{"value":"u1::sys::1"},"archetype_node_id":"openEHR-EHR-EHR_STATUS.generic.v1",
+            "subject":{"external_ref":{"id":{"value":"p-42"},"namespace":"demo"}},"is_queryable":true,"is_modifiable":false});
+        let s = parse_ehr_status(&v);
+        assert_eq!(s.uid.as_deref(), Some("u1::sys::1"));
+        assert_eq!(s.subject_id.as_deref(), Some("p-42"));
+        assert_eq!(s.subject_namespace.as_deref(), Some("demo"));
+        assert_eq!((s.is_queryable, s.is_modifiable), (Some(true), Some(false)));
+        assert_eq!(parse_ehr_status(&json!({})), EhrStatusSummary::default());
+    }
 
     #[test]
     fn count_parsing_matches_tauri() {
