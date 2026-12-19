@@ -392,16 +392,20 @@ function directoryState(ehr) {
   return directories.get(ehr) ?? null;
 }
 const directoryBody = (ehr, d) => ({ ...d.folder, uid: { _type: "OBJECT_VERSION_ID", value: `${ehr}::mock.example.org::${d.n}` } });
-function directoryRoute(req, path, get, body) {
+// GET /directory/{version uid} or GET /directory?version_at_time=… (undefined = not such a request).
+function directoryVersionRoute(req, path) {
   const vm = new RegExp(`^${R}/ehr/([^/]+)/directory/([^/]+)$`).exec(path);
   const at = new URL(req.url, "http://x").searchParams.get("version_at_time");
-  if (get && (vm || at)) {
-    const ehr = (vm ?? new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path))?.[1];
-    const d = ehr && directoryState(ehr);
-    if (!d) return [404, { error: "Not Found" }];
-    const hit = vm ? d.versions.find((v) => `${ehr}::mock.example.org::${v.n}` === decodeURIComponent(vm[2])) : [...d.versions].reverse().find((v) => v.time <= at);
-    return hit ? [200, directoryBody(ehr, { n: hit.n, folder: hit.folder })] : [404, { error: "Not Found" }];
-  }
+  const ehr = (vm ?? new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path))?.[1];
+  if (!ehr || !(vm || at)) return undefined;
+  const d = directoryState(ehr);
+  const wanted = vm && decodeURIComponent(vm[2]);
+  const hit = d && (vm ? d.versions.find((v) => `${ehr}::mock.example.org::${v.n}` === wanted) : [...d.versions].reverse().find((v) => v.time <= at));
+  return hit ? [200, directoryBody(ehr, { n: hit.n, folder: hit.folder })] : [404, { error: "Not Found" }];
+}
+function directoryRoute(req, path, get, body) {
+  const versioned = get && directoryVersionRoute(req, path);
+  if (versioned) return versioned;
   const dm = new RegExp(`^${R}/ehr/([^/]+)/directory$`).exec(path);
   if (!dm) return undefined;
   const ehr = dm[1];
