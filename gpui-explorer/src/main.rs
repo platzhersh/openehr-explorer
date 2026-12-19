@@ -1998,6 +1998,19 @@ impl Explorer {
         }))
     }
 
+    /// The id line under the title: the version on screen, else the listed uid, else the template.
+    fn composition_id_label(&self, c: &Composition) -> SharedString {
+        if let Some(u) = self.x.viewing_uid.as_ref().filter(|u| !u.is_empty()) {
+            return u.clone();
+        }
+        if c.uid.is_empty() { c.template.clone() } else { c.uid.clone() }
+    }
+
+    /// Editing needs a server and a composition that is not deleted.
+    fn can_edit_composition(&self) -> bool {
+        self.server.is_some() && !self.x.comp_state.as_ref().is_some_and(|s| s.deleted)
+    }
+
     fn composition_header(&mut self, c: &Composition, ehr_short: &str, cx: &mut Context<Self>) -> Div {
         let c = c.clone();
         div()
@@ -2009,11 +2022,11 @@ impl Explorer {
                             .flex()
                             .flex_col()
                             .gap_1()
-                            .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(c.name))
-                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(match &self.x.viewing_uid { Some(u) if !u.is_empty() => u.clone(), _ if c.uid.is_empty() => c.template.clone(), _ => c.uid.clone() }))
+                            .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(c.name.clone()))
+                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(self.composition_id_label(&c)))
                             .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
                     )
-                    .child(div().flex().items_center().gap_3().children((self.server.is_some() && !self.x.comp_state.as_ref().is_some_and(|s| s.deleted)).then(|| btn("comp-edit", "Edit", false, cx.listener(|this, _, _, cx| {
+                    .child(div().flex().items_center().gap_3().children(self.can_edit_composition().then(|| btn("comp-edit", "Edit", false, cx.listener(|this, _, _, cx| {
                         this.open_compose_edit(cx);
                         cx.notify();
                     })))).child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx)))
