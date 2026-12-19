@@ -2103,7 +2103,8 @@ impl Explorer {
                     n,
                     cx.processor(|this, range: Range<usize>, _w, _cx| {
                         let lines = if this.comp_tab == CompTab::Json { &this.comp_json } else { &this.comp_flat };
-                        range.map(|i| div().h(px(20.)).px_3().font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)).whitespace_nowrap().child(inspector_ui::highlighted(&lines[i], &highlight::json_line(&lines[i])))).collect()
+                        let marked = this.x.paths.hover.as_deref().filter(|_| this.comp_tab == CompTab::Flat).and_then(|k| flat_paths::flat_line_for_key(lines, k));
+                        range.map(|i| div().h(px(20.)).px_3().when(marked == Some(i), |d| d.bg(rgb(SURFACE_HOVER))).font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)).whitespace_nowrap().child(inspector_ui::highlighted(&lines[i], &highlight::json_line(&lines[i])))).collect()
                     }),
                 )
                 .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
