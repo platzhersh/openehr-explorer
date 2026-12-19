@@ -1349,6 +1349,12 @@ impl Explorer {
         let Some(server) = self.server.clone() else {
             let mut seed = (self.ehrs.len() as u64 + 1) * 7919;
             let id = req.ehr_id.clone().unwrap_or_else(|| fake_uuid(&mut seed));
+            if self.ehrs.iter().any(|e| e.id.as_ref() == id.as_str()) {
+                if let Some(f) = self.x.ehr_form.as_mut() {
+                    f.error = Some(format!("An EHR with id {id} already exists.").into());
+                }
+                return;
+            }
             let namespace = req.subject_namespace.clone().unwrap_or_else(|| "demo".to_string());
             self.x.demo_created.insert(id.clone(), DemoEhr { namespace, queryable: req.is_queryable, modifiable: req.is_modifiable });
             self.add_created_ehr(id, subject, cx);
