@@ -210,6 +210,11 @@ Compared with the Tauri app's views and commands, these were missing and are now
   Differences: headers are the column names shown in the grid (Tauri prefers the AQL path), and JSON null is exported as empty/`null`
   from the grid's `—` glyph, so a literal `—` string would be treated as null. Nested JSON cells are no longer truncated in memory (the grid clips them).
 * **Composition: Versions tab** (`GET …/versioned_composition/{uid}/revision_history`): version id, change type, committer, time, description.
+* **Composition: FLAT paths panel.** *Show paths* (composition screen) lists every FLAT key of the open composition (sorted, filterable,
+  click a row to copy it) with the AQL path of the Web Template node it writes to (`src/flat_paths.rs`, a port of `FlatPathPanel.vue` and
+  `aqlPathsForFlatPaths`: `:0` occurrence indexes and `|attribute` suffixes are ignored, camelCase and Better's snake_case templates both
+  work, keys such as `ctx/…` have no AQL path). The template is fetched once per composition and only while the panel is open. Not ported:
+  hover-highlighting the matching line, and the Tauri composition *tree* body viewer.
 * **Composition: delete** with inline confirmation (`DELETE …/composition/{uid}`, uid as listed, like Tauri).
 * **EHR: create** (`POST /ehr`, subject namespace + id, queryable/modifiable, optional custom id; the id is read from the `Location` header)
   **and delete.** Delete routes like Tauri: EHRBase `…/rest/admin/ehr/{id}` and FerroEHR `{api root}/admin/ehr/{id}` with the profile's
@@ -266,6 +271,8 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![EHR status old version](screenshots/gpui-ehr-status-old-version.png)
 ![Deleted composition](screenshots/gpui-composition-deleted-restore.png)
 ![Restored](screenshots/gpui-composition-restored.png)
+![FLAT paths panel](screenshots/gpui-flat-paths-panel.png)
+![FLAT paths filtered](screenshots/gpui-flat-paths-filtered.png)
 ![Not latest](screenshots/gpui-composition-not-latest.png)
 ![Template retired](screenshots/gpui-template-retired.png)
 ![Template delete refused](screenshots/gpui-template-delete-refused.png)
@@ -281,5 +288,5 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 Composition create/edit form and validation, contribution viewer;
 EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload;
 server-side stored queries and query parameters;
-the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
+the Terminology browser (and its server registry); the composition tree body viewer; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.

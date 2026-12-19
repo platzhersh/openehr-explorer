@@ -40,6 +40,7 @@ mod settings;
 mod saved_queries;
 mod export;
 mod features;
+mod flat_paths;
 
 use analytics::Analytics;
 use search::{Criteria, SortDir, SortField};
@@ -1682,12 +1683,15 @@ impl Explorer {
         self.x.confirm_delete_comp = false;
         self.comp_json_err = None;
         self.comp_flat_err = None;
+        self.reset_paths();
+        self.load_paths_template(cx);
         self.load_versions(cx);
         self.load_comp_state(cx);
         let Some(server) = self.server.clone() else {
             let (j, f) = Self::demo_composition(&c);
             self.comp_json = Self::json_lines(&j);
             self.comp_flat = Self::json_lines(&f);
+            self.set_flat_paths(&f);
             return;
         };
         let Some(ehr) = self.selected_ehr_ref().map(|e| e.id.to_string()) else { return };
@@ -1720,7 +1724,10 @@ impl Explorer {
             }
             this.comp_flat_loading = false;
             match res {
-                Ok(v) => this.comp_flat = Self::json_lines(&v),
+                Ok(v) => {
+                    this.comp_flat = Self::json_lines(&v);
+                    this.set_flat_paths(&v);
+                }
                 Err(e) => this.comp_flat_err = Some(e.into()),
             }
         });
@@ -1967,8 +1974,8 @@ impl Explorer {
     }
 
     /// The composition screen: opened by clicking a composition in EHR Browser, Back returns there.
-    fn compositions_view(&mut self, cx: &mut Context<Self>) -> Div {
-        div().flex().size_full().child(self.composition_viewer(cx))
+    fn compositions_view(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
+        div().flex().size_full().child(self.composition_viewer(window, cx))
     }
 
     fn back_to_ehrs(cx: &mut Context<Self>) -> Stateful<Div> {
@@ -1978,7 +1985,7 @@ impl Explorer {
         }))
     }
 
-    fn composition_viewer(&mut self, cx: &mut Context<Self>) -> Div {
+    fn composition_viewer(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
         let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else {
             return div().flex_1().p_6().flex().flex_col().gap_3().child(Self::back_to_ehrs(cx)).child(div().text_color(rgb(MUTED)).child("Open a composition from an EHR in EHR Browser"));
         };
@@ -2048,8 +2055,8 @@ impl Explorer {
                     .child(div().flex().items_center().gap_3().child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx))),
             )
             .children(self.composition_state_banner(cx))
-            .child(tabs)
-            .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(body))
+            .child(div().flex().items_center().justify_between().child(tabs).child(self.paths_button(cx)))
+            .child(div().flex().flex_1().min_h_0().gap_3().child(div().flex().flex_col().flex_1().min_w_0().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(body)).children(self.paths_panel(window, cx)))
     }
 
     fn dashboard_numbers(&self) -> (String, String, String) {
@@ -3046,7 +3053,7 @@ impl Render for Explorer {
         let content = match self.view {
             View::Dashboard => self.dashboard(cx),
             View::Ehrs => self.ehr_browser(window, cx),
-            View::Composition => self.compositions_view(cx),
+            View::Composition => self.compositions_view(window, cx),
             View::Templates => self.template_browser(window, cx),
             View::Aql => self.aql_runner(window, cx),
             View::Servers => self.servers_view(window, cx),

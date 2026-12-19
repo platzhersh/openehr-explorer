@@ -1005,12 +1005,17 @@ impl Profile {
 
     /// Flattened Web Template tree (depth-first), capped to keep the PoC responsive on huge templates.
     pub async fn web_template(&self, template_id: &str) -> Result<Vec<TreeRow>, String> {
+        let root = self.web_template_tree(template_id).await?;
+        let mut out = Vec::new();
+        flatten(&root, 0, &mut out);
+        Ok(out)
+    }
+
+    /// The root node of a Web Template (`tree`, or the document itself when the server answers the tree directly).
+    pub async fn web_template_tree(&self, template_id: &str) -> Result<Value, String> {
         let url = format!("{}/definition/template/adl1.4/{}", self.api_root(), urlencode(template_id));
         let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/openehr.wt+json")).await?;
-        let root = v.get("tree").unwrap_or(&v);
-        let mut out = Vec::new();
-        flatten(root, 0, &mut out);
-        Ok(out)
+        Ok(v.get("tree").cloned().unwrap_or(v))
     }
 }
 
