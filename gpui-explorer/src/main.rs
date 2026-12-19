@@ -17,7 +17,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     div, point, px, rgb, size, uniform_list, App, AppContext, Application, Bounds, ClickEvent, Context, Div, ElementId, FocusHandle, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, MouseButton, Stateful,
     IntoElement, ParentElement, Render, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
-    TitlebarOptions, UniformListScrollHandle, Window, WindowBounds, WindowOptions,
+    ListHorizontalSizingBehavior, TitlebarOptions, UniformListScrollHandle, Window, WindowBounds, WindowOptions,
     ClipboardItem, FontStyle, HighlightStyle, TextRun, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollHandle, StyledText,
 };
 mod analytics;
@@ -40,6 +40,7 @@ mod settings;
 mod saved_queries;
 mod export;
 mod features;
+mod hscroll;
 
 use analytics::Analytics;
 use search::{Criteria, SortDir, SortField};
@@ -2005,6 +2006,8 @@ impl Explorer {
                         range.map(|i| div().h(px(20.)).px_3().font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)).whitespace_nowrap().child(inspector_ui::highlighted(&lines[i], &highlight::json_line(&lines[i])))).collect()
                     }),
                 )
+                .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+                .with_width_from_item(hscroll::widest(lines.iter().map(|l| hscroll::width(l))))
                 .track_scroll(self.comp_scroll.clone())
                 .w_full()
                 .flex_1(),

@@ -6,7 +6,7 @@ use super::{
     opt_meta,
     btn, is_inspector_shortcut, net, px, rgb, saved_queries, uniform_list, export, highlight, inspector_ui, AqlTable, ClipboardItem, Context, Div, ElementId, Ehr, Explorer, Field,
     FluentBuilder, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, ParentElement, Range, ScrollStrategy, SharedString, Stateful, StatefulInteractiveElement, Styled, UniformListScrollHandle, View, Window,
-    div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT, TEXT2,
+    hscroll, ListHorizontalSizingBehavior, div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT, TEXT2,
 };
 
 /// A template lifecycle action awaiting confirmation.
@@ -1583,6 +1583,8 @@ impl Explorer {
                             .collect()
                     }),
                 )
+                .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+                .with_width_from_item(hscroll::widest(self.x.ex.iter().map(|(t, indent, _)| hscroll::width(t) + (*indent / 7.0) as usize)))
                 .track_scroll(self.x.ex_scroll.clone())
                 .w_full()
                 .flex_1(),
@@ -1614,6 +1616,8 @@ impl Explorer {
                         .collect()
                 }),
             )
+            .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+            .with_width_from_item(hscroll::widest(self.x.opt.iter().map(|(t, indent, _)| hscroll::width(t) + (*indent / 7.0) as usize)))
             .track_scroll(self.x.opt_scroll.clone())
             .w_full()
             .flex_1(),

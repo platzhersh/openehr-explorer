@@ -7,7 +7,7 @@
 A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port of four screens of
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
-real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
+real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below):
 directory/contributions/EHR status, composition create/edit, template upload, server-side stored queries,
 the Terminology view, tours, What's New and the in-app updater.
 
@@ -192,7 +192,7 @@ The list holds the newest 500 requests and can be filtered by path text, method 
 The detail view has Request/Response tabs with a summary, headers, a Pretty/Raw body viewer (virtualized, so 2 MB bodies scroll smoothly), *Copy* for the body and *Copy cURL*.
 The model and helpers (`src/inspector.rs`) are pure and unit-tested; the panel is `src/inspector_ui.rs`.
 Response and request bodies are syntax-highlighted as **JSON, XML or HTML** (`src/highlight.rs`: language from the Content-Type, else sniffed; JSON keys/strings/numbers/literals, tags/attributes/values/comments/doctype/entities with comment and tag state carried across lines). *Pretty* pretty-prints JSON and re-indents minified XML/HTML; *Raw* shows the body as received. The composition screen's JSON and FLAT views use the same JSON highlighting.
-Not ported: the Tauri tree/FLAT body viewers and the guided tour (long lines are clipped, there is no horizontal scroll).
+Not ported: the Tauri tree/FLAT body viewers and the guided tour (long lines scroll sideways, see "Ported later").
 
 ![Request Inspector](screenshots/gpui-inspector-half.png)
 
@@ -210,6 +210,10 @@ Compared with the Tauri app's views and commands, these were missing and are now
   Differences: headers are the column names shown in the grid (Tauri prefers the AQL path), and JSON null is exported as empty/`null`
   from the grid's `—` glyph, so a literal `—` string would be treated as null. Nested JSON cells are no longer truncated in memory (the grid clips them).
 * **Composition: Versions tab** (`GET …/versioned_composition/{uid}/revision_history`): version id, change type, committer, time, description.
+* **Horizontal scrolling for wide content.** The line viewers (composition JSON/FLAT, OPT XML, example composition, Request Inspector
+  bodies) scroll sideways with the wheel's horizontal axis / Shift+wheel / a trackpad (`ListHorizontalSizingBehavior::Unconstrained`).
+  GPUI sizes the scrollable width from one item, so `src/hscroll.rs` picks the widest line. Wide *tables* and the template tree rows
+  still clip their cells with an ellipsis.
 * **Composition: delete** with inline confirmation (`DELETE …/composition/{uid}`, uid as listed, like Tauri).
 * **EHR: create** (`POST /ehr`, subject namespace + id, queryable/modifiable, optional custom id; the id is read from the `Location` header)
   **and delete.** Delete routes like Tauri: EHRBase `…/rest/admin/ehr/{id}` and FerroEHR `{api root}/admin/ehr/{id}` with the profile's
@@ -266,6 +270,8 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![EHR status old version](screenshots/gpui-ehr-status-old-version.png)
 ![Deleted composition](screenshots/gpui-composition-deleted-restore.png)
 ![Restored](screenshots/gpui-composition-restored.png)
+![Wide line clipped](screenshots/gpui-hscroll-clipped.png)
+![Wide line scrolled](screenshots/gpui-hscroll-scrolled.png)
 ![Not latest](screenshots/gpui-composition-not-latest.png)
 ![Template retired](screenshots/gpui-template-retired.png)
 ![Template delete refused](screenshots/gpui-template-delete-refused.png)
@@ -282,4 +288,4 @@ Composition create/edit form and validation, contribution viewer;
 EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload;
 server-side stored queries and query parameters;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
-update notification, crash reporting; analytics consent dialog; horizontal scrolling.
+update notification, crash reporting; analytics consent dialog.
