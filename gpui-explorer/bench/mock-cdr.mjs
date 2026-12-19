@@ -195,15 +195,14 @@ function betterRoutes(req, path) {
   return [404, { error: "not found" }];
 }
 
+// The self-contained route groups above, first match wins.
+function vendorRoutes(req, path, get) {
+  return templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? statusRoutes(path, get) ?? undefined;
+}
+
 function writeRoutes(req, path, get, cm) {
-  const adminTpl = templateAdminRoutes(req, path);
-  if (adminTpl) return adminTpl;
-  const tplTags = betterTemplateRoutes(req, path);
-  if (tplTags) return tplTags;
-  const better = betterRoutes(req, path);
-  if (better) return better;
-  const st = statusRoutes(path, get);
-  if (st) return st;
+  const vendor = vendorRoutes(req, path, get);
+  if (vendor) return vendor;
   const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
   if (vm && get) return [200, [
     { version_id: { value: `${vm[2]}::mock.example.org::2` }, preceding_version_uid: `${vm[2]}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Corrected value" } }] },
