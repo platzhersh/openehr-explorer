@@ -1998,6 +1998,27 @@ impl Explorer {
         }))
     }
 
+    fn composition_header(&mut self, c: &Composition, ehr_short: &str, cx: &mut Context<Self>) -> Div {
+        let c = c.clone();
+        div()
+                    .flex()
+                    .items_start()
+                    .justify_between()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(c.name))
+                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(match &self.x.viewing_uid { Some(u) if !u.is_empty() => u.clone(), _ if c.uid.is_empty() => c.template.clone(), _ => c.uid.clone() }))
+                            .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
+                    )
+                    .child(div().flex().items_center().gap_3().children((self.server.is_some() && !self.x.comp_state.as_ref().is_some_and(|s| s.deleted)).then(|| btn("comp-edit", "Edit", false, cx.listener(|this, _, _, cx| {
+                        this.open_compose_edit(cx);
+                        cx.notify();
+                    })))).child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx)))
+    }
+
     fn composition_viewer(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
         let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else {
             return div().flex_1().p_6().flex().flex_col().gap_3().child(Self::back_to_ehrs(cx)).child(div().text_color(rgb(MUTED)).child("Open a composition from an EHR in EHR Browser"));
@@ -2053,25 +2074,7 @@ impl Explorer {
             .flex()
             .flex_col()
             .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(c.name))
-                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(match &self.x.viewing_uid { Some(u) if !u.is_empty() => u.clone(), _ if c.uid.is_empty() => c.template.clone(), _ => c.uid.clone() }))
-                            .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
-                    )
-                    .child(div().flex().items_center().gap_3().children((self.server.is_some() && !self.x.comp_state.as_ref().is_some_and(|s| s.deleted)).then(|| btn("comp-edit", "Edit", false, cx.listener(|this, _, _, cx| {
-                        this.open_compose_edit(cx);
-                        cx.notify();
-                    })))).child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx))),
-            )
+            .child(self.composition_header(&c, &ehr_short, cx))
             .children(self.composition_state_banner(cx))
             .child(div().flex().items_center().justify_between().child(tabs).child(self.paths_button(cx)))
             .child(div().flex().flex_1().min_h_0().gap_3().child(div().flex().flex_col().flex_1().min_w_0().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(body)).children(self.paths_panel(window, cx)))
