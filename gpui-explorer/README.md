@@ -192,7 +192,7 @@ The list holds the newest 500 requests and can be filtered by path text, method 
 The detail view has Request/Response tabs with a summary, headers, a Pretty/Raw body viewer (virtualized, so 2 MB bodies scroll smoothly), *Copy* for the body and *Copy cURL*.
 The model and helpers (`src/inspector.rs`) are pure and unit-tested; the panel is `src/inspector_ui.rs`.
 Response and request bodies are syntax-highlighted as **JSON, XML or HTML** (`src/highlight.rs`: language from the Content-Type, else sniffed; JSON keys/strings/numbers/literals, tags/attributes/values/comments/doctype/entities with comment and tag state carried across lines). *Pretty* pretty-prints JSON and re-indents minified XML/HTML; *Raw* shows the body as received. The composition screen's JSON and FLAT views use the same JSON highlighting.
-Not ported: the Tauri tree/FLAT body viewers and the guided tour (long lines scroll sideways, see "Ported later").
+Not ported: the Tauri FLAT body viewer's tree mode and the guided tour (long lines scroll sideways, see "Ported later").
 
 ![Request Inspector](screenshots/gpui-inspector-half.png)
 
@@ -365,7 +365,7 @@ Not ported: the multi-server registry of the Tauri app (one server at a time).
 ### Not ported (still missing vs. the Tauri app)
 
 the medblocks-ui generated composition form and Better's validate-without-saving call;
-the composition tree body viewer; guided tours, What's New,
+guided tours, What's New,
 update notification, crash reporting; analytics consent dialog.
 
 ## Composition create / edit (FLAT)
@@ -377,3 +377,12 @@ Request Inspector. Invalid JSON and server errors (e.g. 412) are shown under the
 
 ![New composition editor](screenshots/gpui-compose-create-editor.png)
 ![Composition created](screenshots/gpui-compose-created.png)
+
+## Composition tree view
+
+The composition screen opens on a **Tree** tab (next to JSON, FLAT and Versions): the structured composition as a collapsible tree with
+child counts, RM type / archetype node id / name tags on every node, coloured leaf values and Expand all / Collapse all. Rows come from
+`src/comp_tree.rs` (pure, unit-tested); the list is virtualised (`src/comp_tree_view.rs`).
+
+![Composition tree](screenshots/gpui-composition-tree.png)
+![Collapsed tree](screenshots/gpui-composition-tree-collapsed.png)

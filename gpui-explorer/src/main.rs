@@ -46,6 +46,8 @@ mod saved_queries;
 mod export;
 mod features;
 mod comp_edit;
+mod comp_tree;
+mod comp_tree_view;
 mod comp_edit_view;
 mod terminology;
 mod terminology_view;
@@ -156,6 +158,7 @@ struct SearchState {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CompTab {
+    Tree,
     Json,
     Flat,
     Versions,
@@ -727,7 +730,7 @@ impl Explorer {
             counts_error: None,
             server_version: None,
             comp_sel: None,
-            comp_tab: CompTab::Json,
+            comp_tab: CompTab::Tree,
             comp_json: Vec::new(),
             comp_flat: Vec::new(),
             comp_json_err: None,
@@ -1653,7 +1656,7 @@ impl Explorer {
     fn reset_composition(&mut self) {
         self.comp_req += 1;
         self.comp_sel = None;
-        self.comp_json.clear();
+        self.clear_comp_value();
         self.comp_flat.clear();
         self.comp_json_err = None;
         self.comp_flat_err = None;
@@ -1702,13 +1705,13 @@ impl Explorer {
         self.load_comp_state(cx);
         let Some(server) = self.server.clone() else {
             let (j, f) = Self::demo_composition(&c);
-            self.comp_json = Self::json_lines(&j);
+            self.set_comp_value(&j);
             self.comp_flat = Self::json_lines(&f);
             self.set_flat_paths(&f);
             return;
         };
         let Some(ehr) = self.selected_ehr_ref().map(|e| e.id.to_string()) else { return };
-        self.comp_json.clear();
+        self.clear_comp_value();
         self.comp_flat.clear();
         self.comp_json_loading = true;
         self.comp_flat_loading = true;
@@ -1726,7 +1729,7 @@ impl Explorer {
             match res {
                 Ok(v) => {
                     this.refresh_comp_row(row, &uid_for_row, &v);
-                    this.comp_json = Self::json_lines(&v);
+                    this.set_comp_value(&v);
                 }
                 Err(e) => this.comp_json_err = Some(e.into()),
             }
@@ -2036,7 +2039,7 @@ impl Explorer {
     fn composition_body(&mut self, cx: &mut Context<Self>) -> Div {
         let tab = self.comp_tab;
         let (lines, err, loading) = match tab {
-            CompTab::Json | CompTab::Versions => (&self.comp_json, &self.comp_json_err, self.comp_json_loading),
+            CompTab::Tree | CompTab::Json | CompTab::Versions => (&self.comp_json, &self.comp_json_err, self.comp_json_loading),
             CompTab::Flat => (&self.comp_flat, &self.comp_flat_err, self.comp_flat_loading),
         };
         let body: Div = if tab == CompTab::Versions {
@@ -2044,7 +2047,9 @@ impl Explorer {
         } else if loading {
             div().p_4().text_color(rgb(MUTED)).child("Loading…")
         } else if let Some(e) = err {
-            div().p_4().text_size(px(13.)).text_color(rgb(0xff7b7b)).child(format!("{} view unavailable: {e}", if tab == CompTab::Json { "JSON" } else { "FLAT" }))
+            div().p_4().text_size(px(13.)).text_color(rgb(0xff7b7b)).child(format!("{} view unavailable: {e}", if tab == CompTab::Flat { "FLAT" } else { "JSON" }))
+        } else if tab == CompTab::Tree {
+            self.tree_body(cx)
         } else {
             let n = lines.len();
             div().flex().flex_col().flex_1().child(
@@ -2071,6 +2076,10 @@ impl Explorer {
         div()
             .flex()
             .gap_2()
+            .child(btn("tab-tree", "Tree", tab == CompTab::Tree, cx.listener(|this, _, _, cx| {
+                this.comp_tab = CompTab::Tree;
+                cx.notify();
+            })))
             .child(btn("tab-json", "JSON", tab == CompTab::Json, cx.listener(|this, _, _, cx| {
                 this.comp_tab = CompTab::Json;
                 cx.notify();
