@@ -32,6 +32,7 @@ const visible = ref(false);
 
 let target: HTMLElement | null = null;
 let showTimer: ReturnType<typeof setTimeout> | undefined;
+let pendingTarget: HTMLElement | null = null;
 let lastHiddenAt = 0;
 let observer: MutationObserver | null = null;
 
@@ -65,6 +66,7 @@ function setDescribedBy(el: HTMLElement, on: boolean) {
 function cancelTimer() {
   clearTimeout(showTimer);
   showTimer = undefined;
+  pendingTarget = null;
 }
 
 function hide() {
@@ -144,10 +146,11 @@ async function show(el: HTMLElement) {
 }
 
 function schedule(el: HTMLElement) {
-  if (el === target) return;
+  if (el === target || el === pendingTarget) return;
   hide();
   const warm = performance.now() - lastHiddenAt < TOOLTIP_WARM_WINDOW_MS;
   // Switching between neighbouring controls while one is open should feel instant too.
+  pendingTarget = el;
   showTimer = setTimeout(() => void show(el), warm ? TOOLTIP_WARM_DELAY_MS : TOOLTIP_DELAY_MS);
 }
 
@@ -155,13 +158,14 @@ function onPointerOver(e: PointerEvent) {
   if (e.pointerType === "touch") return;
   const el = findTarget(e.target);
   if (!el) return hide();
-  if (target === el) return;
+  if (target === el || pendingTarget === el) return;
   schedule(el);
 }
 function onPointerOut(e: PointerEvent) {
   const to = e.relatedTarget;
-  if (to instanceof Node && target?.contains(to)) return;
-  if (to instanceof Element && findTarget(to) === target && target) return;
+  const current = target ?? pendingTarget;
+  if (to instanceof Node && current?.contains(to)) return;
+  if (to instanceof Element && current && findTarget(to) === current) return;
   hide();
 }
 function onFocusIn(e: FocusEvent) {
