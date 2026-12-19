@@ -238,6 +238,13 @@ Compared with the Tauri app's views and commands, these were missing and are now
   Only tried against `bench/mock-cdr.mjs` (admin routes added; "IDCR - Problem List.v1" answers 409); the Better routes are unverified
   against a live server in the Tauri app too (OEH-132).
 
+* **Templates: tags (Better Platform only).** The selected template's tags show as `name: v1, v2` chips
+  (`GET {server root}/rest/v1/template/tags?templateId=…`). A filter box above the list takes the Tauri syntax (`&` ANDs criteria, `|` inside
+  one means either, e.g. `ward:icu|ward:er & wound`; `parse_tag_filter` is a port of `parseTagFilter`) and narrows the list to the matching
+  ids (`GET …/rest/v1/template?tags=…`, one `tags=` per criterion, 204 = nothing). Enter or *Filter* applies, Esc or *Clear* restores the full list.
+  Other server types have no tags and show no box. Same URLs as the Tauri backend, which marks them unverified against a live server; this port
+  was only tried against the mock (tags routes added with the same AND/OR semantics).
+
 In demo mode these operate on the in-memory data (and saved queries still go to the real config file, so run with `XDG_CONFIG_HOME` set to a scratch dir if you don't want that).
 `bench/mock-cdr.mjs` gained revision history, EHR create/delete, composition delete and OPT XML so the flows can be tried without a CDR.
 
@@ -254,11 +261,13 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![Template retired](screenshots/gpui-template-retired.png)
 ![Template delete refused](screenshots/gpui-template-delete-refused.png)
 ![Template deleted](screenshots/gpui-template-deleted.png)
+![Template tags](screenshots/gpui-template-tags.png)
+![Template tag filter](screenshots/gpui-template-tag-filter.png)
 
 ### Not ported (still missing vs. the Tauri app)
 
 Composition create/edit form and validation, contribution viewer;
 EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload,
-tags, example composition and OPT metadata; server-side stored queries and query parameters;
+example composition and OPT metadata; server-side stored queries and query parameters;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.

@@ -164,6 +164,23 @@ function templateAdminRoutes(req, path) {
   return [405, { error: "method not allowed" }];
 }
 
+// Better Platform template tags: GET /rest/v1/template?tags=a:1|a:2&tags=b (criteria ANDed, `|` = either; `name` alone matches any value)
+// and GET /rest/v1/template/tags?templateId=X. 204 with no body when nothing matches, like Better.
+const TEMPLATE_TAGS = { "vital_signs.v1": { ward: ["icu", "er"], type: ["observation"] }, "IDCR - Problem List.v1": { type: ["list"] }, "IDCR - Medication List.v1": { ward: ["icu"], type: ["list"] } };
+function betterTemplateRoutes(req, path) {
+  if (path !== "/rest/v1/template" && path !== "/rest/v1/template/tags") return undefined;
+  const q = new URL(req.url, "http://x").searchParams;
+  const nothing = [204, { __raw: "", type: "application/json" }];
+  if (path.endsWith("/tags")) {
+    const id = q.get("templateId");
+    return TEMPLATE_TAGS[id] ? [200, { templates: [{ templateId: id, tags: TEMPLATE_TAGS[id] }] }] : nothing;
+  }
+  const crit = q.getAll("tags");
+  const hit = (tags, alt) => { const [n, v] = alt.split(/:(.*)/s); return n in tags && (v === undefined || tags[n].includes(v)); };
+  const out = Object.entries(TEMPLATE_TAGS).filter(([, tags]) => crit.every((c) => c.split("|").some((a) => hit(tags, a)))).map(([templateId, tags]) => ({ templateId, tags }));
+  return out.length ? [200, { templates: out }] : nothing;
+}
+
 // Better Platform composition API (meta/restore): every composition starts "deleted" until it is restored (MOCK_BETTER=1 not needed,
 // the routes only exist outside the openEHR root). In-memory state, reset on restart.
 const restored = new Set();
@@ -178,13 +195,14 @@ function betterRoutes(req, path) {
   return [404, { error: "not found" }];
 }
 
+// The self-contained route groups above, first match wins.
+function vendorRoutes(req, path, get) {
+  return templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? statusRoutes(path, get) ?? undefined;
+}
+
 function writeRoutes(req, path, get, cm) {
-  const adminTpl = templateAdminRoutes(req, path);
-  if (adminTpl) return adminTpl;
-  const better = betterRoutes(req, path);
-  if (better) return better;
-  const st = statusRoutes(path, get);
-  if (st) return st;
+  const vendor = vendorRoutes(req, path, get);
+  if (vendor) return vendor;
   const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
   if (vm && get) return [200, [
     { version_id: { value: `${vm[2]}::mock.example.org::2` }, preceding_version_uid: `${vm[2]}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Corrected value" } }] },
