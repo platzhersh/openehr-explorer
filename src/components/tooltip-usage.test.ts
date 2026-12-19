@@ -8,7 +8,7 @@ const sources = import.meta.glob("../**/*.vue", {
   eager: true,
 }) as Record<string, string>;
 
-const OPENING_TAG = /<([a-z][a-z0-9]*)(?=[\s/>])((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
+const OPENING_TAG = /<([a-z][a-z0-9-]*)(?=[\s/>])((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
 
 describe("tooltip usage", () => {
   it("uses no native title attribute on HTML elements", () => {
@@ -19,7 +19,12 @@ describe("tooltip usage", () => {
         src.indexOf("<style") > 0 ? src.indexOf("<style") : undefined,
       );
       for (const m of template.matchAll(OPENING_TAG)) {
-        if (/\s:?title=/.test(m[2] ?? "") && m[1] !== "svg") offenders.push(`${file}: <${m[1]}>`);
+        if (
+          /\s:?title\s*=/.test(m[2] ?? "") &&
+          m[1] !== "svg" &&
+          (m[1] === "router-link" || !m[1]?.includes("-"))
+        )
+          offenders.push(`${file}: <${m[1]}>`);
       }
     }
     expect(offenders).toEqual([]);

@@ -1630,6 +1630,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
           <button
             type="button"
             class="filter-btn"
+            aria-label="Filters"
             data-tour="ehr-search-filters"
             @click="showFilterModal = true"
             data-tooltip="Build filters — includes a shortcut-syntax reference"

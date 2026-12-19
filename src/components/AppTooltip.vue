@@ -51,6 +51,17 @@ function findTarget(from: EventTarget | null): HTMLElement | null {
   return readTooltipSpec(el) ? el : null;
 }
 
+let addedDescribedBy = false;
+/** Add/remove only this tooltip's id token, leaving other descriptions intact. */
+function setDescribedBy(el: HTMLElement, on: boolean) {
+  const tokens = (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+  const has = tokens.includes(ID);
+  if (on && !has) tokens.push(ID);
+  else if (!on && has) tokens.splice(tokens.indexOf(ID), 1);
+  if (tokens.length) el.setAttribute("aria-describedby", tokens.join(" "));
+  else el.removeAttribute("aria-describedby");
+}
+
 function cancelTimer() {
   clearTimeout(showTimer);
   showTimer = undefined;
@@ -60,7 +71,8 @@ function hide() {
   cancelTimer();
   observer?.disconnect();
   if (target) {
-    target.removeAttribute("aria-describedby");
+    if (addedDescribedBy) setDescribedBy(target, false);
+    addedDescribedBy = false;
     target = null;
   }
   if (visible.value) lastHiddenAt = performance.now();
@@ -109,7 +121,10 @@ async function show(el: HTMLElement) {
   target = el;
   spec.value = next;
   // Only explanatory tooltips (more than the accessible name) are announced as a description.
-  if (next.description || next.keys) el.setAttribute("aria-describedby", ID);
+  if (next.description || next.keys) {
+    addedDescribedBy = !(el.getAttribute("aria-describedby") ?? "").split(/\s+/).includes(ID);
+    setDescribedBy(el, true);
+  }
   await nextTick();
   enterTopLayerIfModal();
   await reposition();
@@ -155,7 +170,7 @@ function onFocusIn(e: FocusEvent) {
   if (el?.matches(":focus-visible")) schedule(el as HTMLElement);
 }
 function onKeyDown(e: KeyboardEvent) {
-  if (e.key === "Escape" && visible.value) hide();
+  if (e.key === "Escape") hide();
 }
 
 const WINDOW_HIDE = ["pointerdown", "wheel", "blur", "resize"] as const;

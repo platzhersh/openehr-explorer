@@ -206,6 +206,7 @@ onUnmounted(() => {
         :id="controlId"
         type="button"
         class="searchable-select-trigger"
+        :data-tooltip="selectedOption?.label"
         aria-haspopup="true"
         :aria-expanded="isOpen"
         :aria-controls="listboxId"
@@ -214,7 +215,7 @@ onUnmounted(() => {
         @click="toggle"
         @keydown="onControlKeydown"
       >
-        <span class="searchable-select-value" :data-tooltip="selectedOption?.label">
+        <span class="searchable-select-value">
           <slot v-if="selectedOption" name="selected" :option="selectedOption">{{
             selectedOption.label
           }}</slot>

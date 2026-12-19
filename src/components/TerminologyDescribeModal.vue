@@ -191,7 +191,7 @@ useModalDialog(dialogRef);
       <router-link
         class="btn btn-ghost btn-sm"
         :to="{ name: 'terminology', query: browserQuery }"
-        title="Open in the full Terminology Browser"
+        data-tooltip="Open in the full Terminology Browser"
         @click="emit('openInBrowser')"
       >
         Open in Terminology Browser →
