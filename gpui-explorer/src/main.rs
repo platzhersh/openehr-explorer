@@ -1644,7 +1644,7 @@ impl Explorer {
         self.comp_flat_loading = false;
         self.x.comp_state = None;
         self.x.comp_state_err = None;
-        self.x.restoring = false;
+        self.x.restoring = None;
     }
 
     fn json_lines(v: &serde_json::Value) -> Vec<SharedString> {
@@ -1695,13 +1695,17 @@ impl Explorer {
         // Two independent requests: JSON shows as soon as it arrives, and FLAT (optional per server/template)
         // reports its own error without blocking or failing the other.
         let (s2, e2, u2) = (server.clone(), ehr.clone(), uid.clone());
+        let (row, uid_for_row) = (i, uid.clone());
         self.spawn_net(cx, async move { server.composition(&ehr, &uid).await }, move |this, res, _cx| {
             if this.comp_req != req {
                 return;
             }
             this.comp_json_loading = false;
             match res {
-                Ok(v) => this.comp_json = Self::json_lines(&v),
+                Ok(v) => {
+                    this.refresh_comp_row(row, &uid_for_row, &v);
+                    this.comp_json = Self::json_lines(&v);
+                }
                 Err(e) => this.comp_json_err = Some(e.into()),
             }
         });

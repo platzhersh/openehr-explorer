@@ -55,7 +55,8 @@ pub struct State {
     pub status_raw: bool,
     pub comp_state: Option<net::CompositionState>,
     pub comp_state_err: Option<SharedString>,
-    pub restoring: bool,
+    /// `comp_req` of the composition whose restore is in flight (a restore only counts as busy for that open composition).
+    pub restoring: Option<u64>,
 }
 
 impl State {
@@ -72,7 +73,7 @@ impl State {
             status_raw: false,
             comp_state: None,
             comp_state_err: None,
-            restoring: false,
+            restoring: None,
             versions: Vec::new(),
             versions_err: None,
             versions_loading: false,
@@ -463,6 +464,17 @@ impl Explorer {
         });
     }
 
+    /// Keep the listed row in step with the version that was actually loaded (name, composer and start time can differ
+    /// between versions, e.g. after "View latest"). Uses the same fields the list query selects.
+    pub fn refresh_comp_row(&mut self, i: usize, uid: &str, v: &serde_json::Value) {
+        let text = |p: &[&str]| p.iter().try_fold(v, |n, k| n.get(*k)).and_then(|n| n.as_str()).map(String::from);
+        if let Some(c) = self.comps.get_mut(i).filter(|c| c.uid.as_ref() == uid) {
+            if let Some(t) = text(&["name", "value"]) { c.name = t.into(); }
+            if let Some(t) = text(&["composer", "name"]) { c.composer = t.into(); }
+            if let Some(t) = text(&["context", "start_time", "value"]) { c.committed = t.into(); }
+        }
+    }
+
     /// Re-open the composition under a different version uid (after a restore, or "view latest").
     fn reopen_composition_as(&mut self, uid: String, cx: &mut Context<Self>) {
         let Some(i) = self.comp_sel else { return };
@@ -475,15 +487,18 @@ impl Explorer {
     fn restore_open_composition(&mut self, cx: &mut Context<Self>) {
         let Some(state) = self.x.comp_state.clone() else { return };
         let Some(server) = self.server.clone() else { return };
-        if self.x.restoring {
+        let req = self.comp_req;
+        if self.x.restoring == Some(req) {
             return;
         }
-        self.x.restoring = true;
+        self.x.restoring = Some(req);
         self.x.comp_state_err = None;
-        let req = self.comp_req;
         self.analytics.track("composition_restored", None);
         self.spawn_net(cx, async move { server.restore_composition(&state.latest_uid).await }, move |this, res, cx| {
-            this.x.restoring = false;
+            // Only the restore that owns the flag may clear it (a newer restore for another composition keeps its own).
+            if this.x.restoring == Some(req) {
+                this.x.restoring = None;
+            }
             match res {
                 Ok(new_uid) if this.comp_req == req => {
                     this.notify_ok("Composition restored");
@@ -498,7 +513,11 @@ impl Explorer {
 
     /// Banner above the composition tabs: "Deleted" (with Restore) or "Not latest version" (with View latest).
     pub fn composition_state_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let st = self.x.comp_state.as_ref()?;
+        let Some(st) = self.x.comp_state.as_ref() else {
+            // The metadata lookup itself failed: say so instead of silently showing no banner.
+            let e = self.x.comp_state_err.as_ref()?;
+            return Some(div().px_3().py_2().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).text_size(px(13.)).text_color(rgb(0xff7b7b)).child(format!("Composition state unavailable: {e}")));
+        };
         if !st.deleted && st.is_latest {
             return None;
         }
@@ -512,7 +531,7 @@ impl Explorer {
         }
         row = row.child(if st.deleted { "This composition has been deleted. Restoring it creates a new version." } else { "A newer version of this composition exists." });
         row = if st.deleted {
-            row.child(btn("comp-restore", if self.x.restoring { "Restoring…" } else { "Restore" }, true, cx.listener(|this, _, _, cx| {
+            row.child(btn("comp-restore", if self.x.restoring == Some(self.comp_req) { "Restoring…" } else { "Restore" }, true, cx.listener(|this, _, _, cx| {
                 this.restore_open_composition(cx);
                 cx.notify();
             })))
