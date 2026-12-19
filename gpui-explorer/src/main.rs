@@ -2926,7 +2926,7 @@ impl Explorer {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(format!("{concept} — {}", if opt_tab { "OPT" } else { "Web Template" })))
+                    .child(div().flex().items_center().justify_between().gap_3().child(div().min_w_0().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(format!("{concept} — {}", if opt_tab { "OPT" } else { "Web Template" }))).child(self.template_lifecycle_controls(cx)))
                     .child(self.template_tabs(cx))
                     .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(if opt_tab { opt } else { div().flex().flex_col().flex_1().child(tree) })),
             )

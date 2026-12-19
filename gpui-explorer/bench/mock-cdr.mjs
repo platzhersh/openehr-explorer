@@ -126,7 +126,26 @@ function altFormats(path) {
 }
 
 // Writes + versions (used by the GPUI port): revision history, EHR create, composition/EHR delete (incl. EHRBase admin).
+// Template admin APIs (delete: EHRBase + Better; retire/unretire: Better). Deleted templates disappear from the list; the
+// template "IDCR - Problem List.v1" answers 409 ("still used") so the error path can be tried. Reset on restart.
+const goneTemplates = new Set();
+function templateAdminRoutes(req, path) {
+  const m = /^(?:\/rest\/admin\/template|\/admin\/rest\/v1\/templates)\/([^/]+)(?:\/(retire|unretire))?$/.exec(path);
+  if (!m) return undefined;
+  const id = decodeURIComponent(m[1]);
+  if (!TEMPLATES.some((t) => t.template_id === id)) return [404, { error: "no such template" }];
+  if (m[2] && req.method === "PUT") return [204, { __raw: "", type: "application/json" }];
+  if (!m[2] && req.method === "DELETE") {
+    if (id === "IDCR - Problem List.v1") return [409, { error: "template is in use" }];
+    goneTemplates.add(id);
+    return [204, { __raw: "", type: "application/json" }];
+  }
+  return [405, { error: "method not allowed" }];
+}
+
 function writeRoutes(req, path, get, cm) {
+  const adminTpl = templateAdminRoutes(req, path);
+  if (adminTpl) return adminTpl;
   const sm = new RegExp(`^${R}/ehr/([^/]+)/ehr_status$`).exec(path);
   if (sm && get) return [200, { _type: "EHR_STATUS", archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1", name: { _type: "DV_TEXT", value: "EHR Status" },
     uid: { _type: "OBJECT_VERSION_ID", value: `${sm[1]}::mock.example.org::1` },
@@ -165,7 +184,7 @@ function route(req, path, body) {
   const alt = altFormats(path);
   if (alt) return alt;
   if (path === "/rest/status") return [200, { ehrbase_version: "2.7.0", openehr_sdk_version: "2.19.0" }];
-  if (path === `${R}/definition/template/adl1.4`) return [200, TEMPLATES];
+  if (path === `${R}/definition/template/adl1.4`) return [200, TEMPLATES.filter((t) => !goneTemplates.has(t.template_id))];
   const tpl = templateRoute(req, path);
   if (tpl) return tpl;
   const get = req.method === "GET";
@@ -193,7 +212,7 @@ http.createServer((req, res) => {
       log({ aptabase: true, app_key: req.headers["app-key"], body: JSON.parse(body || "[]") });
       return send(200, {});
     }
-    const ok = req.headers.authorization === AUTH;
+    const ok = process.env.MOCK_NOAUTH || req.headers.authorization === AUTH;
     log({ method: req.method, path, auth_ok: ok, accept: req.headers.accept, q: body ? JSON.parse(body).q : undefined });
     if (!ok) return send(401, { error: "Unauthorized" });
     const [code, obj] = route(req, path, body);

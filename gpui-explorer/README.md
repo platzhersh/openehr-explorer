@@ -219,6 +219,15 @@ Compared with the Tauri app's views and commands, these were missing and are now
 * **EHR: status view.** The EHR detail shows the current EHR_STATUS (`GET /ehr/{id}/ehr_status`; 404 = "no status", as in Tauri):
   status UID, subject id/namespace, queryable/modifiable and archetype node, with a *JSON* toggle for the raw body.
 
+* **Templates: delete, retire, unretire.** Buttons in the template header with an inline confirmation, shown only where the server type
+  supports them (same routing as the Tauri `delete_target`/`retire_target`, with the profile's admin credentials, falling back to the normal ones):
+  delete on EHRBase (`DELETE {server root}/rest/admin/template/{id}`), FerroEHR (`{api root}/admin/template/{id}`) and Better
+  (`{server root}/admin/rest/v1/templates/{id}`); retire/unretire on Better only (`PUT …/{id}/retire|unretire`). Refusals use the
+  Tauri wording (e.g. 409 "still used by at least one composition"). After a delete the template list is re-read. Like Tauri, retire and
+  unretire are both offered because the retired state isn't known. Demo data supports delete (in memory) only.
+  Only tried against `bench/mock-cdr.mjs` (admin routes added; "IDCR - Problem List.v1" answers 409); the Better routes are unverified
+  against a live server in the Tauri app too (OEH-132).
+
 In demo mode these operate on the in-memory data (and saved queries still go to the real config file, so run with `XDG_CONFIG_HOME` set to a scratch dir if you don't want that).
 `bench/mock-cdr.mjs` gained revision history, EHR create/delete, composition delete and OPT XML so the flows can be tried without a CDR.
 
@@ -227,11 +236,14 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![New EHR](screenshots/gpui-new-ehr.png)
 ![Template OPT](screenshots/gpui-template-opt.png)
 ![EHR status](screenshots/gpui-ehr-status-network.png)
+![Template retired](screenshots/gpui-template-retired.png)
+![Template delete refused](screenshots/gpui-template-delete-refused.png)
+![Template deleted](screenshots/gpui-template-deleted.png)
 
 ### Not ported (still missing vs. the Tauri app)
 
 Composition create/edit form and validation, restore of deleted compositions, composition state banner, contribution viewer;
 EHR status update and status version history (the current EHR_STATUS is shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload,
-delete, retire/unretire, tags, example composition and OPT metadata; server-side stored queries and query parameters;
+tags, example composition and OPT metadata; server-side stored queries and query parameters;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.

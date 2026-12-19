@@ -8,6 +8,24 @@ use super::{
     div, fake_uuid, BG, BG3, BG2, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT,
 };
 
+/// A template lifecycle action awaiting confirmation.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TplAction {
+    Delete,
+    Retire,
+    Unretire,
+}
+
+impl TplAction {
+    fn question(self) -> &'static str {
+        match self {
+            TplAction::Delete => "Delete this template permanently?",
+            TplAction::Retire => "Retire this template?",
+            TplAction::Unretire => "Unretire this template?",
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TplTab {
     Tree,
@@ -27,6 +45,8 @@ pub struct EhrForm {
 }
 
 pub struct State {
+    /// Template id + action the confirmation row is asking about (a different selection never inherits it).
+    pub confirm_tpl: Option<(TplAction, String)>,
     pub saved: Vec<saved_queries::SavedQuery>,
     pub saved_open: bool,
     pub save_name: Option<Field>,
@@ -58,6 +78,7 @@ pub struct State {
 impl State {
     pub fn new() -> Self {
         Self {
+            confirm_tpl: None,
             saved: saved_queries::load_from(&saved_queries::path()).unwrap_or_default(),
             saved_open: false,
             save_name: None,
@@ -578,6 +599,105 @@ impl Explorer {
                 this.x.confirm_delete_comp = true;
                 cx.notify();
             })))
+        }
+    }
+
+    // ---- template delete / retire / unretire ---------------------------------------------------------
+
+    fn selected_template_id(&self) -> Option<String> {
+        self.templates.get(self.selected_template).map(|t| t.id.to_string())
+    }
+
+    /// Delete / Retire / Unretire buttons for the selected template, with an inline confirmation. Only what the server type supports:
+    /// delete on EHRBase, FerroEHR and Better; retire/unretire on Better. Demo data supports delete (in memory) only.
+    pub fn template_lifecycle_controls(&self, cx: &mut Context<Self>) -> Div {
+        let (can_delete, can_retire) = match &self.server {
+            Some(s) => (s.can_delete_templates(), s.can_retire_templates()),
+            None => (true, false),
+        };
+        let Some(id) = self.selected_template_id() else { return div() };
+        if let Some((action, tid)) = self.x.confirm_tpl.clone().filter(|(_, t)| *t == id) {
+            let _ = tid;
+            return div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().text_size(px(12.)).text_color(rgb(if action == TplAction::Delete { 0xff7b7b } else { TEXT })).child(action.question()))
+                .child(btn("tpl-confirm-yes", if self.x.busy { "Working…" } else { "Confirm" }, true, cx.listener(move |this, _, _, cx| {
+                    this.run_template_action(action, cx);
+                    cx.notify();
+                })))
+                .child(btn("tpl-confirm-no", "Cancel", false, cx.listener(|this, _, _, cx| {
+                    this.x.confirm_tpl = None;
+                    cx.notify();
+                })));
+        }
+        let ask = |id: &'static str, label: &'static str, action: TplAction, cx: &mut Context<Self>| {
+            btn(id, label, false, cx.listener(move |this, _, _, cx| {
+                this.x.confirm_tpl = this.selected_template_id().map(|t| (action, t));
+                cx.notify();
+            }))
+        };
+        let mut row = div().flex().items_center().gap_2();
+        if can_retire {
+            row = row.child(ask("tpl-retire", "Retire", TplAction::Retire, cx)).child(ask("tpl-unretire", "Unretire", TplAction::Unretire, cx));
+        }
+        if can_delete {
+            row = row.child(ask("tpl-delete", "Delete", TplAction::Delete, cx));
+        }
+        row
+    }
+
+    fn run_template_action(&mut self, action: TplAction, cx: &mut Context<Self>) {
+        let Some((_, id)) = self.x.confirm_tpl.take() else { return };
+        let Some(server) = self.server.clone() else {
+            // Demo data: delete from the in-memory list.
+            if action == TplAction::Delete {
+                self.templates.retain(|t| t.id.as_ref() != id.as_str());
+                self.after_template_removed(cx);
+                self.notify_ok(format!("Template {id} deleted (demo data)"));
+            }
+            return;
+        };
+        self.x.busy = true;
+        self.analytics.track("template_lifecycle_changed", Some(serde_json::json!({ "action": match action { TplAction::Delete => "delete", TplAction::Retire => "retire", TplAction::Unretire => "unretire" } })));
+        let s2 = server.clone();
+        self.spawn_net(
+            cx,
+            async move {
+                let msg = match action {
+                    TplAction::Delete => server.delete_template(&id).await?,
+                    TplAction::Retire => server.set_template_retired(&id, false).await?,
+                    TplAction::Unretire => server.set_template_retired(&id, true).await?,
+                };
+                // After a delete the list is re-read, so it reflects what the server really has.
+                let list = if action == TplAction::Delete { Some(s2.list_templates().await) } else { None };
+                Ok::<_, String>((msg, list))
+            },
+            move |this, res, cx| {
+                this.x.busy = false;
+                match res {
+                    Ok((msg, list)) => {
+                        if let Some(Ok(rows)) = list {
+                            this.templates = rows.into_iter().map(|t| super::Template { id: t.id.into(), concept: t.concept.into(), archetype: t.archetype.into() }).collect();
+                            this.after_template_removed(cx);
+                        }
+                        this.notify_ok(msg);
+                    }
+                    Err(e) => this.notify_err(e),
+                }
+            },
+        );
+    }
+
+    /// The selected template is gone: select the first remaining one (or show nothing).
+    fn after_template_removed(&mut self, cx: &mut Context<Self>) {
+        self.selected_template = 0;
+        self.x.confirm_tpl = None;
+        if self.templates.is_empty() {
+            self.tree.clear();
+        } else {
+            self.select_template(0, cx);
         }
     }
 
