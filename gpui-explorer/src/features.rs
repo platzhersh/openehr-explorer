@@ -90,6 +90,8 @@ pub struct State {
     pub versions_loading: bool,
     pub confirm_delete_comp: bool,
     pub ehr_form: Option<EhrForm>,
+    pub dir: super::directory_view::DirUi,
+    pub dir_form: Option<super::directory_view::DirForm>,
     pub paths: super::flat_paths::PathsUi,
     pub upload: Option<super::template_upload::TplUpload>,
     pub status_form: Option<super::status_edit::StatusForm>,
@@ -185,6 +187,8 @@ impl State {
             versions_loading: false,
             confirm_delete_comp: false,
             ehr_form: None,
+            dir: Default::default(),
+            dir_form: None,
             paths: super::flat_paths::PathsUi::new(),
             upload: None,
             status_form: None,
@@ -482,6 +486,7 @@ impl Explorer {
         self.x.status_hist_err = None;
         self.x.status_hist_loading = false;
         self.x.status_viewing = None;
+        self.reset_directory();
         self.x.status_form = None;
     }
 
@@ -503,6 +508,7 @@ impl Explorer {
     /// Fetch the EHR_STATUS of the EHR that was just selected (stale answers are dropped via `ehr_req`).
     pub fn load_ehr_status(&mut self, cx: &mut Context<Self>) {
         self.reset_status();
+        self.load_directory(cx);
         let Some(e) = self.selected_ehr_ref().cloned() else { return };
         let Some(server) = self.server.clone() else {
             self.set_status(&Self::demo_status(&e, 2));
@@ -1242,6 +1248,7 @@ impl Explorer {
         self.x.form_seq += 1;
         self.x.ehr_form = Some(EhrForm { id: self.x.form_seq, fields, queryable: true, modifiable: true, busy: false, error: None });
         self.x.confirm_delete_ehr = None;
+        self.x.dir_form = None;
         self.x.status_form = None;
         self.x.filter_form = None;
     }

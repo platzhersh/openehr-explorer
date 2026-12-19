@@ -45,6 +45,8 @@ mod settings;
 mod saved_queries;
 mod export;
 mod features;
+mod directory;
+mod directory_view;
 mod hscroll;
 mod flat_paths;
 mod template_upload;
@@ -2873,12 +2875,13 @@ impl Explorer {
                             .child(kv("Subject", e.subject.clone().unwrap_or_else(|| "—".into()))),
                     )
                     .child(self.ehr_status_card(cx))
+                    .child(self.directory_card(cx))
                     .child(self.contributions_card(cx))
                     .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(if self.comps_loading { "Compositions (loading…)".to_string() } else { format!("Compositions ({}{})", self.comps.len(), if self.comps.len() >= COMPS_LIMIT { "+" } else { "" }) }))
                     .child(comps)
             }
         };
-        let detail = if self.x.ehr_form.is_some() { self.ehr_form_view(window, cx) } else if self.x.status_form.is_some() { self.status_form_view(window, cx) } else if self.x.filter_form.is_some() { self.filter_form_view(window, cx) } else { detail };
+        let detail = if self.x.ehr_form.is_some() { self.ehr_form_view(window, cx) } else if self.x.status_form.is_some() { self.status_form_view(window, cx) } else if self.x.filter_form.is_some() { self.filter_form_view(window, cx) } else if self.x.dir_form.is_some() { self.directory_form_view(window, cx) } else { detail };
         div().flex().size_full().child(list_pane).child(detail)
     }
 

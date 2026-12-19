@@ -766,6 +766,50 @@ impl Profile {
         serde_json::from_str(&resp.body).map(Some).map_err(|e| format!("Failed to parse EHR_STATUS: {e}"))
     }
 
+    // ---- DIRECTORY ------------------------------------------------------------------------------------
+
+    fn directory_url(&self, ehr_id: &str) -> Result<String, String> {
+        // Reuses the path-character validation of the composition URL.
+        self.composition_url(ehr_id, "x")?;
+        Ok(format!("{}/ehr/{}/directory", self.api_root(), ehr_id))
+    }
+
+    /// `GET /ehr/{ehr}/directory`; a 404 means "no directory" (`None`).
+    pub async fn directory(&self, ehr_id: &str) -> Result<Option<Value>, String> {
+        let url = self.directory_url(ehr_id)?;
+        let resp = self.send_logged(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        if resp.status == 404 {
+            return Ok(None);
+        }
+        if !(200..300).contains(&resp.status) {
+            return Err(http_error(resp.status, &resp.body));
+        }
+        serde_json::from_str(&resp.body).map(Some).map_err(|e| format!("Failed to parse directory: {e}"))
+    }
+
+    /// `POST` the FOLDER tree, then re-read it: servers differ in whether the POST answers with a body at all, so the GET is the one
+    /// path that always yields the stored representation (with its assigned `uid`).
+    pub async fn create_directory(&self, ehr_id: &str, folder: &Value) -> Result<Value, String> {
+        let url = self.directory_url(ehr_id)?;
+        self.send_ok(self.req(Method::POST, &url).header("Content-Type", "application/json").header("Accept", "application/json").json(folder)).await?;
+        self.directory(ehr_id).await?.ok_or_else(|| "Directory was created but could not be re-fetched".to_string())
+    }
+
+    /// `PUT` the FOLDER tree with the version on screen as `If-Match` (a changed directory is rejected, not overwritten), then re-read it.
+    pub async fn update_directory(&self, ehr_id: &str, folder: &Value, preceding_version_uid: &str) -> Result<Value, String> {
+        let url = self.directory_url(ehr_id)?;
+        let rb = self.req(Method::PUT, &url).header("Content-Type", "application/json").header("Accept", "application/json").header("If-Match", preceding_version_uid).json(folder);
+        self.send_ok(rb).await?;
+        self.directory(ehr_id).await?.ok_or_else(|| "Directory was updated but could not be re-fetched".to_string())
+    }
+
+    /// `DELETE /ehr/{ehr}/directory?version_uid=…` (the DIRECTORY has no per-version path to address instead).
+    pub async fn delete_directory(&self, ehr_id: &str, preceding_version_uid: &str) -> Result<String, String> {
+        let url = format!("{}?version_uid={}", self.directory_url(ehr_id)?, urlencode(preceding_version_uid));
+        self.send_ok(self.req(Method::DELETE, &url)).await?;
+        Ok(format!("Directory for EHR {ehr_id} deleted"))
+    }
+
     /// Like the Tauri `update_ehr_status`: read the current EHR_STATUS, change the flags / subject and `PUT` it back with its
     /// `uid` as `If-Match` (a concurrent change makes the server answer 412/409 instead of being overwritten). Returns the
     /// EHR id with the status as stored afterwards.

@@ -8,7 +8,7 @@ A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port 
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
 real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below):
-directory, composition create/edit,
+composition create/edit,
 the Terminology view, tours, What's New and the in-app updater.
 
 ```bash
@@ -221,6 +221,15 @@ Compared with the Tauri app's views and commands, these were missing and are now
   bodies) scroll sideways with the wheel's horizontal axis / Shift+wheel / a trackpad (`ListHorizontalSizingBehavior::Unconstrained`).
   GPUI sizes the scrollable width from one item, so `src/hscroll.rs` picks the widest line. Wide *tables* and the template tree rows
   still clip their cells with an ellipsis.
+
+* **EHR: Directory.** The EHR detail has a *Directory* card: the FOLDER tree (`GET /ehr/{id}/directory`, 404 = "no directory"; items before
+  subfolders, collapsible folders, `+`/`−` marks drawn from boxes rather than text glyphs). Clicking a COMPOSITION item opens it when it is in
+  the EHR's loaded list. *Create directory* (`POST`), *Edit directory* (`PUT` with the shown version's `uid` as `If-Match`, so a changed
+  directory answers 412/409 instead of being overwritten) and *Delete directory* (`DELETE ?version_uid=`, with confirmation) work on a form of
+  nested folders and items (`+ Folder`, `+ Item`, `Remove`; items without an id are dropped; every FOLDER carries the mandatory
+  `archetype_node_id`, only the root `archetype_details`). Each write re-reads the directory so the card shows what the server stored. Model and
+  wire conversion are in `src/directory.rs` (a port of `DirectoryTree.vue` and `directoryEdit.ts`). Not ported: the directory's revision history,
+  "at time" lookup and version preview, and picking compositions from a list when adding an item (type or paste the uid). Needs a server.
 * **Composition: delete** with inline confirmation (`DELETE …/composition/{uid}`, uid as listed, like Tauri).
 * **EHR: create** (`POST /ehr`, subject namespace + id, queryable/modifiable, optional custom id; the id is read from the `Location` header)
   **and delete.** Delete routes like Tauri: EHRBase `…/rest/admin/ehr/{id}` and FerroEHR `{api root}/admin/ehr/{id}` with the profile's
@@ -317,6 +326,10 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![FLAT paths filtered](screenshots/gpui-flat-paths-filtered.png)
 ![Wide line clipped](screenshots/gpui-hscroll-clipped.png)
 ![Wide line scrolled](screenshots/gpui-hscroll-scrolled.png)
+![Directory tree](screenshots/gpui-directory-tree.png)
+![Directory edit](screenshots/gpui-directory-edit.png)
+![Directory updated](screenshots/gpui-directory-updated.png)
+![No directory](screenshots/gpui-directory-none.png)
 ![Not latest](screenshots/gpui-composition-not-latest.png)
 ![Template retired](screenshots/gpui-template-retired.png)
 ![Template delete refused](screenshots/gpui-template-delete-refused.png)
@@ -340,6 +353,5 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ### Not ported (still missing vs. the Tauri app)
 
 Composition create/edit form and validation;
-the Directory tree/editor;
 the Terminology browser (and its server registry); the composition tree body viewer; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog.
