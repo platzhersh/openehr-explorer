@@ -105,7 +105,7 @@ impl Explorer {
         let c = &self.x.contrib;
         let title = div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(if c.loaded { format!("Contributions ({})", c.rows.len()) } else { "Contributions".to_string() });
         let note = |t: String, color: u32| div().text_size(px(12.)).text_color(rgb(color)).child(t);
-        let mut card = div().id("contrib-card").max_h(px(430.)).overflow_y_scroll().flex().flex_col().gap_2().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden();
+        let mut card = div().id("contrib-card").flex_none().max_h(px(430.)).overflow_y_scroll().flex().flex_col().gap_2().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden();
         if self.server.is_none() {
             card = card.child(note("Contributions are read from a server's revision histories — pick one in Servers.".into(), MUTED));
         } else if c.loading {
