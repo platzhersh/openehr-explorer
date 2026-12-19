@@ -12,6 +12,7 @@ import { onBeforeUnmount, watch, type Ref } from "vue";
  *   - `data-tree-row` on the focusable button of that node (first one in the
  *     node, so the node's own row precedes its children in document order)
  *   - `aria-expanded` on rows that can expand
+ *   - `data-tree-locked` on an open row that cannot collapse right now (← then goes to the parent)
  *
  * Keys: ↓/↑ next/previous visible row · Home/End first/last · → expand, or
  * move to the first child when already open · ← collapse, or move to the parent.
@@ -28,6 +29,8 @@ export interface TreeKeyState {
   expanded: boolean | null;
   parentIndex: number | null;
   firstChildIndex: number | null;
+  /** The row is open but cannot be collapsed right now (e.g. a search forces it open). */
+  locked?: boolean;
 }
 
 export const TREE_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"];
@@ -56,7 +59,7 @@ function arrowRightAction(s: TreeKeyState): TreeAction {
 }
 
 function arrowLeftAction(s: TreeKeyState): TreeAction {
-  if (s.expanded === true) return { type: "toggle" };
+  if (s.expanded === true && !s.locked) return { type: "toggle" };
   return s.parentIndex === null ? null : focusAction(s.parentIndex);
 }
 
@@ -126,6 +129,7 @@ export function useTreeKeyboard(
       expanded: readExpanded(row),
       parentIndex: parentRow ? all.indexOf(parentRow) : null,
       firstChildIndex: next && node?.contains(next) ? index + 1 : null,
+      locked: row.hasAttribute("data-tree-locked"),
     });
 
     // Handled keys never scroll the pane, even when they are a no-op at an edge.

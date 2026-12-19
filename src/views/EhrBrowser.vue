@@ -2466,6 +2466,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
           <button
             type="button"
             class="btn btn-sm"
+            data-autofocus
             @click="showDeleteDialog = false"
             :disabled="deleting"
           >

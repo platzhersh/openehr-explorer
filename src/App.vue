@@ -724,9 +724,13 @@ body {
   overflow: auto;
   background: var(--color-bg);
 }
-/* Programmatic focus target of the skip link; a ring around the whole pane is noise. */
+/* Programmatic focus target of the skip link: an inset ring, only for keyboard focus. */
 .app-main:focus {
   outline: none;
+}
+.app-main:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .skip-link {

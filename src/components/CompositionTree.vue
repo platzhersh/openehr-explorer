@@ -309,6 +309,7 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
               type: "button",
               class: "toggle",
               "data-tree-row": "",
+              "data-tree-locked": props.searchQuery ? "" : undefined,
               "aria-expanded": isOpen,
               "aria-label": `${isOpen ? "Collapse" : "Expand"} ${node.label}`,
               onClick: toggle,

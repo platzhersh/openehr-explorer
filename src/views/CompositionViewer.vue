@@ -186,7 +186,8 @@ watch(
 
 // Search functionality
 function handleKeydown(e: KeyboardEvent) {
-  if (!composition.value) return;
+  // The delete dialog traps focus; opening the search behind it would pull focus out.
+  if (!composition.value || showDeleteDialog.value) return;
 
   if ((e.ctrlKey || e.metaKey) && e.key === "f") {
     e.preventDefault();

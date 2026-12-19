@@ -101,3 +101,31 @@ export const ArrowKeyNavigation: Story = {
     await expect(first).toHaveAttribute("aria-expanded", "true");
   },
 };
+
+/** While a search forces branches open, ← can't collapse them, so it steps to the parent instead. */
+export const ArrowLeftUnderSearchGoesToParent: Story = {
+  args: {
+    data: SAMPLE_COMPOSITION,
+    webTemplate: null,
+    searchQuery: "a",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const toggles = await canvas.findAllByRole("button", { name: /^(Expand|Collapse) /i });
+    const parentRowOf = (row: HTMLElement) =>
+      row
+        .closest("[data-tree-node]")
+        ?.parentElement?.closest("[data-tree-node]")
+        ?.querySelector<HTMLElement>("[data-tree-row]") ?? null;
+    const child = toggles.find((t) => parentRowOf(t) !== null);
+    await expect(child).toBeDefined();
+    const parent = parentRowOf(child!)!;
+
+    await expect(child).toHaveAttribute("data-tree-locked");
+    child!.focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(parent).toHaveFocus();
+    // The branch itself was not collapsed.
+    await expect(child).toHaveAttribute("aria-expanded", "true");
+  },
+};

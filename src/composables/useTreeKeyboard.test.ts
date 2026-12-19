@@ -56,6 +56,16 @@ describe("treeKeyAction", () => {
     expect(treeKeyAction("ArrowLeft", { ...base, parentIndex: null })).toBeNull();
   });
 
+  it("ArrowLeft on an open row that cannot collapse moves to the parent", () => {
+    expect(treeKeyAction("ArrowLeft", { ...base, expanded: true, locked: true })).toEqual({
+      type: "focus",
+      index: 1,
+    });
+    expect(
+      treeKeyAction("ArrowLeft", { ...base, expanded: true, locked: true, parentIndex: null }),
+    ).toBeNull();
+  });
+
   it("ignores other keys", () => {
     expect(treeKeyAction("Enter", base)).toBeNull();
     expect(treeKeyAction("a", base)).toBeNull();

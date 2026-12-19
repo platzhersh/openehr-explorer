@@ -40,6 +40,9 @@ const tourStore = useTourStore();
 const inspectorStore = useInspectorStore();
 const whatsNewStore = useWhatsNewStore();
 const shortcutsDialog = useShortcutsDialog();
+// The control that had focus before the palette opened (setup runs before it takes focus).
+const focusBeforePalette =
+  document.activeElement instanceof HTMLElement ? document.activeElement : null;
 const analytics = useAnalytics();
 const sidebar = useSidebarCollapsed();
 
@@ -199,6 +202,9 @@ async function perform(action: PaletteAction) {
       sidebar.toggle();
       break;
     case "show-shortcuts":
+      // The palette is about to unmount and its input with it; put focus back first so the
+      // shortcuts dialog records the original control as its focus-return target.
+      if (focusBeforePalette?.isConnected) focusBeforePalette.focus();
       shortcutsDialog.show();
       break;
     case "toggle-inspector":
