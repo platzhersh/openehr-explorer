@@ -4,8 +4,8 @@
 // `data-tooltip-keys`, `data-tooltip-placement`) and shows a styled bubble after a short
 // hover/focus delay. Native `title` is never shown: it is swallowed and re-used as text.
 //
-// Rendered in the browser's top layer (Popover API) so it sits above modal <dialog>s, and
-// `position: fixed` so it can never add scrollable overflow to a container. Position is
+// `position: fixed` so it can never add scrollable overflow to a container; only while a
+// modal <dialog> is open is it promoted to the top layer (Popover API) so it shows above it. Position is
 // measured after render and flipped/clamped to stay inside the window.
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import {
@@ -66,7 +66,23 @@ function hide() {
   if (visible.value) lastHiddenAt = performance.now();
   visible.value = false;
   spec.value = null;
-  if (bubble.value?.matches(":popover-open")) bubble.value.hidePopover?.();
+  releaseTopLayer();
+}
+
+/** The top layer (Popover API) is only needed above a modal <dialog>. Using it for every
+ *  tooltip repainted the macOS window chrome (title bar colour flipped while a tooltip
+ *  showed), so ordinary tooltips are plain `position: fixed` with a high z-index. */
+function enterTopLayerIfModal() {
+  const node = bubble.value;
+  if (!node || !document.querySelector("dialog:modal")) return;
+  node.setAttribute("popover", "manual");
+  if (!node.matches(":popover-open")) node.showPopover?.();
+}
+function releaseTopLayer() {
+  const node = bubble.value;
+  if (!node?.hasAttribute("popover")) return;
+  if (node.matches(":popover-open")) node.hidePopover?.();
+  node.removeAttribute("popover");
 }
 
 async function reposition() {
@@ -95,8 +111,7 @@ async function show(el: HTMLElement) {
   // Only explanatory tooltips (more than the accessible name) are announced as a description.
   if (next.description || next.keys) el.setAttribute("aria-describedby", ID);
   await nextTick();
-  const node = bubble.value;
-  if (node && !node.matches(":popover-open")) node.showPopover?.();
+  enterTopLayerIfModal();
   await reposition();
   // Keep the text live (e.g. "Copy" → "Copied!") while it is open.
   observer?.disconnect();
@@ -146,8 +161,6 @@ function onKeyDown(e: KeyboardEvent) {
 const WINDOW_HIDE = ["pointerdown", "wheel", "blur", "resize"] as const;
 
 onMounted(() => {
-  // Set imperatively: Vue's HTML attribute typings predate the Popover API.
-  bubble.value?.setAttribute("popover", "manual");
   document.addEventListener("pointerover", onPointerOver);
   document.addEventListener("pointerout", onPointerOut);
   document.addEventListener("focusin", onFocusIn);
@@ -203,6 +216,7 @@ onBeforeUnmount(() => {
   margin: 0;
   overflow: visible;
   position: fixed;
+  z-index: 10000;
   width: max-content;
   max-width: min(320px, calc(100vw - 2 * var(--tooltip-edge, 8px)));
   padding: 6px 10px;
