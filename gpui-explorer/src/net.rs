@@ -140,6 +140,31 @@ pub struct VersionRow {
     pub description: Option<String>,
 }
 
+/// The fields of an EHR_STATUS worth showing as a summary (the raw JSON is shown alongside).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EhrStatusSummary {
+    pub uid: Option<String>,
+    pub subject_id: Option<String>,
+    pub subject_namespace: Option<String>,
+    pub is_queryable: Option<bool>,
+    pub is_modifiable: Option<bool>,
+    pub archetype_node_id: Option<String>,
+}
+
+/// Extract the summary from an EHR_STATUS (`uid.value`, `subject.external_ref.{id.value,namespace}`, flags).
+pub fn parse_ehr_status(v: &Value) -> EhrStatusSummary {
+    let text = |p: Option<&Value>| p.and_then(|x| x.as_str()).map(String::from);
+    let ext = v.get("subject").and_then(|s| s.get("external_ref"));
+    EhrStatusSummary {
+        uid: text(v.get("uid").and_then(|u| u.get("value"))),
+        subject_id: text(ext.and_then(|e| e.get("id")).and_then(|i| i.get("value"))),
+        subject_namespace: text(ext.and_then(|e| e.get("namespace"))),
+        is_queryable: v.get("is_queryable").and_then(|b| b.as_bool()),
+        is_modifiable: v.get("is_modifiable").and_then(|b| b.as_bool()),
+        archetype_node_id: text(v.get("archetype_node_id")),
+    }
+}
+
 /// Input of "Create EHR" (the Tauri `CreateEhrRequest`).
 #[derive(Clone, Debug, Default)]
 pub struct CreateEhr {
@@ -582,6 +607,21 @@ impl Profile {
         Ok(parse_versions(&v))
     }
 
+    /// `GET /ehr/{ehr}/ehr_status`; a 404 means "no status" (`None`), like the Tauri `get_ehr_status`.
+    pub async fn ehr_status(&self, ehr_id: &str) -> Result<Option<Value>, String> {
+        // Reuses the path-character validation of the composition URL.
+        self.composition_url(ehr_id, "x")?;
+        let url = format!("{}/ehr/{}/ehr_status", self.api_root(), ehr_id);
+        let resp = self.send_logged(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        if resp.status == 404 {
+            return Ok(None);
+        }
+        if !(200..300).contains(&resp.status) {
+            return Err(http_error(resp.status, &resp.body));
+        }
+        serde_json::from_str(&resp.body).map(Some).map_err(|e| format!("Failed to parse EHR_STATUS: {e}"))
+    }
+
     /// `DELETE /ehr/{ehr}/composition/{uid}` with the uid exactly as listed (like the Tauri backend).
     pub async fn delete_composition(&self, ehr_id: &str, uid: &str) -> Result<String, String> {
         let url = self.composition_url(ehr_id, uid)?;
@@ -729,6 +769,18 @@ fn urlencode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_ehr_status_summary() {
+        let v = json!({"_type":"EHR_STATUS","uid":{"value":"u1::sys::1"},"archetype_node_id":"openEHR-EHR-EHR_STATUS.generic.v1",
+            "subject":{"external_ref":{"id":{"value":"p-42"},"namespace":"demo"}},"is_queryable":true,"is_modifiable":false});
+        let s = parse_ehr_status(&v);
+        assert_eq!(s.uid.as_deref(), Some("u1::sys::1"));
+        assert_eq!(s.subject_id.as_deref(), Some("p-42"));
+        assert_eq!(s.subject_namespace.as_deref(), Some("demo"));
+        assert_eq!((s.is_queryable, s.is_modifiable), (Some(true), Some(false)));
+        assert_eq!(parse_ehr_status(&json!({})), EhrStatusSummary::default());
+    }
 
     #[test]
     fn count_parsing_matches_tauri() {

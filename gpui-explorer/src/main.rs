@@ -932,6 +932,7 @@ impl Explorer {
         let Some(id) = self.shown().get(i).map(|e| e.id.to_string()) else { return };
         self.reset_selection();
         self.selected_ehr = Some(i);
+        self.load_ehr_status(cx);
         let Some(server) = self.server.clone() else {
             self.comps = demo_comps(self.shown()[i].compositions.min(3) as usize);
             return;
@@ -2097,6 +2098,7 @@ impl Explorer {
         self.selected_ehr = None;
         self.comps.clear();
         self.reset_composition();
+        self.reset_status();
     }
 
     fn clear_search(&mut self) {
@@ -2825,6 +2827,7 @@ impl Explorer {
                             .child(kv("Created", e.created.clone()))
                             .child(kv("Subject", e.subject.clone().unwrap_or_else(|| "—".into()))),
                     )
+                    .child(self.ehr_status_card(cx))
                     .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(if self.comps_loading { "Compositions (loading…)".to_string() } else { format!("Compositions ({}{})", self.comps.len(), if self.comps.len() >= COMPS_LIMIT { "+" } else { "" }) }))
                     .child(comps)
             }
@@ -3184,6 +3187,10 @@ fn main() {
                     cx.new(|cx| {
                         let mut this = Explorer::new(opts, cx);
                         this.start(cx);
+                        // `--demo --select` pre-selects an EHR without going through `select_ehr`.
+                        if this.selected_ehr.is_some() {
+                            this.load_ehr_status(cx);
+                        }
                         this
                     })
                 },

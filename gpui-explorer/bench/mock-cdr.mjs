@@ -127,6 +127,11 @@ function altFormats(path) {
 
 // Writes + versions (used by the GPUI port): revision history, EHR create, composition/EHR delete (incl. EHRBase admin).
 function writeRoutes(req, path, get, cm) {
+  const sm = new RegExp(`^${R}/ehr/([^/]+)/ehr_status$`).exec(path);
+  if (sm && get) return [200, { _type: "EHR_STATUS", archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1", name: { _type: "DV_TEXT", value: "EHR Status" },
+    uid: { _type: "OBJECT_VERSION_ID", value: `${sm[1]}::mock.example.org::1` },
+    subject: { external_ref: { id: { _type: "HIER_OBJECT_ID", value: "patient-0042" }, namespace: "mock-ns", type: "PERSON" } },
+    is_queryable: true, is_modifiable: false }];
   const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
   if (vm && get) return [200, [
     { version_id: { value: `${vm[2]}::mock.example.org::2` }, preceding_version_uid: `${vm[2]}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Corrected value" } }] },
