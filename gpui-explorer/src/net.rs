@@ -165,6 +165,33 @@ pub fn parse_ehr_status(v: &Value) -> EhrStatusSummary {
     }
 }
 
+/// Where a composition version stands in its history (Better Platform `meta`, see the Tauri `CompositionState`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CompositionState {
+    /// Whether the latest version is a deletion.
+    pub deleted: bool,
+    /// Whether the version being looked at is the latest one.
+    pub is_latest: bool,
+    pub latest_uid: String,
+}
+
+/// Reads the `meta` answer for the *latest* version against the version on screen. A bare uid (no `::`) stands for the latest.
+pub fn parse_composition_state(requested_uid: &str, body: &str) -> Result<CompositionState, String> {
+    let json: Value = serde_json::from_str(body).map_err(|e| format!("Failed to parse composition state: {e}"))?;
+    let latest_uid = json.get("compositionUid").and_then(Value::as_str).ok_or("Composition state has no compositionUid")?.to_string();
+    let deleted = json.get("deleted").and_then(Value::as_bool).ok_or("Composition state has no deleted flag")?;
+    let is_latest = !requested_uid.contains("::") || requested_uid == latest_uid;
+    Ok(CompositionState { deleted, is_latest, latest_uid })
+}
+
+/// The new version uid out of a restore answer.
+pub fn parse_restored_uid(body: &str) -> Result<String, String> {
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|j| j.get("compositionUid")?.as_str().map(String::from))
+        .ok_or_else(|| "Restored, but the server did not return the new version UID".to_string())
+}
+
 /// Input of "Create EHR" (the Tauri `CreateEhrRequest`).
 #[derive(Clone, Debug, Default)]
 pub struct CreateEhr {
@@ -630,6 +657,44 @@ impl Profile {
         serde_json::from_str(&resp.body).map(Some).map_err(|e| format!("Failed to parse EHR_STATUS: {e}"))
     }
 
+    /// The root vendor endpoints hang off: `base_url`, minus the default openEHR path when the prefix is empty (like the Tauri `server_root`).
+    fn server_root(&self) -> String {
+        if self.api_prefix.trim_matches('/').is_empty() {
+            self.base_url.strip_suffix("/rest/openehr/v1").unwrap_or(&self.base_url).to_string()
+        } else {
+            self.base_url.clone()
+        }
+    }
+
+    /// Better Platform's own composition API (`meta`/`restore`), outside the openEHR root; `None` for every other server type
+    /// (the openEHR REST API has no restore operation, ADR-0030). Based on the Better 5.x spec, like the Tauri backend: not verified live.
+    fn better_composition_url(&self, uid: &str, action: &str) -> Option<String> {
+        (self.server_type == crate::profiles::ServerType::BetterPlatform).then(|| format!("{}/rest/v1/composition/{}/{}", self.server_root(), uid, action))
+    }
+
+    /// Better Platform only (`None` elsewhere): is the composition deleted / is `composition_uid` the latest version?
+    pub async fn composition_state(&self, composition_uid: &str) -> Result<Option<CompositionState>, String> {
+        let versioned = versioned_object_uid(composition_uid);
+        self.composition_url("x", versioned)?;
+        let Some(url) = self.better_composition_url(versioned, "meta") else { return Ok(None) };
+        let resp = self.send_logged(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(http_error(resp.status, &resp.body));
+        }
+        parse_composition_state(composition_uid, &resp.body).map(Some)
+    }
+
+    /// Undo a delete by committing a new version (`composition_uid` = the latest, deleted version). Returns the new version uid.
+    pub async fn restore_composition(&self, composition_uid: &str) -> Result<String, String> {
+        self.composition_url("x", composition_uid)?;
+        let url = self.better_composition_url(composition_uid, "restore").ok_or("Restoring a composition is not supported for this server type")?;
+        let resp = self.send_logged(self.req(Method::PUT, &url).header("Accept", "application/json")).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(http_error(resp.status, &resp.body));
+        }
+        parse_restored_uid(&resp.body)
+    }
+
     /// `GET /ehr/{ehr}/versioned_ehr_status/revision_history` (same shape as a composition's).
     pub async fn ehr_status_versions(&self, ehr_id: &str) -> Result<Vec<VersionRow>, String> {
         self.composition_url(ehr_id, "x")?;
@@ -785,6 +850,31 @@ fn urlencode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_composition_state() {
+        let body = r#"{"compositionUid":"c1::sys::3","deleted":true}"#;
+        let s = parse_composition_state("c1::sys::3", body).unwrap();
+        assert_eq!(s, CompositionState { deleted: true, is_latest: true, latest_uid: "c1::sys::3".into() });
+        assert!(!parse_composition_state("c1::sys::2", body).unwrap().is_latest);
+        assert!(parse_composition_state("c1", body).unwrap().is_latest, "a bare uid stands for the latest");
+        assert!(parse_composition_state("c1", r#"{"deleted":true}"#).is_err());
+        assert!(parse_composition_state("c1", r#"{"compositionUid":"x"}"#).is_err());
+        assert_eq!(parse_restored_uid(r#"{"compositionUid":"c1::sys::4"}"#).unwrap(), "c1::sys::4");
+        assert!(parse_restored_uid("{}").is_err());
+    }
+
+    #[test]
+    fn better_composition_urls_only_for_better_platform() {
+        let mut p = Profile::new("http://h/ehrbase", None, Auth::None);
+        assert_eq!(p.better_composition_url("c1", "meta"), None);
+        p.server_type = crate::profiles::ServerType::BetterPlatform;
+        assert_eq!(p.better_composition_url("c1", "meta").as_deref(), Some("http://h/ehrbase/rest/v1/composition/c1/meta"));
+        // An empty prefix means base_url is the openEHR root: vendor endpoints hang off the server root above it.
+        let mut q = Profile::new("http://h/rest/openehr/v1", Some(String::new()), Auth::None);
+        q.server_type = crate::profiles::ServerType::BetterPlatform;
+        assert_eq!(q.better_composition_url("c1", "restore").as_deref(), Some("http://h/rest/v1/composition/c1/restore"));
+    }
 
     #[test]
     fn parses_ehr_status_summary() {

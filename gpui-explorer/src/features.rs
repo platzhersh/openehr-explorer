@@ -52,6 +52,12 @@ pub struct State {
     pub status_json: Vec<SharedString>,
     pub status_err: Option<SharedString>,
     pub status_loading: bool,
+    pub comp_state: Option<net::CompositionState>,
+    pub comp_state_err: Option<SharedString>,
+    /// `comp_req` of the composition whose restore is in flight (a restore only counts as busy for that open composition).
+    pub restoring: Option<u64>,
+    /// Uid of the version the viewer actually loaded (the list row's uid can change under an open viewer).
+    pub viewing_uid: Option<SharedString>,
     pub status_tab: StatusTab,
     pub status_hist: Vec<net::VersionRow>,
     pub status_hist_err: Option<SharedString>,
@@ -78,6 +84,10 @@ impl State {
             status_json: Vec::new(),
             status_err: None,
             status_loading: false,
+            comp_state: None,
+            comp_state_err: None,
+            restoring: None,
+            viewing_uid: None,
             status_tab: StatusTab::Summary,
             status_hist: Vec::new(),
             status_hist_err: None,
@@ -599,6 +609,118 @@ impl Explorer {
         div().flex().flex_col().gap_2().child(title).child(card.child(body))
     }
 
+    // ---- composition state banner + restore (Better Platform) ---------------------------------------
+
+    /// Ask the server whether the open composition is deleted / superseded (Better Platform only; other types have no such call).
+    pub fn load_comp_state(&mut self, cx: &mut Context<Self>) {
+        self.x.comp_state = None;
+        self.x.comp_state_err = None;
+        let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else { return };
+        let Some(server) = self.server.clone() else { return };
+        let req = self.comp_req;
+        let uid = c.uid.to_string();
+        self.spawn_net(cx, async move { server.composition_state(&uid).await }, move |this, res, _cx| {
+            if this.comp_req != req {
+                return;
+            }
+            match res {
+                Ok(state) => this.x.comp_state = state,
+                Err(e) => this.x.comp_state_err = Some(e.into()),
+            }
+        });
+    }
+
+    /// Keep the listed row in step with the version that was actually loaded (name, composer and start time can differ
+    /// between versions, e.g. after "View latest"). Uses the same fields the list query selects.
+    pub fn refresh_comp_row(&mut self, i: usize, uid: &str, v: &serde_json::Value) {
+        let text = |p: &[&str]| p.iter().try_fold(v, |n, k| n.get(*k)).and_then(|n| n.as_str()).map(String::from);
+        if let Some(c) = self.comps.get_mut(i).filter(|c| c.uid.as_ref() == uid) {
+            if let Some(t) = text(&["name", "value"]) { c.name = t.into(); }
+            if let Some(t) = text(&["composer", "name"]) { c.composer = t.into(); }
+            if let Some(t) = text(&["context", "start_time", "value"]) { c.committed = t.into(); }
+        }
+    }
+
+    /// Re-open the composition under a different version uid (after a restore, or "view latest").
+    fn reopen_composition_as(&mut self, uid: String, cx: &mut Context<Self>) {
+        let Some(i) = self.comp_sel else { return };
+        if let Some(c) = self.comps.get_mut(i) {
+            c.uid = uid.into();
+        }
+        self.open_composition(i, cx);
+    }
+
+    fn restore_open_composition(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.x.comp_state.clone() else { return };
+        let Some(server) = self.server.clone() else { return };
+        let req = self.comp_req;
+        if self.x.restoring == Some(req) {
+            return;
+        }
+        self.x.restoring = Some(req);
+        self.x.comp_state_err = None;
+        // The listed row that holds the superseded uid; matched by uid so it still resolves if the user navigated away.
+        let old_uid = self.comp_sel.and_then(|i| self.comps.get(i)).map(|c| c.uid.clone());
+        self.analytics.track("composition_restored", None);
+        self.spawn_net(cx, async move { server.restore_composition(&state.latest_uid).await }, move |this, res, cx| {
+            // Only the restore that owns the flag may clear it (a newer restore for another composition keeps its own).
+            if this.x.restoring == Some(req) {
+                this.x.restoring = None;
+            }
+            if let (Ok(new_uid), Some(old)) = (&res, &old_uid) {
+                if let Some(row) = this.comps.iter_mut().find(|c| &c.uid == old) {
+                    row.uid = new_uid.clone().into();
+                }
+            }
+            match res {
+                Ok(new_uid) if this.comp_req == req && this.view == View::Composition => {
+                    this.notify_ok("Composition restored");
+                    this.reopen_composition_as(new_uid, cx);
+                }
+                Ok(_) => this.notify_ok("Composition restored"),
+                Err(e) if this.comp_req == req => this.x.comp_state_err = Some(e.into()),
+                Err(e) => this.notify_err(e),
+            }
+        });
+    }
+
+    /// Banner above the composition tabs: "Deleted" (with Restore) or "Not latest version" (with View latest).
+    pub fn composition_state_banner(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let Some(st) = self.x.comp_state.as_ref() else {
+            // The metadata lookup itself failed: say so instead of silently showing no banner.
+            let e = self.x.comp_state_err.as_ref()?;
+            return Some(div().px_3().py_2().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).text_size(px(13.)).text_color(rgb(0xff7b7b)).child(format!("Composition state unavailable: {e}")));
+        };
+        if !st.deleted && st.is_latest {
+            return None;
+        }
+        let badge = |t: &'static str| div().px_2().py(px(2.)).rounded(px(4.)).bg(rgb(BG3)).text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(t);
+        let mut row = div().flex().flex_wrap().items_center().gap_2().px_3().py_2().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).text_size(px(13.)).text_color(rgb(TEXT2));
+        if st.deleted {
+            row = row.child(badge("Deleted"));
+        }
+        if !st.is_latest {
+            row = row.child(badge("Not latest version"));
+        }
+        row = row.child(if st.deleted { "This composition has been deleted. Restoring it creates a new version." } else { "A newer version of this composition exists." });
+        row = if st.deleted {
+            row.child(btn("comp-restore", if self.x.restoring == Some(self.comp_req) { "Restoring…" } else { "Restore" }, true, cx.listener(|this, _, _, cx| {
+                this.restore_open_composition(cx);
+                cx.notify();
+            })))
+        } else {
+            let latest = st.latest_uid.clone();
+            row.child(btn("comp-latest", "View latest version", true, cx.listener(move |this, _, _, cx| {
+                this.reopen_composition_as(latest.clone(), cx);
+                cx.notify();
+            })))
+        };
+        if let Some(e) = &self.x.comp_state_err {
+            row = row.child(div().text_color(rgb(0xff7b7b)).child(e.clone()));
+        }
+        Some(row)
+    }
+
     // ---- composition versions + delete ---------------------------------------------------------------
 
     /// Fetch the revision history of the open composition.
@@ -722,6 +844,10 @@ impl Explorer {
 
     /// Delete button + inline confirmation for the composition header.
     pub fn composition_delete_controls(&self, cx: &mut Context<Self>) -> Div {
+        // A deleted composition can only be restored, not deleted again.
+        if self.x.comp_state.as_ref().is_some_and(|s| s.deleted) {
+            return div();
+        }
         if self.x.confirm_delete_comp {
             div()
                 .flex()
