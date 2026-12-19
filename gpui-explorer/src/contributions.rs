@@ -72,6 +72,25 @@ impl Row {
     }
 }
 
+/// One bar of the activity chart: commits on a UTC calendar day.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DayBucket {
+    pub day: String,
+    pub count: usize,
+    /// Height relative to the busiest day, 0–100.
+    pub pct: u32,
+}
+
+/// Rows bucketed by the UTC date part of `time_committed` (`activityByDay`), oldest day first; rows without a time are skipped.
+pub fn activity_by_day(rows: &[Row]) -> Vec<DayBucket> {
+    let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for t in rows.iter().filter_map(|r| r.time_committed.as_deref()) {
+        *counts.entry(t.get(..10).unwrap_or(t)).or_default() += 1;
+    }
+    let max = counts.values().copied().max().unwrap_or(1).max(1);
+    counts.into_iter().map(|(day, count)| DayBucket { day: day.to_string(), count, pct: ((count * 100) as f64 / max as f64).round() as u32 }).collect()
+}
+
 /// Groups resolved `(version, contribution uid)` pairs into one row per contribution (`groupByContribution`): versions that
 /// share a uid become one row, a version without a uid keeps its own row. Newest first; rows without a time go last.
 pub fn group(entries: Vec<(Sourced, Option<String>)>) -> Vec<Row> {
@@ -146,6 +165,18 @@ pub fn parse_contribution(body: &Value) -> Detail {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn row_at(t: Option<&str>) -> Row {
+        Row { uid: None, components: vec![], change_type: None, committer: None, time_committed: t.map(String::from) }
+    }
+
+    #[test]
+    fn counts_commits_per_day_oldest_first() {
+        let rows = [row_at(Some("2026-08-21T10:00:00Z")), row_at(Some("2026-08-20T09:15:00Z")), row_at(None), row_at(Some("2026-08-21T11:00:00Z")), row_at(Some("2026-08-21T12:00:00Z")), row_at(Some("2026-08-21T13:00:00Z"))];
+        let b = activity_by_day(&rows);
+        assert_eq!(b.iter().map(|d| (d.day.as_str(), d.count, d.pct)).collect::<Vec<_>>(), vec![("2026-08-20", 1, 25), ("2026-08-21", 4, 100)]);
+        assert!(activity_by_day(&[]).is_empty());
+    }
 
     fn sv(source: Source, detail: Option<&str>, version: &str, time: Option<&str>) -> Sourced {
         Sourced { component: Component { source, detail: detail.map(String::from), version_id: version.into() }, change_type: Some("creation".into()), committer: Some("Dr. A".into()), time_committed: time.map(String::from) }

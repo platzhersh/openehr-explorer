@@ -83,6 +83,7 @@ const TEXT: u32 = 0xe0e0e0;
 const TEXT2: u32 = 0xb4bedb;
 const MUTED: u32 = 0x9aa6c6;
 const PRIMARY: u32 = 0x64ffda;
+const PRIMARY_DIM: u32 = 0x2a7d68;
 const SUCCESS: u32 = 0x6bff8e;
 // A monospace face that exists on each OS: the editor's caret and selection are placed by glyph advance,
 // so a silent fall-back to a proportional font would put the caret in the wrong place.

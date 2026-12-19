@@ -2,10 +2,10 @@
 //! Pure logic is in `contributions.rs`; the (many) requests are made in `net.rs`.
 
 use super::{
-    btn, ibtn, px, rgb, Context, Div, Explorer, FontWeight, InteractiveElement, ParentElement, SharedString, StatefulInteractiveElement, Styled,
-    div, BG3, BORDER, MONO, MUTED, PRIMARY, SURFACE, TEXT, TEXT2,
+    btn, ibtn, px, rgb, Context, Div, Explorer, FluentBuilder, FontWeight, InteractiveElement, ParentElement, SharedString, StatefulInteractiveElement, Styled,
+    div, BG3, BORDER, MONO, MUTED, PRIMARY, PRIMARY_DIM, SURFACE, SURFACE_HOVER, TEXT, TEXT2,
 };
-use crate::contributions::{Detail, Row};
+use crate::contributions::{activity_by_day, DayBucket, Detail, Row};
 
 #[derive(Default)]
 pub struct ContribUi {
@@ -16,6 +16,8 @@ pub struct ContribUi {
     pub warning: Option<SharedString>,
     pub req: u64,
     pub sel: Option<Sel>,
+    /// Index of the activity-chart bar under the pointer.
+    pub hover_day: Option<usize>,
 }
 
 pub struct Sel {
@@ -129,6 +131,7 @@ impl Explorer {
             if c.rows.is_empty() {
                 card = card.child(note("No contributions found.".into(), MUTED));
             }
+            card = card.children(self.activity_chart(&activity_by_day(&c.rows), cx));
             for (i, r) in c.rows.iter().enumerate() {
                 let on = c.sel.as_ref().is_some_and(|s| s.index == i);
                 card = card.child(
@@ -163,6 +166,36 @@ impl Explorer {
             }
         }
         div().flex().flex_col().gap_2().child(title).child(card)
+    }
+
+    /// Commits per day as bars (only with at least two days); hovering a bar names its day and count underneath.
+    fn activity_chart(&self, days: &[DayBucket], cx: &mut Context<Self>) -> Option<Div> {
+        if days.len() < 2 {
+            return None;
+        }
+        let hover = self.x.contrib.hover_day;
+        let mut bars = div().flex().items_end().gap(px(2.)).h(px(48.)).p(px(4.)).rounded(px(6.)).border_1().border_color(rgb(BORDER));
+        for (i, d) in days.iter().enumerate() {
+            let h = (40. * d.pct as f32 / 100.).max(2.);
+            bars = bars.child(
+                div().id(("activity-bar", i)).flex_1().max_w(px(24.)).h_full().flex().items_end().rounded(px(2.))
+                    .when(hover == Some(i), |d| d.bg(rgb(SURFACE_HOVER)))
+                    .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                        if *over {
+                            this.x.contrib.hover_day = Some(i);
+                        } else if this.x.contrib.hover_day == Some(i) {
+                            this.x.contrib.hover_day = None;
+                        }
+                        cx.notify();
+                    }))
+                    .child(div().w_full().h(px(h)).rounded_t(px(3.)).bg(rgb(if hover == Some(i) { PRIMARY } else { PRIMARY_DIM }))),
+            );
+        }
+        let caption = match hover.and_then(|i| days.get(i)) {
+            Some(d) => format!("{} commit{} · {}", d.count, if d.count == 1 { "" } else { "s" }, d.day),
+            None => format!("Commits per day · {} days", days.len()),
+        };
+        Some(div().flex().flex_col().gap_1().child(bars).child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(caption)))
     }
 
     /// The Contribution viewer: audit details and the versions committed together.
