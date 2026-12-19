@@ -32,10 +32,30 @@ pub struct CompEd {
     req: u64,
 }
 
+/// Scroll `scroll` so text line `line` (20px lines, 8px padding) is visible.
+pub(crate) fn reveal_line(scroll: &ScrollHandle, line: usize) {
+    const LINE_H: f32 = 20.0;
+    const PAD: f32 = 8.0;
+    let top = PAD + line as f32 * LINE_H;
+    let view_h = f32::from(scroll.bounds().size.height);
+    if view_h <= 0.0 {
+        return;
+    }
+    let off = -f32::from(scroll.offset().y);
+    let new = if top < off {
+        top - PAD
+    } else if top + LINE_H + PAD > off + view_h {
+        top + LINE_H + PAD - view_h
+    } else {
+        return;
+    };
+    scroll.set_offset(point(px(0.), px(-new.max(0.0))));
+}
+
 impl FlatEd {
     const LINE_H: f32 = 20.0;
     const PAD: f32 = 8.0;
-    const FONT: f32 = 12.0;
+    const FONT: f32 = AqlEd::FONT;
 
     fn new(cx: &mut App) -> Self {
         Self { ed: editor::Editor::new(""), focus: cx.focus_handle().tab_stop(true), scroll: ScrollHandle::new(), dragging: false }
@@ -46,53 +66,18 @@ impl FlatEd {
         self.ed.chars[s..self.ed.line_end(s)].iter().collect()
     }
 
-    fn shape(window: &Window, text: &str) -> gpui::ShapedLine {
-        let run = TextRun { len: text.len(), font: gpui::font(MONO), color: gpui::black(), background_color: None, underline: None, strikethrough: None };
-        window.text_system().shape_line(SharedString::from(text.to_string()), px(Self::FONT), &[run], None)
-    }
-
-    fn x_of(window: &Window, line: &str, col: usize) -> f32 {
-        let prefix: String = line.chars().take(col).collect();
-        if prefix.is_empty() {
-            0.0
-        } else {
-            f32::from(Self::shape(window, &prefix).width)
-        }
-    }
-
-    fn col_at(window: &Window, line: &str, x: f32) -> usize {
-        if line.is_empty() || x <= 0.0 {
-            return 0;
-        }
-        let byte = Self::shape(window, line).closest_index_for_x(px(x));
-        line[..byte.min(line.len())].chars().count()
-    }
-
     fn pos_from_point(&self, p: gpui::Point<gpui::Pixels>, window: &Window) -> usize {
         let b = self.scroll.bounds();
         let off = self.scroll.offset();
         let x = f32::from(p.x - b.origin.x) - Self::PAD;
         let y = f32::from(p.y - b.origin.y) - f32::from(off.y) - Self::PAD;
         let line = ((y / Self::LINE_H).floor().max(0.0) as usize).min(self.ed.line_count() - 1);
-        self.ed.pos_at(line, Self::col_at(window, &self.line_text(line), x))
+        self.ed.pos_at(line, AqlEd::col_at(window, &self.line_text(line), x))
     }
 
     fn reveal_cursor(&mut self) {
         let (line, _) = self.ed.line_col(self.ed.cursor);
-        let top = Self::PAD + line as f32 * Self::LINE_H;
-        let view_h = f32::from(self.scroll.bounds().size.height);
-        if view_h <= 0.0 {
-            return;
-        }
-        let off = -f32::from(self.scroll.offset().y);
-        let new = if top < off {
-            top - Self::PAD
-        } else if top + Self::LINE_H + Self::PAD > off + view_h {
-            top + Self::LINE_H + Self::PAD - view_h
-        } else {
-            return;
-        };
-        self.scroll.set_offset(point(px(0.), px(-new.max(0.0))));
+        reveal_line(&self.scroll, line);
     }
 
     fn row(&self, window: &Window, i: usize, line: &str, row_start: usize, focused: bool) -> Div {
@@ -101,13 +86,13 @@ impl FlatEd {
         let row_end = row_start + line.chars().count();
         let mut row = div().relative().h(px(Self::LINE_H)).whitespace_nowrap();
         if sel_a < sel_b && sel_a <= row_end && sel_b > row_start {
-            let x0 = Self::x_of(window, line, sel_a.max(row_start) - row_start);
-            let x1 = Self::x_of(window, line, sel_b.min(row_end) - row_start);
+            let x0 = AqlEd::x_of(window, line, sel_a.max(row_start) - row_start);
+            let x1 = AqlEd::x_of(window, line, sel_b.min(row_end) - row_start);
             let extra = if sel_b > row_end { Self::FONT * 0.4 } else { 0.0 };
             row = row.child(div().absolute().top_0().left(px(x0)).w(px(x1 - x0 + extra)).h(px(Self::LINE_H)).bg(rgb(0x2b4a7d)));
         }
         if i == cur_line && focused {
-            row = row.child(div().absolute().top(px(1.)).left(px(Self::x_of(window, line, cur_col) - 0.75)).w(px(1.5)).h(px(Self::LINE_H - 2.)).bg(rgb(PRIMARY)));
+            row = row.child(div().absolute().top(px(1.)).left(px(AqlEd::x_of(window, line, cur_col) - 0.75)).w(px(1.5)).h(px(Self::LINE_H - 2.)).bg(rgb(PRIMARY)));
         }
         if !line.is_empty() {
             row = row.child(inspector_ui::highlighted(line, &highlight::json_line(line)));

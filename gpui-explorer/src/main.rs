@@ -636,20 +636,7 @@ impl AqlEd {
     /// Scroll so the caret line is visible.
     fn reveal_cursor(&mut self) {
         let (line, _) = self.ed.line_col(self.ed.cursor);
-        let top = Self::PAD + line as f32 * Self::LINE_H;
-        let view_h = f32::from(self.scroll.bounds().size.height);
-        if view_h <= 0.0 {
-            return;
-        }
-        let off = -f32::from(self.scroll.offset().y);
-        let new = if top < off {
-            top - Self::PAD
-        } else if top + Self::LINE_H + Self::PAD > off + view_h {
-            top + Self::LINE_H + Self::PAD - view_h
-        } else {
-            return;
-        };
-        self.scroll.set_offset(point(px(0.), px(-new.max(0.0))));
+        comp_edit_view::reveal_line(&self.scroll, line);
     }
 }
 
