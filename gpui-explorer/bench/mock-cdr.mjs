@@ -106,7 +106,8 @@ function aql(q) {
 }
 
 const R = "/rest/openehr/v1";
-const COMPOSITION_FLAT = { "vital_signs/context/start_time": "2026-08-20T09:15:00Z", "vital_signs/vital_signs/systolic|magnitude": 128, "vital_signs/vital_signs/systolic|unit": "mm[Hg]", "vital_signs/composer|name": "Dr. A. Kessler" };
+const COMPOSITION_FLAT = { "vital_signs/context/start_time": "2026-08-20T09:15:00Z", "vital_signs/vital_signs/systolic|magnitude": 128, "vital_signs/vital_signs/systolic|unit": "mm[Hg]", "vital_signs/composer|name": "Dr. A. Kessler",
+  "vital_signs/vital_signs/any_event:0/comment": "Wide on purpose, so horizontal scrolling can be tried: patient seated, left arm, cuff size large adult, measured after five minutes of rest, second reading taken after the first was discarded because of movement" };
 
 function compositionJson(uid) {
   return { _type: "COMPOSITION", name: { _type: "DV_TEXT", value: "Vital Signs" }, uid: { _type: "OBJECT_VERSION_ID", value: decodeURIComponent(uid) }, archetype_details: { template_id: { value: "vital_signs.v1" } }, composer: { _type: "PARTY_IDENTIFIED", name: "Dr. A. Kessler" },

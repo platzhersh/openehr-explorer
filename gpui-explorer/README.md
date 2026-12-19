@@ -7,7 +7,7 @@
 A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port of four screens of
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
-real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
+real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below):
 directory, composition create/edit,
 the Terminology view, tours, What's New and the in-app updater.
 
@@ -193,7 +193,7 @@ The list holds the newest 500 requests and can be filtered by path text, method 
 The detail view has Request/Response tabs with a summary, headers, a Pretty/Raw body viewer (virtualized, so 2 MB bodies scroll smoothly), *Copy* for the body and *Copy cURL*.
 The model and helpers (`src/inspector.rs`) are pure and unit-tested; the panel is `src/inspector_ui.rs`.
 Response and request bodies are syntax-highlighted as **JSON, XML or HTML** (`src/highlight.rs`: language from the Content-Type, else sniffed; JSON keys/strings/numbers/literals, tags/attributes/values/comments/doctype/entities with comment and tag state carried across lines). *Pretty* pretty-prints JSON and re-indents minified XML/HTML; *Raw* shows the body as received. The composition screen's JSON and FLAT views use the same JSON highlighting.
-Not ported: the Tauri tree/FLAT body viewers and the guided tour (long lines are clipped, there is no horizontal scroll).
+Not ported: the Tauri tree/FLAT body viewers and the guided tour (long lines scroll sideways, see "Ported later").
 
 ![Request Inspector](screenshots/gpui-inspector-half.png)
 
@@ -216,6 +216,11 @@ Compared with the Tauri app's views and commands, these were missing and are now
   `aqlPathsForFlatPaths`: `:0` occurrence indexes and `|attribute` suffixes are ignored, camelCase and Better's snake_case templates both
   work, keys such as `ctx/…` have no AQL path). The template is fetched once per composition and only while the panel is open. Not ported:
   hover-highlighting the matching line, and the Tauri composition *tree* body viewer.
+
+* **Horizontal scrolling for wide content.** The line viewers (composition JSON/FLAT, OPT XML, example composition, Request Inspector
+  bodies) scroll sideways with the wheel's horizontal axis / Shift+wheel / a trackpad (`ListHorizontalSizingBehavior::Unconstrained`).
+  GPUI sizes the scrollable width from one item, so `src/hscroll.rs` picks the widest line. Wide *tables* and the template tree rows
+  still clip their cells with an ellipsis.
 * **Composition: delete** with inline confirmation (`DELETE …/composition/{uid}`, uid as listed, like Tauri).
 * **EHR: create** (`POST /ehr`, subject namespace + id, queryable/modifiable, optional custom id; the id is read from the `Location` header)
   **and delete.** Delete routes like Tauri: EHRBase `…/rest/admin/ehr/{id}` and FerroEHR `{api root}/admin/ehr/{id}` with the profile's
@@ -310,6 +315,8 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![Restored](screenshots/gpui-composition-restored.png)
 ![FLAT paths panel](screenshots/gpui-flat-paths-panel.png)
 ![FLAT paths filtered](screenshots/gpui-flat-paths-filtered.png)
+![Wide line clipped](screenshots/gpui-hscroll-clipped.png)
+![Wide line scrolled](screenshots/gpui-hscroll-scrolled.png)
 ![Not latest](screenshots/gpui-composition-not-latest.png)
 ![Template retired](screenshots/gpui-template-retired.png)
 ![Template delete refused](screenshots/gpui-template-delete-refused.png)
@@ -335,4 +342,4 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 Composition create/edit form and validation;
 the Directory tree/editor;
 the Terminology browser (and its server registry); the composition tree body viewer; guided tours, What's New,
-update notification, crash reporting; analytics consent dialog; horizontal scrolling.
+update notification, crash reporting; analytics consent dialog.
