@@ -402,7 +402,7 @@ impl Explorer {
 }
 
 /// A folder's expand/collapse mark: a small box with a bar (and a second one while collapsed), no text glyph.
-fn toggle_mark(open: bool) -> Div {
+pub(crate) fn toggle_mark(open: bool) -> Div {
     let bar = || div().absolute().bg(rgb(TEXT2));
     div().relative().size(px(12.)).flex_none().rounded(px(2.)).border_1().border_color(rgb(MUTED))
         .child(bar().left(px(2.)).top(px(4.5)).w(px(5.)).h(px(1.)))
