@@ -2,6 +2,7 @@
 import { ref, computed } from "vue";
 import CopyButton from "./CopyButton.vue";
 import CaretIcon from "./CaretIcon.vue";
+import { useTreeKeyboard } from "../composables/useTreeKeyboard";
 
 const props = defineProps<{
   label: string;
@@ -11,6 +12,10 @@ const props = defineProps<{
 }>();
 
 const expanded = ref(props.depth < 3);
+
+// Arrow-key navigation lives on the outermost node only (see useTreeKeyboard).
+const nodeEl = ref<HTMLElement | null>(null);
+useTreeKeyboard(nodeEl, () => props.depth === 0);
 
 const isObject = computed(
   () => props.value !== null && typeof props.value === "object" && !Array.isArray(props.value),
@@ -86,12 +91,13 @@ function toggle() {
 </script>
 
 <template>
-  <div class="tree-node" :class="{ 'search-match': matchesSearch }">
+  <div ref="nodeEl" class="tree-node" data-tree-node :class="{ 'search-match': matchesSearch }">
     <div class="node-row" @click="isExpandable ? toggle() : undefined">
       <button
         v-if="isExpandable"
         type="button"
         class="toggle"
+        data-tree-row
         :aria-expanded="expanded"
         :aria-label="`${expanded ? 'Collapse' : 'Expand'} ${label}`"
         @click.stop="toggle"

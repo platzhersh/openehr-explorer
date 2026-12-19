@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { resolveNodeLabel } from "../lib/webtemplate";
 import CaretIcon from "./CaretIcon.vue";
+import { useTreeKeyboard } from "../composables/useTreeKeyboard";
 
 interface Props {
   data: Record<string, unknown>;
@@ -18,6 +19,10 @@ const props = withDefaults(defineProps<Props>(), {
   depth: 0,
   serverId: null,
 });
+
+// One roving tab stop plus arrow-key navigation for the whole tree (see useTreeKeyboard).
+const treeEl = ref<HTMLElement | null>(null);
+useTreeKeyboard(treeEl);
 
 interface TreeNode {
   key: string;
@@ -197,7 +202,7 @@ const filteredTree = computed(() => {
 </script>
 
 <template>
-  <div class="composition-tree">
+  <div ref="treeEl" class="composition-tree">
     <div v-if="searchQuery && filteredTree.length === 0" class="empty-state">
       <p>No nodes match "{{ searchQuery }}"</p>
     </div>
@@ -288,6 +293,8 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
     return (): VNode => {
       const node = props.node;
       const hasChildren = node.children.length > 0;
+      // A search auto-expands every branch that has matches, whatever its own toggle says.
+      const isOpen = !collapsed.value || !!props.searchQuery;
 
       const elements = [];
 
@@ -301,8 +308,9 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
             {
               type: "button",
               class: "toggle",
-              "aria-expanded": !collapsed.value,
-              "aria-label": `${collapsed.value ? "Expand" : "Collapse"} ${node.label}`,
+              "data-tree-row": "",
+              "aria-expanded": isOpen,
+              "aria-label": `${isOpen ? "Collapse" : "Expand"} ${node.label}`,
               onClick: toggle,
             },
             [h(CaretIcon, { direction: collapsed.value ? "right" : "down", size: 12 })],
@@ -377,7 +385,7 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
       );
 
       // Children - auto-expand if there's a search query
-      const shouldShowChildren = hasChildren && (!collapsed.value || props.searchQuery);
+      const shouldShowChildren = hasChildren && isOpen;
       if (shouldShowChildren) {
         elements.push(
           ...node.children.map((child) =>
@@ -392,7 +400,7 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
         );
       }
 
-      return h("div", { class: "tree-node" }, elements);
+      return h("div", { class: "tree-node", "data-tree-node": "" }, elements);
     };
   },
 });

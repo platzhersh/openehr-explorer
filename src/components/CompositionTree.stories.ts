@@ -67,3 +67,37 @@ export const TogglesAreKeyboardAccessible: Story = {
     await expect(toggle).toHaveAttribute("aria-expanded", before === "true" ? "false" : "true");
   },
 };
+
+/** Tree keyboard model: the whole tree is one Tab stop and arrows move between branches. */
+export const ArrowKeyNavigation: Story = {
+  args: {
+    data: SAMPLE_COMPOSITION,
+    webTemplate: null,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const toggles = await canvas.findAllByRole("button", { name: /^(Expand|Collapse) /i });
+    await expect(toggles.length).toBeGreaterThan(2);
+    await expect(toggles.filter((t) => t.tabIndex === 0)).toEqual([toggles[0]]);
+
+    toggles[0]!.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(toggles[1]).toHaveFocus();
+    await expect(toggles.filter((t) => t.tabIndex === 0)).toEqual([toggles[1]]);
+    await userEvent.keyboard("{ArrowUp}");
+    await expect(toggles[0]).toHaveFocus();
+
+    await userEvent.keyboard("{End}");
+    await expect(toggles[toggles.length - 1]).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    await expect(toggles[0]).toHaveFocus();
+
+    // ← on an open top-level branch collapses it; → opens it again.
+    const first = toggles[0]!;
+    await expect(first).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(first).toHaveAttribute("aria-expanded", "false");
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(first).toHaveAttribute("aria-expanded", "true");
+  },
+};
