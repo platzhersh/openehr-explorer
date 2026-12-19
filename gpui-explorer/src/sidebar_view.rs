@@ -2,7 +2,7 @@
 //! (Ctrl/Cmd+B, or the footer toggle; remembered in `gpui-ui.json`), like the Tauri app.
 use super::{
     icons, px, rgb, App, Conn, Context, Div, Explorer, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, View, Window, div, ui_state, BG2, BG3, BORDER, MUTED, NAV, PRIMARY, SUCCESS, SURFACE_HOVER, TEXT2,
+    StatefulInteractiveElement, Styled, View, Window, div, shortcuts, ui_state, BG, BG2, BG3, BORDER, MUTED, NAV, PRIMARY, SUCCESS, SURFACE_HOVER, TEXT2,
 };
 use gpui::{AnyView, AppContext as _};
 use serde_json::json;
@@ -22,11 +22,6 @@ impl Render for RailTip {
 fn rail_tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text: SharedString = text.into();
     move |_, cx| cx.new(|_| RailTip(text.clone())).into()
-}
-
-/// Ctrl/Cmd+B.
-pub fn is_sidebar_shortcut(ks: &gpui::Keystroke) -> bool {
-    (ks.modifiers.control || ks.modifiers.platform) && !ks.modifiers.shift && !ks.modifiers.alt && ks.key == "b"
 }
 
 impl Explorer {
@@ -59,10 +54,42 @@ impl Explorer {
                 cx.notify();
             }))
             .child(icons::icon(icon, px(18.), colour));
+        let hint = self.nav_hint(view);
         if rail {
-            item.justify_center().tooltip(rail_tip(label))
+            // On the rail the chip sits over the icon's corner, so it does not widen the 56px column.
+            item.relative().justify_center().tooltip(rail_tip(label)).children(hint.map(|h| h.absolute().bottom_0().right_0()))
         } else {
-            item.child(label)
+            item.child(div().flex_1().child(label)).children(hint)
+        }
+    }
+
+    /// "Search or run a command" with its chord: the visible entry point of the command palette.
+    fn palette_trigger(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let open = cx.listener(|this, _, window, cx| {
+            this.toggle_palette(window, cx);
+            cx.notify();
+        });
+        let button = div()
+            .id("palette-trigger")
+            .flex()
+            .items_center()
+            .h(px(34.))
+            .px_3()
+            .gap_2()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(BORDER))
+            .bg(rgb(BG))
+            .cursor_pointer()
+            .text_size(px(13.))
+            .text_color(rgb(MUTED))
+            .hover(|s| s.bg(rgb(SURFACE_HOVER)))
+            .on_click(open)
+            .child(icons::icon("search", px(15.), MUTED));
+        if self.x.rail {
+            button.justify_center().tooltip(rail_tip(shortcuts::chord("K")))
+        } else {
+            button.child(div().flex_1().child("Search or run…")).child(shortcuts::keycap(shortcuts::chord("K")))
         }
     }
 
@@ -90,7 +117,7 @@ impl Explorer {
 
     fn collapse_toggle(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let rail = self.x.rail;
-        let tip = if rail { "Expand sidebar (Ctrl+B)" } else { "Collapse sidebar (Ctrl+B)" };
+        let tip = if rail { "Expand sidebar (Ctrl/Cmd+B)" } else { "Collapse sidebar (Ctrl/Cmd+B)" };
         let toggle = div()
             .id("sidebar-toggle")
             .flex()
@@ -109,12 +136,17 @@ impl Explorer {
             }))
             .tooltip(rail_tip(tip))
             .child(icons::icon("sidebar", px(16.), MUTED));
-        if rail { toggle.justify_center() } else { toggle.child("Collapse") }
+        if rail {
+            toggle.justify_center()
+        } else {
+            let hint = self.x.mod_held.then(|| shortcuts::keycap(shortcuts::chord("B")));
+            toggle.child(div().flex_1().child("Collapse")).children(hint)
+        }
     }
 
     pub(crate) fn sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let rail = self.x.rail;
-        let mut nav = div().flex().flex_col().gap_1().p_3();
+        let mut nav = div().flex().flex_col().gap_1().px_3().pb_3();
         for (view, label, icon) in NAV {
             nav = nav.child(self.nav_item(label, icon, view, cx));
         }
@@ -135,7 +167,7 @@ impl Explorer {
             .bg(rgb(BG2))
             .border_r_1()
             .border_color(rgb(BORDER))
-            .child(div().flex().flex_col().child(head).child(nav))
+            .child(div().flex().flex_col().child(head).child(div().px_3().pb_3().child(self.palette_trigger(cx))).child(nav))
             .child(footer)
     }
 }

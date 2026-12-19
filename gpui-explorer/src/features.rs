@@ -94,6 +94,8 @@ pub struct State {
     pub tree: super::comp_tree_view::TreeUi,
     /// Sidebar collapsed to the icon rail (remembered in `gpui-ui.json`).
     pub rail: bool,
+    /// Ctrl (Cmd on macOS) is held: the sidebar shows its shortcut chips.
+    pub mod_held: bool,
     pub palette: Option<super::palette_view::PaletteUi>,
     pub compose: Option<super::comp_edit_view::CompEd>,
     pub dir: super::directory_view::DirUi,
@@ -196,6 +198,7 @@ impl State {
             term: None,
             tree: Default::default(),
             rail: super::ui_state::load().sidebar_collapsed,
+            mod_held: false,
             palette: None,
             compose: None,
             dir: Default::default(),
