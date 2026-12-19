@@ -716,7 +716,7 @@ impl Explorer {
 
     pub fn ehr_status_card(&self, cx: &mut Context<Self>) -> Div {
         let title = div().flex().items_center().justify_between().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("EHR Status")).child(self.status_tabs(cx));
-        let card = div().flex().flex_col().gap_2().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden();
+        let card = div().flex().flex_col().gap_2().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden().flex_none();
         let body = if self.x.status_tab == StatusTab::History {
             self.history_body(cx)
         } else if self.x.status_loading {
