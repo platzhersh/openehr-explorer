@@ -75,7 +75,11 @@ describe("computeTooltipPosition", () => {
 
 describe("readTooltipSpec", () => {
   const el = (attrs: Record<string, string>) => {
-    return { getAttribute: (name: string) => attrs[name] ?? null };
+    const dataset: Record<string, string> = {};
+    const camel = (k: string) =>
+      k.replace(/^data-/, "").replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
+    for (const [k, v] of Object.entries(attrs)) if (k.startsWith("data-")) dataset[camel(k)] = v;
+    return { dataset, title: attrs.title };
   };
 
   it("returns null without text", () => {

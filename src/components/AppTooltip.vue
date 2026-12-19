@@ -37,9 +37,9 @@ let observer: MutationObserver | null = null;
 
 /** Moves a native `title` into `data-tooltip` so the OS tooltip can never appear. */
 function swallowTitle(el: HTMLElement) {
-  const title = el.getAttribute("title");
-  if (title === null) return;
-  if (title.trim() && !el.hasAttribute("data-tooltip")) el.setAttribute("data-tooltip", title);
+  const { title } = el;
+  if (!title) return;
+  if (title.trim() && !el.dataset.tooltip) el.dataset.tooltip = title;
   el.removeAttribute("title");
 }
 
@@ -137,7 +137,7 @@ function onPointerOut(e: PointerEvent) {
 function onFocusIn(e: FocusEvent) {
   const el = findTarget(e.target);
   // Mouse focus is covered by hover; keyboard focus gets the tooltip too.
-  if (el && el.matches(":focus-visible")) schedule(el);
+  if (el?.matches(":focus-visible")) schedule(el as HTMLElement);
 }
 function onKeyDown(e: KeyboardEvent) {
   if (e.key === "Escape" && visible.value) hide();

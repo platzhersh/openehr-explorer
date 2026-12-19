@@ -24,27 +24,32 @@ export const TOOLTIP_WARM_WINDOW_MS = 400;
 export const TOOLTIP_GAP = 8;
 export const TOOLTIP_EDGE = 8;
 
-const PLACEMENTS: readonly TooltipPlacement[] = ["top", "bottom", "left", "right"];
+const PLACEMENTS: ReadonlySet<string> = new Set(["top", "bottom", "left", "right"]);
+
+/** The slice of an HTMLElement the reader needs (keeps it testable without a DOM). */
+export interface TooltipSource {
+  dataset: Record<string, string | undefined>;
+  title?: string;
+}
 
 /** Reads the tooltip attributes of an element; null when it has no text.
  *  `title` is honoured as a fallback so a stray native tooltip still ends up styled. */
-export function readTooltipSpec(el: {
-  getAttribute(name: string): string | null;
-}): TooltipSpec | null {
-  const label = (el.getAttribute("data-tooltip") || el.getAttribute("title") || "").trim();
+export function readTooltipSpec(el: TooltipSource): TooltipSpec | null {
+  const { tooltip, tooltipDesc, tooltipKeys, tooltipPlacement } = el.dataset;
+  const label = (tooltip || el.title || "").trim();
   if (!label) return null;
-  const description = el.getAttribute("data-tooltip-desc")?.trim() || undefined;
-  const keys = el
-    .getAttribute("data-tooltip-keys")
+  const keys = tooltipKeys
     ?.split("+")
     .map((k) => k.trim())
     .filter(Boolean);
-  const placement = el.getAttribute("data-tooltip-placement") as TooltipPlacement | null;
   return {
     label,
-    description,
+    description: tooltipDesc?.trim() || undefined,
     keys: keys?.length ? keys : undefined,
-    placement: placement && PLACEMENTS.includes(placement) ? placement : "bottom",
+    placement:
+      tooltipPlacement && PLACEMENTS.has(tooltipPlacement)
+        ? (tooltipPlacement as TooltipPlacement)
+        : "bottom",
   };
 }
 
