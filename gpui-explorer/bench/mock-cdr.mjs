@@ -244,6 +244,28 @@ function directoryRoute(path, get) {
   return idx !== undefined && hasDirectory(idx) ? [200, { _type: "FOLDER", name: { value: "Patient Record" } }] : [404, { error: "Not Found" }];
 }
 
+// Server-side STORED_QUERY definitions: GET /definition/query[/{name}[/{version}]] and POST /query/{name}[/{version}].
+const STORED = [
+  { name: "org.example::ehrs_by_subject", version: "1.0.0", type: "aql", saved_time: "2026-03-01T09:00:00Z", q: "SELECT e/ehr_id/value AS ehr_id, e/time_created/value AS created\nFROM EHR e\nWHERE e/ehr_status/subject/external_ref/id/value = $subject\nLIMIT $limit" },
+  { name: "org.example::recent_ehrs", version: "2.1.0", type: "aql", saved_time: "2026-05-12T14:30:00Z", q: "SELECT e/ehr_id/value AS ehr_id, e/system_id/value AS system_id\nFROM EHR e\nLIMIT 5" },
+];
+function storedRoutes(req, path, body) {
+  const dm = new RegExp(`^${R}/definition/query(?:/([^/]+)(?:/([^/]+))?)?$`).exec(path);
+  if (dm && req.method === "GET") {
+    if (!dm[1]) return [200, STORED.map(({ q, ...rest }) => rest)];
+    const hit = STORED.find((s) => s.name === decodeURIComponent(dm[1]) && (!dm[2] || s.version === dm[2]));
+    return hit ? [200, hit] : [404, { error: "no such stored query" }];
+  }
+  const qm = new RegExp(`^${R}/query/([^/]+)(?:/([^/]+))?$`).exec(path);
+  if (!qm || qm[1] === "aql" || req.method !== "POST") return undefined;
+  const hit = STORED.find((s) => s.name === decodeURIComponent(qm[1]) && (!qm[2] || s.version === qm[2]));
+  if (!hit) return [404, { error: "no such stored query" }];
+  const params = JSON.parse(body || "{}").query_parameters ?? {};
+  const missing = [...hit.q.matchAll(/\$([a-z_]+)/g)].map((m) => m[1]).filter((n) => !(n in params));
+  if (missing.length) return [400, { error: "Bad Request", message: `Missing query parameter(s): ${missing.join(", ")}` }];
+  return aql(hit.q.replace(/\$limit/, params.limit ?? "50"));
+}
+
 function route(req, path, body) {
   const alt = altFormats(path);
   if (alt) return alt;
@@ -258,6 +280,8 @@ function route(req, path, body) {
   if (cm && get) return [200, /flat/.test(req.headers.accept || "") ? COMPOSITION_FLAT : compositionJson(cm[2])];
   const written = writeRoutes(req, path, get, cm);
   if (written) return written;
+  const stored = storedRoutes(req, path, body);
+  if (stored) return stored;
   if (path === `${R}/query/aql` && req.method === "POST") return aql(JSON.parse(body).q);
   return [404, { error: "Not Found", path }];
 }

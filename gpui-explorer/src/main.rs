@@ -30,6 +30,8 @@ mod paths;
 mod net;
 mod profiles;
 mod search;
+mod stored;
+mod stored_view;
 mod filters;
 mod aql_syntax;
 mod editor;
@@ -1022,22 +1024,27 @@ impl Explorer {
             match res {
                 Ok(o) => {
                     this.analytics.track("aql_run", Some(json!({ "mode": "server", "rows": o.rows.len() })));
-                    let ncols = o.columns.len();
-                    let cells: Vec<SharedString> = o
-                        .rows
-                        .into_iter()
-                        .flat_map(|mut r| {
-                            r.resize(ncols, String::new());
-                            r.into_iter().map(SharedString::from)
-                        })
-                        .collect();
-                    let columns = o.columns.into_iter().map(SharedString::from).collect();
-                    this.table = Some(AqlTable::new(columns, cells, t.elapsed().as_secs_f64() * 1000.0));
-                    this.run_clicked_at = Some(t);
+                    this.show_aql_out(o, t);
                 }
                 Err(e) => this.error = Some(e.into()),
             }
         });
+    }
+
+    /// Put an executed query's result on screen (ad-hoc and stored queries share this).
+    fn show_aql_out(&mut self, o: net::AqlOut, t: Instant) {
+        let ncols = o.columns.len();
+        let cells: Vec<SharedString> = o
+            .rows
+            .into_iter()
+            .flat_map(|mut r| {
+                r.resize(ncols, String::new());
+                r.into_iter().map(SharedString::from)
+            })
+            .collect();
+        let columns = o.columns.into_iter().map(SharedString::from).collect();
+        self.table = Some(AqlTable::new(columns, cells, t.elapsed().as_secs_f64() * 1000.0));
+        self.run_clicked_at = Some(t);
     }
 
     fn run_query_demo(&mut self) {
@@ -1271,6 +1278,7 @@ impl Explorer {
                 // Drop everything still in flight for the previous server.
                 self.server_epoch += 1;
                 self.aql_req += 1;
+                self.reset_stored();
                 self.tmpl_req += 1;
                 self.list_req += 1;
                 self.aql_loading = false;

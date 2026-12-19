@@ -8,7 +8,7 @@ A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port 
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
 real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
-directory/contributions/EHR status, composition create/edit, template upload, server-side stored queries,
+directory/contributions/EHR status, composition create/edit, template upload,
 the Terminology view, tours, What's New and the in-app updater.
 
 ```bash
@@ -236,6 +236,13 @@ Compared with the Tauri app's views and commands, these were missing and are now
   again with the rest. *History* lists this session's last 10 searches typed in the box (in memory, newest first, like Tauri); a
   click runs one again.
 
+* **AQL Runner: server-side stored queries.** *Stored (n)* lists the CDR's STORED_QUERY definitions (`GET /definition/query`, a bare
+  array or `{ "queries": [...] }`); a click loads the definition (`GET /definition/query/{name}[/{version}]`, first entry if the server
+  returns a version list), shows its AQL read-only and one input per `$param`, and *Execute* posts
+  `POST /query/{name}[/{version}]` with `{ "query_parameters": { ... } }` (blank parameters are not sent). The result goes into the
+  same grid as an ad-hoc query, so CSV/JSON export and Copy work. Pure parsing, `$param` detection and URL building are in
+  `stored.rs` (unit-tested); tried only against `bench/mock-cdr.mjs` (two stored queries added).
+
 * **Templates: delete, retire, unretire.** Buttons in the template header with an inline confirmation, shown only where the server type
   supports them (same routing as the Tauri `delete_target`/`retire_target`, with the profile's admin credentials, falling back to the normal ones):
   delete on EHRBase (`DELETE {server root}/rest/admin/template/{id}`), FerroEHR (`{api root}/admin/template/{id}`) and Better
@@ -285,11 +292,12 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![EHR filters form](screenshots/gpui-ehr-filters-form.png)
 ![EHR filter chips](screenshots/gpui-ehr-filters-chips.png)
 ![EHR search history](screenshots/gpui-ehr-search-history.png)
+![Stored query parameters](screenshots/gpui-stored-query-params.png)
+![Stored query result](screenshots/gpui-stored-query-result.png)
 
 ### Not ported (still missing vs. the Tauri app)
 
 Composition create/edit form and validation, contribution viewer;
 EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; template upload;
-server-side stored queries and query parameters;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.
