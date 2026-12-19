@@ -500,7 +500,7 @@ impl Explorer {
                 this.x.restoring = None;
             }
             match res {
-                Ok(new_uid) if this.comp_req == req => {
+                Ok(new_uid) if this.comp_req == req && this.view == View::Composition => {
                     this.notify_ok("Composition restored");
                     this.reopen_composition_as(new_uid, cx);
                 }
