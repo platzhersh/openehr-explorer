@@ -144,19 +144,42 @@ impl Explorer {
         }
     }
 
+    /// Wordmark when expanded; on the rail the logo mark, which (as in the Tauri app) expands the sidebar when clicked.
+    fn sidebar_head(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        if !self.x.rail {
+            return div().px_4().py_4().flex().text_size(px(17.)).font_weight(FontWeight::BOLD).text_color(rgb(PRIMARY)).child("openEHR Explorer").into_any_element();
+        }
+        let mark = div()
+            .id("logo-toggle")
+            .size(px(36.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(8.))
+            .bg(rgb(BG))
+            .cursor_pointer()
+            .hover(|s| s.bg(rgb(SURFACE_HOVER)))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.toggle_sidebar();
+                cx.notify();
+            }))
+            .tooltip(rail_tip("openEHR Explorer · expand sidebar"))
+            .child(icons::icon("logo", px(26.), PRIMARY));
+        div().py_3().flex().justify_center().child(mark).into_any_element()
+    }
+
     pub(crate) fn sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let rail = self.x.rail;
         let mut nav = div().flex().flex_col().gap_1().px_3().pb_3();
         for (view, label, icon) in NAV {
             nav = nav.child(self.nav_item(label, icon, view, cx));
         }
-        let logo = if rail { "oE" } else { "openEHR Explorer" };
         let footer = div()
             .flex()
             .flex_col()
             .child(div().px_3().pb_1().flex().flex_col().gap_1().child(self.nav_item("Settings", "settings", View::Settings, cx)).child(self.collapse_toggle(cx)))
             .child(self.sidebar_status());
-        let head = div().px_4().py_4().flex().when_rail(rail).text_size(px(17.)).font_weight(FontWeight::BOLD).text_color(rgb(PRIMARY)).child(logo);
+        let head = self.sidebar_head(cx);
         div()
             .w(px(if rail { RAIL } else { WIDE }))
             .h_full()
@@ -169,15 +192,5 @@ impl Explorer {
             .border_color(rgb(BORDER))
             .child(div().flex().flex_col().child(head).child(div().px_3().pb_3().child(self.palette_trigger(cx))).child(nav))
             .child(footer)
-    }
-}
-
-trait RailExt {
-    fn when_rail(self, rail: bool) -> Self;
-}
-
-impl RailExt for Div {
-    fn when_rail(self, rail: bool) -> Self {
-        if rail { self.justify_center().px_0() } else { self }
     }
 }

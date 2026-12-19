@@ -540,7 +540,8 @@ fn btn<F>(id: impl Into<ElementId>, label: impl Into<SharedString>, accent: bool
 where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    btn_with(id, None, label, accent, on_click)
+    let label = label.into();
+    btn_with(id, icons::icon_for_label(&label), label, accent, on_click)
 }
 
 /// A button with a leading icon (see `icons.rs`).
@@ -569,7 +570,11 @@ where
         .text_color(rgb(if accent { BG } else { TEXT2 }))
         .bg(rgb(if accent { PRIMARY } else { SURFACE_HOVER }))
         .hover(|s| s.opacity(0.85))
-        .on_click(on_click)
+        // Buttons sit inside clickable tiles (server profiles); a click on the button must not also click the tile.
+        .on_click(move |ev, window, cx| {
+            on_click(ev, window, cx);
+            cx.stop_propagation();
+        })
         .children(icon.map(|i| icons::icon(i, px(14.), if accent { BG } else { TEXT2 })))
         .child(label.into())
 }
@@ -1545,6 +1550,11 @@ impl Explorer {
             .child(Self::form_buttons(form, cx))
     }
 
+    /// A small status tag with a leading icon, e.g. the "default" star or the "active" check on a profile tile.
+    fn tag_with_icon(icon: &'static str, text: &'static str, colour: u32) -> Div {
+        div().flex().items_center().gap_1().text_size(px(11.)).text_color(rgb(colour)).child(icons::icon(icon, px(12.), colour)).child(text)
+    }
+
     fn card_header(p: &profiles::StoredProfile, active: bool) -> Div {
         div()
             .flex()
@@ -1555,8 +1565,8 @@ impl Explorer {
                 div()
                     .flex()
                     .gap_2()
-                    .children(p.is_default.then(|| div().text_size(px(11.)).text_color(rgb(0xffd93d)).child("★ default")))
-                    .children(active.then(|| div().text_size(px(11.)).text_color(rgb(PRIMARY)).child("● active")))
+                    .children(p.is_default.then(|| Self::tag_with_icon("star-filled", "default", 0xffd93d)))
+                    .children(active.then(|| Self::tag_with_icon("check", "active", PRIMARY)))
                     .child(div().text_size(px(11.)).font_family(MONO).text_color(rgb(MUTED)).child(p.server_type.as_str())),
             )
     }
@@ -1605,14 +1615,16 @@ impl Explorer {
         })
     }
 
-    fn profile_card(&self, p: &profiles::StoredProfile, cx: &mut Context<Self>) -> Div {
+    fn profile_card(&self, p: &profiles::StoredProfile, cx: &mut Context<Self>) -> Stateful<Div> {
         let active = self.active_profile.as_deref() == Some(p.id.as_str());
         let auth = match &p.auth_method {
             profiles::StoredAuthMethod::None => "no auth".to_string(),
             profiles::StoredAuthMethod::Basic { username } => format!("basic · {username}"),
             profiles::StoredAuthMethod::Bearer => "bearer".to_string(),
         };
+        let id = p.id.clone();
         div()
+            .id(SharedString::from(format!("profile-{id}")))
             .p_3()
             .rounded(px(6.))
             .bg(rgb(SURFACE))
@@ -1621,6 +1633,13 @@ impl Explorer {
             .flex()
             .flex_col()
             .gap_2()
+            // Clicking a tile makes it the active server (the buttons inside stop their own clicks from reaching it).
+            .when(!active, |tile| {
+                tile.cursor_pointer().hover(|s| s.bg(rgb(SURFACE_HOVER)).border_color(rgb(PRIMARY))).on_click(cx.listener(move |this, _, _, cx| {
+                    this.use_profile(&id, cx);
+                    cx.notify();
+                }))
+            })
             .child(Self::card_header(p, active))
             .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(TEXT2)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(p.base_url.clone()))
             .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(auth))
@@ -2018,7 +2037,7 @@ impl Explorer {
     }
 
     fn back_to_ehrs(cx: &mut Context<Self>) -> Stateful<Div> {
-        btn("back-ehrs", "← EHR Browser", false, cx.listener(|this, _, _, cx| {
+        ibtn("back-ehrs", "arrow-left", "EHR Browser", false, cx.listener(|this, _, _, cx| {
             this.view = View::Ehrs;
             cx.notify();
         }))
@@ -2639,7 +2658,7 @@ impl Explorer {
     }
 
     /// A stat card that links to the view it counts (as in the Tauri dashboard).
-    fn stat_card(label: &'static str, value: String, target: View, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn stat_card(label: &'static str, icon: &'static str, value: String, target: View, cx: &mut Context<Self>) -> Stateful<Div> {
         div()
             .id(SharedString::from(format!("stat-{label}")))
             .flex_1()
@@ -2649,7 +2668,8 @@ impl Explorer {
             .border_1()
             .border_color(rgb(BORDER))
             .flex()
-            .flex_col()
+            .items_center()
+            .justify_between()
             .gap_1()
             .cursor_pointer()
             .hover(|s| s.bg(rgb(SURFACE_HOVER)).border_color(rgb(PRIMARY)))
@@ -2657,8 +2677,16 @@ impl Explorer {
                 this.view = target;
                 cx.notify();
             }))
-            .child(div().text_size(px(30.)).font_weight(FontWeight::BOLD).text_color(rgb(PRIMARY)).child(value))
-            .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(label))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(div().text_size(px(30.)).font_weight(FontWeight::BOLD).text_color(rgb(PRIMARY)).child(value))
+                    .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(label)),
+            )
+            // The Tauri dashboard's 40px tinted tile (rgba(100, 255, 218, 0.12)).
+            .child(div().size(px(40.)).flex_none().flex().items_center().justify_center().rounded(px(8.)).bg(gpui::rgba(0x64ffda1f)).child(icons::icon(icon, px(20.), PRIMARY)))
     }
 
     /// Shown instead of live data when no profile is active: send the user to Servers.
@@ -2714,7 +2742,7 @@ impl Explorer {
                 this.view = View::Servers;
                 cx.notify();
             }))
-            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child("Connected Server"))
+            .child(div().flex().items_center().gap_2().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(icons::icon("server", px(16.), PRIMARY)).child("Connected Server"))
             .child(row("Name", text(self.server_name.as_ref().map(|n| n.to_string()).unwrap_or_else(|| "(from --server)".to_string()))))
             .child(row("URL", div().text_size(px(13.)).font_family(MONO).text_color(rgb(TEXT)).child(url)))
             .child(row("Type", div().text_size(px(11.)).font_family(MONO).text_color(rgb(MUTED)).child(stype)))
@@ -2738,9 +2766,9 @@ impl Explorer {
                 div()
                     .flex()
                     .gap_4()
-                    .child(Self::stat_card("EHRs", ehr_count, View::Ehrs, cx))
-                    .child(Self::stat_card("Compositions", comps, View::Ehrs, cx))
-                    .child(Self::stat_card("Templates", tpl_count, View::Templates, cx)),
+                    .child(Self::stat_card("EHRs", "database", ehr_count, View::Ehrs, cx))
+                    .child(Self::stat_card("Compositions", "document", comps, View::Ehrs, cx))
+                    .child(Self::stat_card("Templates", "template", tpl_count, View::Templates, cx)),
             )
             .children((!demo).then(|| self.server_card(cx)))
     }
@@ -3008,6 +3036,7 @@ impl Explorer {
             .h(px(34.))
             .flex()
             .items_center()
+            .gap_2()
             .rounded(px(6.))
             .cursor_pointer()
             .bg(rgb(PRIMARY))
@@ -3018,6 +3047,7 @@ impl Explorer {
                 this.run_from_editor(cx);
                 cx.notify();
             }))
+            .child(icons::icon("play", px(14.), BG))
             .child(if self.aql_loading { "Running…" } else { "Run (Ctrl+Enter)" });
         let format_btn = btn("format-aql", "Format", false, cx.listener(|this, _, _, cx| {
             this.format_query();
