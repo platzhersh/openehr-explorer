@@ -493,11 +493,18 @@ impl Explorer {
         }
         self.x.restoring = Some(req);
         self.x.comp_state_err = None;
+        // The listed row that holds the superseded uid; matched by uid so it still resolves if the user navigated away.
+        let old_uid = self.comp_sel.and_then(|i| self.comps.get(i)).map(|c| c.uid.clone());
         self.analytics.track("composition_restored", None);
         self.spawn_net(cx, async move { server.restore_composition(&state.latest_uid).await }, move |this, res, cx| {
             // Only the restore that owns the flag may clear it (a newer restore for another composition keeps its own).
             if this.x.restoring == Some(req) {
                 this.x.restoring = None;
+            }
+            if let (Ok(new_uid), Some(old)) = (&res, &old_uid) {
+                if let Some(row) = this.comps.iter_mut().find(|c| &c.uid == old) {
+                    row.uid = new_uid.clone().into();
+                }
             }
             match res {
                 Ok(new_uid) if this.comp_req == req && this.view == View::Composition => {
