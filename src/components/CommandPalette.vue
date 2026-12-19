@@ -441,6 +441,14 @@ function onKeydown(e: KeyboardEvent) {
   border-bottom-color: var(--color-primary);
 }
 
+/* Forced-colors mode swaps border colours for one system colour, so add a shape change. */
+@media (forced-colors: active) {
+  .palette-input-row:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .palette-chip {
   flex-shrink: 0;
   font-size: 12px;
