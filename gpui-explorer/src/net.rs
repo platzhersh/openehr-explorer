@@ -129,6 +129,13 @@ pub struct Counts {
     pub templates: u64,
 }
 
+/// The reconstructed contribution list of an EHR plus what could not be loaded.
+#[derive(Debug, Clone)]
+pub struct ContributionsLoad {
+    pub rows: Vec<crate::contributions::Row>,
+    pub warning: Option<String>,
+}
+
 /// One entry of a composition's revision history.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VersionRow {
@@ -918,6 +925,97 @@ impl Profile {
         let url = format!("{}/ehr/{}/versioned_ehr_status/revision_history", self.api_root(), ehr_id);
         let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
         Ok(parse_versions(&v))
+    }
+
+    // ---- contributions (reconstructed from revision histories, see `contributions.rs`) ---------------
+
+    /// `GET /ehr/{ehr}/versioned_directory/revision_history` (a CDR without a directory answers 404).
+    pub async fn directory_versions(&self, ehr_id: &str) -> Result<Vec<VersionRow>, String> {
+        self.composition_url(ehr_id, "x")?;
+        let url = format!("{}/ehr/{}/versioned_directory/revision_history", self.api_root(), ehr_id);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(parse_versions(&v))
+    }
+
+    /// The CONTRIBUTION a version was committed in: `GET …/version/{uid}` and its `contribution.id.value` (`None` = not reported).
+    pub async fn version_contribution(&self, ehr_id: &str, source: crate::contributions::Source, version_id: &str) -> Result<Option<String>, String> {
+        use crate::contributions::Source;
+        self.composition_url(ehr_id, version_id)?;
+        let root = self.api_root();
+        let url = match source {
+            Source::EhrStatus => format!("{root}/ehr/{ehr_id}/versioned_ehr_status/version/{version_id}"),
+            Source::Directory => format!("{root}/ehr/{ehr_id}/versioned_directory/version/{version_id}"),
+            Source::Composition => format!("{root}/ehr/{ehr_id}/versioned_composition/{}/version/{version_id}", versioned_object_uid(version_id)),
+        };
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::contributions::version_contribution_uid(&v))
+    }
+
+    /// `GET /ehr/{ehr}/contribution/{uid}`.
+    pub async fn contribution(&self, ehr_id: &str, uid: &str) -> Result<crate::contributions::Detail, String> {
+        self.composition_url(ehr_id, uid)?;
+        let url = format!("{}/ehr/{}/contribution/{}", self.api_root(), ehr_id, uid);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::contributions::parse_contribution(&v))
+    }
+
+    /// Rebuilds the EHR's contribution list. Each revision history is fetched on its own (one failing only costs its own
+    /// versions, reported in `warning`); versions are resolved to their contribution at most `RESOLVE_CONCURRENCY` at a time.
+    /// `compositions` = (composition uid, label to show).
+    pub async fn contributions(&self, ehr_id: &str, compositions: Vec<(String, String)>) -> Result<ContributionsLoad, String> {
+        use crate::contributions::{Component, Source, Sourced};
+        const RESOLVE_CONCURRENCY: usize = 8;
+        type History = tokio::task::JoinHandle<Result<Vec<VersionRow>, String>>;
+        let mut sources: Vec<(String, Source, Option<String>, History)> = Vec::new();
+        let (me, id) = (self.clone(), ehr_id.to_string());
+        sources.push(("EHR_STATUS".into(), Source::EhrStatus, None, tokio::spawn(async move { me.ehr_status_versions(&id).await })));
+        let (me, id) = (self.clone(), ehr_id.to_string());
+        sources.push(("DIRECTORY".into(), Source::Directory, None, tokio::spawn(async move { me.directory_versions(&id).await })));
+        for (uid, label) in compositions {
+            let (me, id) = (self.clone(), ehr_id.to_string());
+            sources.push((format!("Composition: {label}"), Source::Composition, Some(label), tokio::spawn(async move { me.composition_versions(&id, &uid).await })));
+        }
+        let total = sources.len();
+        let mut versions: Vec<Sourced> = Vec::new();
+        let mut failed: Vec<String> = Vec::new();
+        for (label, source, detail, handle) in sources {
+            match handle.await.map_err(|e| e.to_string()).and_then(|r| r) {
+                Ok(rows) => versions.extend(rows.into_iter().map(|r| Sourced {
+                    component: Component { source, detail: detail.clone(), version_id: r.version_id },
+                    change_type: r.change_type,
+                    committer: r.committer,
+                    time_committed: r.time_committed,
+                })),
+                Err(_) => failed.push(label),
+            }
+        }
+        if failed.len() == total {
+            return Err("Failed to load revision history for this EHR.".to_string());
+        }
+        let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(RESOLVE_CONCURRENCY));
+        let tasks: Vec<_> = versions
+            .iter()
+            .map(|sv| {
+                let (me, gate, id, c) = (self.clone(), gate.clone(), ehr_id.to_string(), sv.component.clone());
+                tokio::spawn(async move {
+                    let _permit = gate.acquire().await.ok()?;
+                    me.version_contribution(&id, c.source, &c.version_id).await.ok().flatten()
+                })
+            })
+            .collect();
+        let mut entries = Vec::with_capacity(versions.len());
+        for (sv, task) in versions.into_iter().zip(tasks) {
+            entries.push((sv, task.await.ok().flatten()));
+        }
+        let unresolved = entries.iter().filter(|(_, u)| u.is_none()).count();
+        let mut warnings = Vec::new();
+        if !failed.is_empty() {
+            warnings.push(format!("Some sources failed to load and are missing from this list: {}.", failed.join(", ")));
+        }
+        if unresolved > 0 {
+            warnings.push(format!("{unresolved} version(s) could not be matched to a contribution and are shown individually."));
+        }
+        Ok(ContributionsLoad { rows: crate::contributions::group(entries), warning: (!warnings.is_empty()).then(|| warnings.join(" ")) })
     }
 
     /// `DELETE /ehr/{ehr}/composition/{uid}` with the uid exactly as listed (like the Tauri backend).

@@ -72,6 +72,8 @@ pub struct State {
     pub confirm_tpl: Option<(TplAction, String)>,
     pub saved: Vec<saved_queries::SavedQuery>,
     pub saved_open: bool,
+    /// Reconstructed contributions of the selected EHR (see `contrib_view.rs`).
+    pub contrib: crate::contrib_view::ContribUi,
     pub save_name: Option<Field>,
     /// Bottom-right notice: (message, is_error).
     pub toast: Option<(SharedString, bool)>,
@@ -139,6 +141,7 @@ impl State {
             confirm_tpl: None,
             saved: saved_queries::load_from(&saved_queries::path()).unwrap_or_default(),
             saved_open: false,
+            contrib: Default::default(),
             save_name: None,
             toast: None,
             status: None,
@@ -438,6 +441,7 @@ impl Explorer {
     // ---- EHR status ---------------------------------------------------------------------------------
 
     pub fn reset_status(&mut self) {
+        self.reset_contrib();
         self.x.status = None;
         self.x.status_json.clear();
         self.x.status_err = None;
