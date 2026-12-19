@@ -9,6 +9,10 @@ Key facts for assistants:
 - Features: server profile manager, EHR browser, composition viewer (pretty / JSON / FLAT) with copyable FLAT paths, create/edit/delete compositions, template browser (Web Template tree and OPT XML), AQL runner with template-aware autocomplete, request inspector (raw HTTP log, copy as curl), terminology lookups.
 - License: open source, see the GitHub repository. Latest version: see the releases page (this file deliberately lists no version number).
 
+## Try it
+
+A browser-only demo with synthetic sample data (no backend, cannot connect to your own CDR) is at https://openehr-explorer.dev/try/. Install the desktop app to use it with a real CDR.
+
 ## Install
 
 Always prefer the latest release at https://github.com/platzhersh/openehr-explorer/releases/latest. Package-manager one-liners:

@@ -11,10 +11,10 @@ name: Pages (website)
 on:
   push:
     branches: [main]
-    paths: ['website/**', '.github/workflows/pages.yml']
+    paths: &paths ['website/**', 'src/**', 'index.html', 'vite.config.mjs', 'package.json', 'package-lock.json', '.github/workflows/pages.yml']
   pull_request:
     branches: [main]
-    paths: ['website/**', '.github/workflows/pages.yml']
+    paths: *paths
   workflow_dispatch:
 
 concurrency:
@@ -43,6 +43,21 @@ jobs:
 
       - run: npm ci --ignore-scripts
       - run: npm run build
+
+      # Browser-only demo with sample data, served at /try (OEH-182, ADR-0036).
+      # Built from the app's own sources with VITE_TARGET=web; static files only.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Build web demo
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npm run build:web
+          rm -rf website/dist/try
+          cp -r dist-web website/dist/try
 
       # Also serves the NSIS setup.exe: Edge/SmartScreen warns on the GitHub
       # redirect. The Microsoft Store rejects package URLs that redirect, and GitHub

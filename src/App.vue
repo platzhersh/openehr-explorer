@@ -32,6 +32,8 @@ import { useDeepLinkStore } from "./stores/deepLink";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import FeatureTourOverlay from "./components/FeatureTourOverlay.vue";
 import WhatsNewModal from "./components/WhatsNewModal.vue";
+import DemoBanner from "./components/DemoBanner.vue";
+import { IS_DEMO } from "./lib/demo";
 import KeyboardShortcutsDialog from "./components/KeyboardShortcutsDialog.vue";
 import { useShortcutsDialog } from "./composables/useShortcutsDialog";
 import { isEditableTarget } from "./lib/shortcuts";
@@ -547,7 +549,8 @@ watch(
       {{ railTip.text }}
     </div>
     <div class="app-content-area">
-      <UpdateNotification />
+      <DemoBanner v-if="IS_DEMO" />
+      <UpdateNotification v-if="!IS_DEMO" />
       <main id="main-content" class="app-main" tabindex="-1">
         <router-view />
       </main>

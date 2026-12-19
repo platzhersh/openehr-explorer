@@ -55,6 +55,8 @@ jobs:
       - run: ./node_modules/.bin/playwright install --with-deps chromium
       - run: npm run test
       - run: npm run build
+      - name: Build web demo
+        run: npm run build:web
 
       # Storybook (see ADR-0026) also renders website/'s Vue components
       # directly off disk via this project's own Vite/Vue plugin — it
