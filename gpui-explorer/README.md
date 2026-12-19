@@ -217,7 +217,9 @@ Compared with the Tauri app's views and commands, these were missing and are now
 * **Templates: OPT (XML) tab** (`Accept: application/xml`), pretty-printed and syntax-highlighted with the same XML highlighter as the Request Inspector.
 
 * **EHR: status view.** The EHR detail shows the current EHR_STATUS (`GET /ehr/{id}/ehr_status`; 404 = "no status", as in Tauri):
-  status UID, subject id/namespace, queryable/modifiable and archetype node, with a *JSON* toggle for the raw body.
+  status UID, subject id/namespace, queryable/modifiable and archetype node, with *Summary / JSON / History* tabs. *History* lists
+  `GET /ehr/{id}/versioned_ehr_status/revision_history`; clicking a version loads `GET /ehr/{id}/ehr_status/{version_uid}`
+  ("Viewing version …" with *Back to latest*).
 
 * **Composition: state banner + restore (Better Platform only).** Opening a composition on a `better_platform` profile asks
   `GET {server root}/rest/v1/composition/{versioned uid}/meta`; a *Deleted* and/or *Not latest version* banner offers **Restore**
@@ -235,6 +237,8 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![New EHR](screenshots/gpui-new-ehr.png)
 ![Template OPT](screenshots/gpui-template-opt.png)
 ![EHR status](screenshots/gpui-ehr-status-network.png)
+![EHR status history](screenshots/gpui-ehr-status-history.png)
+![EHR status old version](screenshots/gpui-ehr-status-old-version.png)
 ![Deleted composition](screenshots/gpui-composition-deleted-restore.png)
 ![Restored](screenshots/gpui-composition-restored.png)
 ![Not latest](screenshots/gpui-composition-not-latest.png)
@@ -242,7 +246,7 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ### Not ported (still missing vs. the Tauri app)
 
 Composition create/edit form and validation, contribution viewer;
-EHR status update and status version history (the current EHR_STATUS is shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload,
+EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload,
 delete, retire/unretire, tags, example composition and OPT metadata; server-side stored queries and query parameters;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.

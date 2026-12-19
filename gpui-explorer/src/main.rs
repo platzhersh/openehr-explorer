@@ -2824,6 +2824,7 @@ impl Explorer {
                 }
                 div()
                     .flex_1()
+                    .min_w_0()
                     .p_6()
                     .flex()
                     .flex_col()
