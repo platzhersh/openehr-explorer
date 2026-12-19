@@ -154,16 +154,28 @@ impl Explorer {
         if !self.x.stored_open {
             return None;
         }
-        let note = |t: &str, err: bool| div().p_3().text_size(px(12.)).text_color(rgb(if err { 0xff7b7b } else { MUTED })).child(t.to_string());
-        let mut list = div().id("stored-query-list").flex().flex_col().max_h(px(150.)).overflow_y_scroll().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE));
+        let list = self.stored_list(cx);
+        Some(div().flex().flex_col().gap_2().child(list).children(self.stored_panel(window, cx)))
+    }
+
+    /// The one-line state shown above (or instead of) the list.
+    fn stored_status_note(&self) -> Option<Div> {
         if self.server.is_none() {
-            list = list.child(note("Stored queries live on a server — pick one in Servers.", false));
-        } else if self.x.stored_loading {
-            list = list.child(note("Loading stored queries…", false));
-        } else if let Some(e) = &self.x.stored_err {
-            list = list.child(note(&format!("Could not load stored queries: {e}"), true));
-        } else if self.x.stored.is_empty() {
-            list = list.child(note("No stored queries on this server.", false));
+            return Some(note("Stored queries live on a server — pick one in Servers.", false));
+        }
+        if self.x.stored_loading {
+            return Some(note("Loading stored queries…", false));
+        }
+        if let Some(e) = &self.x.stored_err {
+            return Some(note(&format!("Could not load stored queries: {e}"), true));
+        }
+        self.x.stored.is_empty().then(|| note("No stored queries on this server.", false))
+    }
+
+    fn stored_list(&mut self, cx: &mut Context<Self>) -> super::Stateful<Div> {
+        let mut list = div().id("stored-query-list").flex().flex_col().max_h(px(150.)).overflow_y_scroll().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE));
+        if let Some(n) = self.stored_status_note() {
+            list = list.child(n);
         }
         let open = self.x.stored_sel.as_ref().map(|s| (s.name.clone(), s.version.clone()));
         for (i, s) in self.x.stored.iter().enumerate() {
@@ -189,60 +201,66 @@ impl Explorer {
                     .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(meta)),
             );
         }
-        let mut col = div().flex().flex_col().gap_2().child(list);
-        if let Some(sel) = self.x.stored_sel.as_ref() {
-            let mut panel = div()
+        list
+    }
+
+    /// The selected definition: AQL text, one input per parameter and the Execute button.
+    fn stored_panel(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
+        let sel = self.x.stored_sel.as_ref()?;
+        let mut panel = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(rgb(BORDER))
+            .bg(rgb(SURFACE))
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.stored_key(ev, window, cx)));
+        let title = format!("{}{}", sel.name, sel.version.as_ref().map(|v| format!("  v{v}")).unwrap_or_default());
+        panel = panel.child(
+            div()
                 .flex()
-                .flex_col()
-                .gap_2()
-                .p_3()
-                .rounded(px(6.))
-                .border_1()
-                .border_color(rgb(BORDER))
-                .bg(rgb(SURFACE))
-                .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.stored_key(ev, window, cx)));
-            let title = format!("{}{}", sel.name, sel.version.as_ref().map(|v| format!("  v{v}")).unwrap_or_default());
-            panel = panel.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(title))
-                    .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child("Read-only"))
-                    .child(div().flex_1())
-                    .child(btn("stored-close", "Close", false, cx.listener(|this, _, _, cx| {
-                        this.x.stored_sel = None;
-                        cx.notify();
-                    }))),
-            );
-            if sel.loading {
-                panel = panel.child(note("Loading definition…", false));
-            }
-            if let Some(e) = &sel.err {
-                panel = panel.child(note(&format!("Could not load the definition: {e}"), true));
-            }
-            if let Some(def) = &sel.def {
-                let q = def.q.clone().unwrap_or_else(|| "(the server returned no AQL text)".to_string());
-                panel = panel.child(div().id("stored-aql").max_h(px(110.)).overflow_y_scroll().p_2().rounded(px(4.)).bg(rgb(BG3)).font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)).children(q.lines().map(|l| div().child(if l.is_empty() { " ".to_string() } else { l.to_string() }))));
-                for (i, (name, f)) in sel.params.iter().enumerate() {
-                    panel = panel.child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_3()
-                            .child(div().w(px(150.)).font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT2)).child(format!("${name}")))
-                            .child(div().w(px(340.)).child(Self::input_box(f, ElementId::from(("stored-param", i)), window))),
-                    );
-                }
+                .items_center()
+                .gap_3()
+                .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(title))
+                .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child("Read-only"))
+                .child(div().flex_1())
+                .child(btn("stored-close", "Close", false, cx.listener(|this, _, _, cx| {
+                    this.x.stored_sel = None;
+                    cx.notify();
+                }))),
+        );
+        if sel.loading {
+            panel = panel.child(note("Loading definition…", false));
+        }
+        if let Some(e) = &sel.err {
+            panel = panel.child(note(&format!("Could not load the definition: {e}"), true));
+        }
+        if let Some(def) = &sel.def {
+            let q = def.q.clone().unwrap_or_else(|| "(the server returned no AQL text)".to_string());
+            panel = panel.child(div().id("stored-aql").max_h(px(110.)).overflow_y_scroll().p_2().rounded(px(4.)).bg(rgb(BG3)).font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)).children(q.lines().map(|l| div().child(if l.is_empty() { " ".to_string() } else { l.to_string() }))));
+            for (i, (name, f)) in sel.params.iter().enumerate() {
                 panel = panel.child(
-                    div().flex().items_center().gap_3().child(btn("stored-run", if self.aql_loading { "Running…" } else { "Execute" }, true, cx.listener(|this, _, _, cx| {
-                        this.run_stored(cx);
-                        cx.notify();
-                    }))).child(div().text_size(px(12.)).text_color(rgb(MUTED)).child("Blank parameters are not sent · Enter executes · Esc closes")),
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .child(div().w(px(150.)).font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT2)).child(format!("${name}")))
+                        .child(div().w(px(340.)).child(Self::input_box(f, ElementId::from(("stored-param", i)), window))),
                 );
             }
-            col = col.child(panel);
+            panel = panel.child(
+                div().flex().items_center().gap_3().child(btn("stored-run", if self.aql_loading { "Running…" } else { "Execute" }, true, cx.listener(|this, _, _, cx| {
+                    this.run_stored(cx);
+                    cx.notify();
+                }))).child(div().text_size(px(12.)).text_color(rgb(MUTED)).child("Blank parameters are not sent · Enter executes · Esc closes")),
+            );
         }
-        Some(col)
+        Some(panel)
     }
+}
+
+fn note(t: &str, err: bool) -> Div {
+    div().p_3().text_size(px(12.)).text_color(rgb(if err { 0xff7b7b } else { MUTED })).child(t.to_string())
 }
