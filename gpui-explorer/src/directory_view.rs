@@ -4,7 +4,7 @@
 //! overwritten. The model and wire conversion are in `directory.rs`.
 
 use super::{
-    btn, is_inspector_shortcut, px, rgb, Context, Div, ElementId, Explorer, Field, FluentBuilder, FontWeight, InteractiveElement, KeyDownEvent, ParentElement, SharedString,
+    btn, ibtn, is_inspector_shortcut, px, rgb, Context, Div, ElementId, Explorer, Field, FluentBuilder, FontWeight, InteractiveElement, KeyDownEvent, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, Window, div, BORDER, MONO, MUTED, PRIMARY, SURFACE, SURFACE_HOVER, TEXT, TEXT2,
 };
 use crate::directory::{self, Folder, Item, Kind};
@@ -305,7 +305,7 @@ impl Explorer {
                     cx.notify();
                 })));
         }
-        row.child(btn("dir-edit", "Edit directory", false, cx.listener(|this, _, window, cx| {
+        row.child(ibtn("dir-edit", "pencil", "Edit directory", false, cx.listener(|this, _, window, cx| {
             this.open_directory_form(false, window, cx);
             cx.notify();
         })))

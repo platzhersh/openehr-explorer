@@ -3,7 +3,7 @@
 //! unit-tested; the rest is GPUI glue.
 
 use super::{
-    btn, is_inspector_shortcut, px, rgb, uniform_list, ClipboardItem, Context, Div, ElementId, Explorer, Field, FontWeight, InteractiveElement, KeyDownEvent, ParentElement, Range,
+    ibtn, is_inspector_shortcut, px, rgb, uniform_list, ClipboardItem, Context, Div, ElementId, Explorer, Field, FontWeight, InteractiveElement, KeyDownEvent, ParentElement, Range,
     SharedString, StatefulInteractiveElement, Styled, UniformListScrollHandle, Window, div, BORDER, MONO, MUTED, PRIMARY, SURFACE, TEXT, TEXT2,
 };
 use serde_json::Value;
@@ -146,7 +146,7 @@ impl Explorer {
     }
 
     pub fn paths_button(&self, cx: &mut Context<Self>) -> impl gpui::IntoElement {
-        btn("comp-paths", if self.x.paths.open { "Hide paths" } else { "Show paths" }, self.x.paths.open, cx.listener(|this, _, _, cx| {
+        ibtn("comp-paths", "paths", if self.x.paths.open { "Hide paths" } else { "Show paths" }, self.x.paths.open, cx.listener(|this, _, _, cx| {
             this.toggle_paths(cx);
             cx.notify();
         }))
