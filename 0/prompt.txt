@@ -1,0 +1,1 @@
+xcode-select: error: invalid developer directory '/Applications/Xcode.app/Contents/Developer'
