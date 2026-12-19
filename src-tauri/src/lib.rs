@@ -2,6 +2,7 @@ mod commands;
 pub mod crash_report;
 pub mod credentials;
 pub mod inspector;
+pub mod mcp;
 pub mod paths;
 pub mod settings;
 
@@ -248,6 +249,7 @@ pub fn run() {
                 .build(),
         )
         .manage(terminology::TerminologyCache::default())
+        .manage(mcp::McpState::default())
         .setup(|app| {
             install_update_check_menu_item(app)?;
 
@@ -267,6 +269,15 @@ pub fn run() {
             if let Err(e) = app.deep_link().register_all() {
                 // Not fatal: the app works without the scheme registered.
                 eprintln!("could not register the openehr-explorer:// scheme: {e}");
+            }
+
+            // Optional local MCP server (OEH-189): off unless the user enabled it.
+            let mcp_settings = settings::load_settings();
+            if mcp_settings.mcp_enabled {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    mcp::apply(&handle, true, mcp_settings.mcp_port).await;
+                });
             }
 
             app.on_menu_event(|app_handle, event| {
@@ -359,6 +370,10 @@ pub fn run() {
             terminology::test_subsumption,
             tx_registry::list_tx_servers,
             tx_registry::test_tx_server,
+            // MCP server
+            mcp::get_mcp_status,
+            mcp::get_mcp_token,
+            mcp::regenerate_mcp_token,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

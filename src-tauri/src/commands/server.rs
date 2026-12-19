@@ -281,6 +281,12 @@ fn cred_manager() -> &'static CredentialManager {
     })
 }
 
+/// The shared credential manager, for modules that keep their own secrets
+/// (the MCP access token).
+pub fn credential_manager() -> &'static CredentialManager {
+    cred_manager()
+}
+
 /// Extract secrets from an AuthMethod and store them in the credential manager.
 /// If a secret value is empty, the existing secret (if any) is preserved.
 fn store_auth_secrets(
