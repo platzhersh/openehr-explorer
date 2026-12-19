@@ -3113,12 +3113,16 @@ impl Render for Explorer {
         let root = div()
             .id("root")
             .track_focus(&self.root_focus)
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                let shortcut = shortcuts::classify(&ev.keystroke);
-                if this.x.palette.is_some() && shortcut.is_none() {
-                    this.palette_key(ev, window, cx);
-                } else if let Some(s) = shortcut {
+            // Global shortcuts run in the capture phase so focused fields (which stop propagation) cannot swallow them.
+            .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                if let Some(s) = shortcuts::classify(&ev.keystroke) {
                     this.run_shortcut(s, window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                if this.x.palette.is_some() {
+                    this.palette_key(ev, window, cx);
                 }
             }))
             .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
