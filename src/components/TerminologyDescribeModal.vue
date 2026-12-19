@@ -141,7 +141,7 @@ useModalDialog(dialogRef);
       <button
         type="button"
         class="close-btn"
-        aria-label="Close"
+        aria-label="Close dialog"
         data-tooltip="Close"
         @click="handleClose"
       >
