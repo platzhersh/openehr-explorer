@@ -66,28 +66,33 @@ impl Explorer {
         let row = &self.x.tree.rows[i];
         let base = div().id(("tree-row", i)).flex().items_center().gap_2().h(px(24.)).pl(px(12. + row.depth as f32 * 16.)).whitespace_nowrap().text_size(px(12.)).font_family(MONO);
         match &row.kind {
-            Kind::Branch { open, count, tag } => {
-                let path = row.path.clone();
-                base.cursor_pointer().hover(|s| s.bg(rgb(SURFACE_HOVER)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.tree_toggle(&path);
-                        cx.notify();
-                    }))
-                    .child(crate::directory_view::toggle_mark(*open))
-                    .child(div().text_color(rgb(TEXT)).font_weight(FontWeight::SEMIBOLD).child(row.label.clone()))
-                    .child(div().text_color(rgb(MUTED)).child(count.to_string()))
-                    .when(!tag.is_empty(), |d| d.child(div().text_color(rgb(PRIMARY)).child(tag.clone())))
-            }
-            Kind::Leaf { text, kind } => {
-                let colour = match kind {
-                    Leaf::Str => 0x9ece6a,
-                    Leaf::Num => 0xe0af68,
-                    Leaf::Lit => 0xbb9af7,
-                };
-                base.child(div().w(px(12.)))
-                    .child(div().text_color(rgb(TEXT2)).child(format!("{}:", row.label)))
-                    .child(div().text_color(rgb(colour)).child(text.clone()))
-            }
+            Kind::Branch { open, count, tag } => self.tree_branch(base, row, (*open, *count, tag), cx),
+            Kind::Leaf { text, kind } => base
+                .child(div().w(px(12.)))
+                .child(div().text_color(rgb(TEXT2)).child(format!("{}:", row.label)))
+                .child(div().text_color(rgb(leaf_colour(*kind))).child(text.clone())),
         }
+    }
+
+    fn tree_branch(&self, base: gpui::Stateful<Div>, row: &Row, (open, count, tag): (bool, usize, &String), cx: &mut Context<Self>) -> gpui::Stateful<Div> {
+        let path = row.path.clone();
+        base.cursor_pointer()
+            .hover(|s| s.bg(rgb(SURFACE_HOVER)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.tree_toggle(&path);
+                cx.notify();
+            }))
+            .child(crate::directory_view::toggle_mark(open))
+            .child(div().text_color(rgb(TEXT)).font_weight(FontWeight::SEMIBOLD).child(row.label.clone()))
+            .child(div().text_color(rgb(MUTED)).child(count.to_string()))
+            .when(!tag.is_empty(), |d| d.child(div().text_color(rgb(PRIMARY)).child(tag.clone())))
+    }
+}
+
+fn leaf_colour(kind: Leaf) -> u32 {
+    match kind {
+        Leaf::Str => 0x9ece6a,
+        Leaf::Num => 0xe0af68,
+        Leaf::Lit => 0xbb9af7,
     }
 }

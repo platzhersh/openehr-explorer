@@ -27,9 +27,9 @@ pub struct Row {
 
 /// The rows to show. Everything is open except the paths in `closed`.
 pub fn rows(root: &Value, closed: &HashSet<String>) -> Vec<Row> {
-    let mut out = Vec::new();
-    walk(root, "", "composition".to_string(), 0, closed, &mut out);
-    out
+    let mut w = Walk { closed, out: Vec::new() };
+    w.node(root, "", "composition".to_string(), 0);
+    w.out
 }
 
 /// Every branch path, so "Collapse all" can close the lot.
@@ -60,17 +60,24 @@ fn children(v: &Value) -> Vec<(String, &Value)> {
     }
 }
 
-fn walk(v: &Value, path: &str, label: String, depth: usize, closed: &HashSet<String>, out: &mut Vec<Row>) {
-    let kids = children(v);
-    if !matches!(v, Value::Object(_) | Value::Array(_)) {
-        out.push(Row { depth, path: path.to_string(), label, kind: leaf(v) });
-        return;
-    }
-    let open = !closed.contains(path);
-    out.push(Row { depth, path: path.to_string(), label: label.clone(), kind: Kind::Branch { open, count: kids.len(), tag: tag(v) } });
-    if open {
-        for (k, c) in kids {
-            walk(c, &format!("{path}/{k}"), k, depth + 1, closed, out);
+struct Walk<'a> {
+    closed: &'a HashSet<String>,
+    out: Vec<Row>,
+}
+
+impl Walk<'_> {
+    fn node(&mut self, v: &Value, path: &str, label: String, depth: usize) {
+        if !matches!(v, Value::Object(_) | Value::Array(_)) {
+            self.out.push(Row { depth, path: path.to_string(), label, kind: leaf(v) });
+            return;
+        }
+        let kids = children(v);
+        let open = !self.closed.contains(path);
+        self.out.push(Row { depth, path: path.to_string(), label, kind: Kind::Branch { open, count: kids.len(), tag: tag(v) } });
+        if open {
+            for (k, c) in kids {
+                self.node(c, &format!("{path}/{k}"), k, depth + 1);
+            }
         }
     }
 }
