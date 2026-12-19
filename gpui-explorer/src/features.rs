@@ -74,6 +74,14 @@ pub struct State {
     pub saved_open: bool,
     /// Reconstructed contributions of the selected EHR (see `contrib_view.rs`).
     pub contrib: crate::contrib_view::ContribUi,
+    /// Server-side stored queries of the AQL Runner (see `stored_view.rs`).
+    pub stored: Vec<crate::stored::Summary>,
+    pub stored_err: Option<SharedString>,
+    pub stored_loading: bool,
+    pub stored_loaded: bool,
+    pub stored_open: bool,
+    pub stored_req: u64,
+    pub stored_sel: Option<crate::stored_view::StoredSel>,
     pub save_name: Option<Field>,
     /// Bottom-right notice: (message, is_error).
     pub toast: Option<(SharedString, bool)>,
@@ -82,6 +90,11 @@ pub struct State {
     pub versions_loading: bool,
     pub confirm_delete_comp: bool,
     pub ehr_form: Option<EhrForm>,
+    /// The EHR Filters form (shown in the detail pane, like the create form).
+    pub filter_form: Option<crate::filters::FilterForm>,
+    /// Search-box history (in-memory, newest first) and whether its list is open.
+    pub history: Vec<String>,
+    pub history_open: bool,
     /// The EHR id the delete confirmation was opened for (a different selection never inherits it).
     pub confirm_delete_ehr: Option<String>,
     pub form_seq: u64,
@@ -142,6 +155,13 @@ impl State {
             saved: saved_queries::load_from(&saved_queries::path()).unwrap_or_default(),
             saved_open: false,
             contrib: Default::default(),
+            stored: Vec::new(),
+            stored_err: None,
+            stored_loading: false,
+            stored_loaded: false,
+            stored_open: false,
+            stored_req: 0,
+            stored_sel: None,
             save_name: None,
             toast: None,
             status: None,
@@ -162,6 +182,9 @@ impl State {
             versions_loading: false,
             confirm_delete_comp: false,
             ehr_form: None,
+            filter_form: None,
+            history: Vec::new(),
+            history_open: false,
             confirm_delete_ehr: None,
             form_seq: 0,
             busy: false,
@@ -213,7 +236,7 @@ impl Explorer {
         )
     }
 
-    fn paste_for(ks: &Keystroke, cx: &mut Context<Self>) -> Option<String> {
+    pub(crate) fn paste_for(ks: &Keystroke, cx: &mut Context<Self>) -> Option<String> {
         if (ks.modifiers.control || ks.modifiers.platform) && ks.key == "v" {
             cx.read_from_clipboard().and_then(|c| c.text())
         } else {
@@ -377,7 +400,8 @@ impl Explorer {
             .child(btn("saved-toggle", format!("Saved ({n_saved})"), self.x.saved_open, cx.listener(|this, _, _, cx| {
                 this.x.saved_open = !this.x.saved_open;
                 cx.notify();
-            })));
+            })))
+            .child(self.stored_toggle(cx));
         if has_rows {
             bar = bar
                 .child(div().w(px(1.)).h(px(18.)).bg(rgb(BORDER)))
@@ -435,7 +459,8 @@ impl Explorer {
             }
             col
         });
-        div().flex().flex_col().gap_2().child(bar).children(name_bar).children(list)
+        let stored = self.stored_section(window, cx);
+        div().flex().flex_col().gap_2().child(bar).children(name_bar).children(list).children(stored)
     }
 
     // ---- EHR status ---------------------------------------------------------------------------------
@@ -1205,6 +1230,7 @@ impl Explorer {
         self.x.form_seq += 1;
         self.x.ehr_form = Some(EhrForm { id: self.x.form_seq, fields, queryable: true, modifiable: true, busy: false, error: None });
         self.x.confirm_delete_ehr = None;
+        self.x.filter_form = None;
     }
 
     fn ehr_form_key(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {

@@ -525,27 +525,34 @@ impl Profile {
     pub async fn aql(&self, query: &str) -> Result<AqlOut, String> {
         let t = Instant::now();
         let body = self.aql_body(query).await?;
-        let columns = body
-            .get("columns")
-            .and_then(|c| c.as_array())
-            .map(|a| {
-                a.iter()
-                    .map(|c| {
-                        c.get("name")
-                            .and_then(|n| n.as_str())
-                            .or_else(|| c.get("path").and_then(|n| n.as_str()))
-                            .unwrap_or("?")
-                            .to_string()
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let rows = body
-            .get("rows")
-            .and_then(|r| r.as_array())
-            .map(|a| a.iter().map(|row| row.as_array().map(|cells| cells.iter().map(cell_to_string).collect()).unwrap_or_default()).collect())
-            .unwrap_or_default();
-        Ok(AqlOut { columns, rows, server_ms: Some(t.elapsed().as_secs_f64() * 1000.0) })
+        Ok(aql_out(&body, t))
+    }
+
+    /// `GET /definition/query`: the STORED_QUERY definitions registered on the CDR.
+    pub async fn stored_queries(&self) -> Result<Vec<crate::stored::Summary>, String> {
+        let url = format!("{}/definition/query", self.api_root());
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::stored::parse_list(&v))
+    }
+
+    /// `GET /definition/query/{name}[/{version}]`.
+    pub async fn stored_query_definition(&self, name: &str, version: Option<&str>) -> Result<crate::stored::Definition, String> {
+        let url = crate::stored::url_with(&format!("{}/definition/query", self.api_root()), name, version, urlencode);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(crate::stored::parse_definition(&v, name, version))
+    }
+
+    /// `POST /query/{name}[/{version}]` with `{ "query_parameters": { ... } }`; the same result envelope as ad-hoc AQL.
+    pub async fn execute_stored_query(&self, name: &str, version: Option<&str>, params: &[(String, String)]) -> Result<AqlOut, String> {
+        let t = Instant::now();
+        let url = crate::stored::url_with(&format!("{}/query", self.api_root()), name, version, urlencode);
+        let rb = self.req(Method::POST, &url).header("Content-Type", "application/json").header("Accept", "application/json").json(&crate::stored::request_body(params));
+        let resp = self.send_logged(rb).await?;
+        if !(200..300).contains(&resp.status) {
+            return Err(format!("Stored query error (HTTP {}): {}", resp.status, resp.body));
+        }
+        let body: Value = serde_json::from_str(&resp.body).map_err(|e| format!("Failed to parse query response: {e}"))?;
+        Ok(aql_out(&body, t))
     }
 
     /// One page of EHRs in the requested order. Requests `limit + 1` rows to learn whether another page exists, and
@@ -1140,6 +1147,31 @@ fn parse_hits(rows: &[Value]) -> Vec<SearchHit> {
 /// COUNT() comes back as an integer, a float (3.0) or a numeric string depending on the CDR.
 fn parse_count(v: &str) -> Option<u64> {
     v.parse::<u64>().ok().or_else(|| v.parse::<f64>().ok().filter(|f| *f >= 0.0).map(|f| f as u64))
+}
+
+/// The `{ columns, rows }` envelope shared by ad-hoc and stored query results.
+fn aql_out(body: &Value, t: Instant) -> AqlOut {
+    let columns = body
+        .get("columns")
+        .and_then(|c| c.as_array())
+        .map(|a| {
+            a.iter()
+                .map(|c| {
+                    c.get("name")
+                        .and_then(|n| n.as_str())
+                        .or_else(|| c.get("path").and_then(|n| n.as_str()))
+                        .unwrap_or("?")
+                        .to_string()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let rows = body
+        .get("rows")
+        .and_then(|r| r.as_array())
+        .map(|a| a.iter().map(|row| row.as_array().map(|cells| cells.iter().map(cell_to_string).collect()).unwrap_or_default()).collect())
+        .unwrap_or_default();
+    AqlOut { columns, rows, server_ms: Some(t.elapsed().as_secs_f64() * 1000.0) }
 }
 
 fn cell_to_string(v: &Value) -> String {

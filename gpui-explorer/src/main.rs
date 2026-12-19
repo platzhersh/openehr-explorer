@@ -32,6 +32,9 @@ mod profiles;
 mod search;
 mod contributions;
 mod contrib_view;
+mod stored;
+mod stored_view;
+mod filters;
 mod aql_syntax;
 mod editor;
 mod highlight;
@@ -1023,22 +1026,27 @@ impl Explorer {
             match res {
                 Ok(o) => {
                     this.analytics.track("aql_run", Some(json!({ "mode": "server", "rows": o.rows.len() })));
-                    let ncols = o.columns.len();
-                    let cells: Vec<SharedString> = o
-                        .rows
-                        .into_iter()
-                        .flat_map(|mut r| {
-                            r.resize(ncols, String::new());
-                            r.into_iter().map(SharedString::from)
-                        })
-                        .collect();
-                    let columns = o.columns.into_iter().map(SharedString::from).collect();
-                    this.table = Some(AqlTable::new(columns, cells, t.elapsed().as_secs_f64() * 1000.0));
-                    this.run_clicked_at = Some(t);
+                    this.show_aql_out(o, t);
                 }
                 Err(e) => this.error = Some(e.into()),
             }
         });
+    }
+
+    /// Put an executed query's result on screen (ad-hoc and stored queries share this).
+    fn show_aql_out(&mut self, o: net::AqlOut, t: Instant) {
+        let ncols = o.columns.len();
+        let cells: Vec<SharedString> = o
+            .rows
+            .into_iter()
+            .flat_map(|mut r| {
+                r.resize(ncols, String::new());
+                r.into_iter().map(SharedString::from)
+            })
+            .collect();
+        let columns = o.columns.into_iter().map(SharedString::from).collect();
+        self.table = Some(AqlTable::new(columns, cells, t.elapsed().as_secs_f64() * 1000.0));
+        self.run_clicked_at = Some(t);
     }
 
     fn run_query_demo(&mut self) {
@@ -1272,6 +1280,7 @@ impl Explorer {
                 // Drop everything still in flight for the previous server.
                 self.server_epoch += 1;
                 self.aql_req += 1;
+                self.reset_stored();
                 self.tmpl_req += 1;
                 self.list_req += 1;
                 self.aql_loading = false;
@@ -2163,6 +2172,13 @@ impl Explorer {
                 return;
             }
         };
+        search::push_history(&mut self.x.history, &raw);
+        self.x.history_open = false;
+        self.run_criteria(criteria, warning, cx);
+    }
+
+    /// Shared tail of every search path (search box, Filters form, chip removal, history).
+    fn run_criteria(&mut self, criteria: Criteria, warning: Option<String>, cx: &mut Context<Self>) {
         self.search_warning = warning.map(SharedString::from);
         self.reset_selection();
         self.search_run += 1;
@@ -2284,7 +2300,6 @@ impl Explorer {
                 cx.notify();
             }))
         });
-        let chips = self.search.as_ref().map(|s| search::chips(&s.criteria)).unwrap_or_default();
         div()
             .px_4()
             .pb_3()
@@ -2293,11 +2308,11 @@ impl Explorer {
             .gap_2()
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.search_key(ev, window, cx)))
             .child(div().flex().gap_2().child(div().flex_1().min_w_0().child(Self::input_box(f, ElementId::from("ehr-search"), window))).children(clear.map(|c| c.flex_none())))
+            .child(self.filter_buttons(cx))
+            .children(self.history_list(cx))
             .children(self.search_error.clone().map(|e| div().text_size(px(12.)).text_color(rgb(0xff7b7b)).child(e)))
             .children(self.search_warning.clone().map(|w| div().text_size(px(12.)).text_color(rgb(0xffd93d)).child(w)))
-            .children((!chips.is_empty()).then(|| {
-                div().flex().flex_wrap().gap_1().children(chips.into_iter().map(|c| div().px_2().h(px(22.)).flex().items_center().rounded(px(11.)).bg(rgb(BG3)).text_size(px(11.)).text_color(rgb(PRIMARY)).child(c)))
-            }))
+            .children(self.criteria_chips(cx))
     }
 
     /// "Sort by [Created date | EHR ID | System ID] [↑ Asc/↓ Desc]"; disabled with a banner when the CDR rejected ORDER BY.
@@ -2850,7 +2865,7 @@ impl Explorer {
                     .child(comps)
             }
         };
-        let detail = if self.x.ehr_form.is_some() { self.ehr_form_view(window, cx) } else { detail };
+        let detail = if self.x.ehr_form.is_some() { self.ehr_form_view(window, cx) } else if self.x.filter_form.is_some() { self.filter_form_view(window, cx) } else { detail };
         div().flex().size_full().child(list_pane).child(detail)
     }
 

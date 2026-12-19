@@ -8,7 +8,7 @@ A ~700-line [GPUI](https://crates.io/crates/gpui) (Zed's GPU UI framework) port 
 openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL Runner**.
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
 real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
-directory/EHR status update, composition create/edit, template upload, server-side stored queries,
+directory/EHR status, composition create/edit, template upload,
 the Terminology view, tours, What's New and the in-app updater.
 
 ```bash
@@ -88,7 +88,7 @@ showing, or says "demo data" when no profile is active.
   * **Sort** by Created date / EHR ID / System ID with an Asc/Desc toggle (`ORDER BY` with an `e/ehr_id/value ASC`
     tiebreaker). If the CDR rejects `ORDER BY` (EHRBase does) the list is re-fetched unsorted, the controls dim and
     "Sorting isn't supported by this server — showing default order." appears.
-  Not ported: the Filters modal and search history (the query syntax covers the same criteria).
+  The **Filters** form and **History** are described under "Ported later" below.
 * **Composition screen** (opened from EHR Browser, like the Tauri app; there is no Compositions tab): click a composition to fetch it in canonical **JSON** and **FLAT**
   (FLAT media type chosen by server type, as in the Tauri backend); the two requests are independent, so JSON shows
   as soon as it arrives and a server/template without FLAT support only affects its own tab.
@@ -229,6 +229,20 @@ Compared with the Tauri app's views and commands, these were missing and are now
   gained the routes plus `MOCK_NOAUTH=1`). This port has no deep links, and the composition list is AQL-based (which I expect not to list deleted
   compositions, unchecked), so the *Deleted* banner is only reachable here when the list is stale or the server still lists it.
 
+* **EHR: Filters form, removable chips, search history.** *Filters* opens the structured form (EHR ID prefix, subject id, namespace,
+  system id; modifiable / has compositions / has directory entries as Any-Yes-No toggles; "has compositions: No" isn't offered, as in
+  Tauri) in the detail pane, seeded from the active criteria, with the folded-away shortcut-syntax table. *Apply* replaces the search-box
+  text with the criteria and runs the same search as the box. Every criterion shows as a chip; clicking a chip removes it and searches
+  again with the rest. *History* lists this session's last 10 searches typed in the box (in memory, newest first, like Tauri); a
+  click runs one again.
+
+* **AQL Runner: server-side stored queries.** *Stored (n)* lists the CDR's STORED_QUERY definitions (`GET /definition/query`, a bare
+  array or `{ "queries": [...] }`); a click loads the definition (`GET /definition/query/{name}[/{version}]`, first entry if the server
+  returns a version list), shows its AQL read-only and one input per `$param`, and *Execute* posts
+  `POST /query/{name}[/{version}]` with `{ "query_parameters": { ... } }` (blank parameters are not sent). The result goes into the
+  same grid as an ad-hoc query, so CSV/JSON export and Copy work. Pure parsing, `$param` detection and URL building are in
+  `stored.rs` (unit-tested); tried only against `bench/mock-cdr.mjs` (two stored queries added).
+
 * **EHR: contributions + Contribution viewer.** openEHR has no "list contributions" call, so (like the Tauri Contributions tab) the
   EHR detail's *Load contributions* rebuilds them: the revision histories of the EHR_STATUS, the DIRECTORY and every composition are
   fetched independently (a failing one is named in a warning), each version is resolved to its CONTRIBUTION via
@@ -284,13 +298,17 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![OPT metadata](screenshots/gpui-template-opt-technical.png)
 ![Template example](screenshots/gpui-template-example.png)
 ![Example via Better fallback](screenshots/gpui-template-example-better.png)
+![EHR filters form](screenshots/gpui-ehr-filters-form.png)
+![EHR filter chips](screenshots/gpui-ehr-filters-chips.png)
+![EHR search history](screenshots/gpui-ehr-search-history.png)
+![Stored query parameters](screenshots/gpui-stored-query-params.png)
+![Stored query result](screenshots/gpui-stored-query-result.png)
 ![Contributions](screenshots/gpui-contributions-list.png)
 ![Contribution viewer](screenshots/gpui-contribution-viewer.png)
 
 ### Not ported (still missing vs. the Tauri app)
 
 Composition create/edit form and validation;
-EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload;
-server-side stored queries and query parameters;
+EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; template upload;
 the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.
