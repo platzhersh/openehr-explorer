@@ -68,6 +68,8 @@ pub struct Profile {
     /// Credentials for vendor admin APIs (EHRBase `/rest/admin`); falls back to `auth` when unset.
     admin_auth: Option<Auth>,
     admin_error: Option<String>,
+    /// The profile's own terminology server (overrides the global setting).
+    pub terminology_url: Option<String>,
     client: reqwest::Client,
 }
 
@@ -374,6 +376,7 @@ impl Profile {
             auth,
             admin_auth: None,
             admin_error: None,
+            terminology_url: None,
             client,
         }
     }
@@ -400,6 +403,19 @@ impl Profile {
         });
         profile.admin_error = p.admin_auth_error.clone();
         profile
+    }
+
+    /// A profile for requests that need none of its settings (the terminology server is separate), so the Terminology browser also
+    /// works with no openEHR server connected.
+    pub fn detached() -> Self {
+        Self::new("http://localhost", None, Auth::None)
+    }
+
+    /// `GET` a terminology server URL through the Request Inspector, without this profile's credentials (they belong to the CDR, not to
+    /// the terminology server). Returns the status and body.
+    pub async fn terminology_get(&self, url: &str) -> Result<(u16, String), String> {
+        let resp = self.send_logged(self.client.get(url).header("Accept", "application/fhir+json, application/json")).await?;
+        Ok((resp.status, resp.body))
     }
 
     /// The same check as the Tauri app's "Test Connection": an authenticated GET of the template list; any 2xx passes.
@@ -1055,7 +1071,7 @@ fn cell_to_string(v: &Value) -> String {
     }
 }
 
-fn urlencode(s: &str) -> String {
+pub(crate) fn urlencode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),

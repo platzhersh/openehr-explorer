@@ -9,7 +9,7 @@ openEHR Explorer: **Dashboard, EHR Browser, Templates (Web Template tree), AQL R
 It is a toy. By default data is in-process and mirrors `scripts/demo-assets/mock.js`. With `--server` it talks to a
 real openEHR CDR (see below). Still missing (see "Ported later" and "Not ported" below): horizontal scrolling for wide content,
 directory/contributions/EHR status, composition create/edit, template upload, server-side stored queries,
-the Terminology view, tours, What's New and the in-app updater.
+tours, What's New and the in-app updater.
 
 ```bash
 cd gpui-explorer
@@ -276,10 +276,23 @@ In demo mode these operate on the in-memory data (and saved queries still go to 
 ![Template example](screenshots/gpui-template-example.png)
 ![Example via Better fallback](screenshots/gpui-template-example-better.png)
 
+## Terminology
+
+The Terminology view (sidebar, between AQL Runner and Servers) queries a FHIR terminology server with the four operations of the Tauri tab:
+Describe a Code (`CodeSystem/$lookup`), Expand a Value Set (`ValueSet/$expand`, with filter and presets), Validate Membership
+(`$validate-code`) and Test Subsumption (`CodeSystem/$subsumes`). Picking a concept from an expansion opens it in Describe a Code.
+Code system names (SNOMED-CT, LOINC, ICD-10, ...) map to their FHIR URIs. The server comes from `--terminology <url>`, else the active
+profile's terminology URL, else the Settings value; requests carry no CDR credentials and work without a connected CDR.
+Not ported: the multi-server registry of the Tauri app (one server at a time).
+
+![Describe a code](screenshots/gpui-terminology-lookup.png)
+![Expand a value set](screenshots/gpui-terminology-expand.png)
+![Test subsumption](screenshots/gpui-terminology-subsumes.png)
+
 ### Not ported (still missing vs. the Tauri app)
 
 Composition create/edit form and validation, contribution viewer;
 EHR status update (the EHR_STATUS and its version history are shown, read-only) and the Directory tree/editor; EHR filter modal and search history; template upload;
 server-side stored queries and query parameters;
-the Terminology browser (and its server registry); tree/FLAT path panel for compositions; guided tours, What's New,
+tree/FLAT path panel for compositions; guided tours, What's New,
 update notification, crash reporting; analytics consent dialog; horizontal scrolling.

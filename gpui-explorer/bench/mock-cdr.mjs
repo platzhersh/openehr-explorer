@@ -196,8 +196,53 @@ function betterRoutes(req, path) {
 }
 
 // The self-contained route groups above, first match wins.
+// FHIR terminology server (`--terminology http://127.0.0.1:18080/fhir`).
+const SNOMED = "http://snomed.info/sct";
+const CONCEPTS = { "38341003": "Hypertensive disorder", "59621000": "Essential hypertension", "73211009": "Diabetes mellitus" };
+const fhirParams = (...p) => [200, { resourceType: "Parameters", parameter: p }, "application/fhir+json"];
+
+function fhirLookup(q) {
+  const code = q.get("code");
+  if (!CONCEPTS[code]) return [404, { resourceType: "OperationOutcome", issue: [{ diagnostics: `Unknown code ${code}` }] }];
+  return fhirParams(
+    { name: "display", valueString: CONCEPTS[code] },
+    { name: "designation", part: [{ name: "language", valueCode: "de" }, { name: "value", valueString: `${CONCEPTS[code]} (de)` }] },
+    { name: "property", part: [{ name: "code", valueCode: "inactive" }, { name: "value", valueBoolean: false }] },
+  );
+}
+
+function fhirValidate(q) {
+  const code = q.get("code");
+  const ok = !!CONCEPTS[code];
+  return fhirParams({ name: "result", valueBoolean: ok }, ...(ok ? [{ name: "display", valueString: CONCEPTS[code] }] : [{ name: "message", valueString: `Code ${code} not found in ${SNOMED}` }]));
+}
+
+function fhirSubsumes(q) {
+  const [a, b] = [q.get("codeA"), q.get("codeB")];
+  const outcome = a === b ? "equivalent" : a === "38341003" && b === "59621000" ? "subsumes" : a === "59621000" && b === "38341003" ? "subsumed-by" : "not-subsumed";
+  return fhirParams({ name: "outcome", valueCode: outcome });
+}
+
+function fhirExpand(q) {
+  const f = (q.get("filter") || "").toLowerCase();
+  const contains = Object.entries(CONCEPTS).filter(([, d]) => d.toLowerCase().includes(f)).map(([code, display]) => ({ system: SNOMED, code, display }));
+  return [200, { resourceType: "ValueSet", expansion: { total: contains.length, contains } }, "application/fhir+json"];
+}
+
+function fhirRoutes(req, path) {
+  const m = /^\/fhir\/(CodeSystem|ValueSet)\/\$([a-z-]+)$/.exec(path);
+  if (!m) return undefined;
+  const q = new URL(req.url, "http://x").searchParams;
+  const key = `${m[1]}/${m[2]}`;
+  if (key === "CodeSystem/lookup") return fhirLookup(q);
+  if (key === "CodeSystem/subsumes") return fhirSubsumes(q);
+  if (m[2] === "validate-code") return fhirValidate(q);
+  if (key === "ValueSet/expand") return fhirExpand(q);
+  return undefined;
+}
+
 function vendorRoutes(req, path, get) {
-  return templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? statusRoutes(path, get) ?? undefined;
+  return templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? statusRoutes(path, get) ?? fhirRoutes(req, path) ?? undefined;
 }
 
 function writeRoutes(req, path, get, cm) {
