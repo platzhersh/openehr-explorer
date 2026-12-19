@@ -46,6 +46,8 @@ mod saved_queries;
 mod export;
 mod features;
 mod icons;
+mod ui_state;
+mod sidebar_view;
 mod comp_edit;
 mod comp_tree;
 mod comp_tree_view;
@@ -2633,69 +2635,6 @@ impl Explorer {
             .children(self.server.is_some().then_some(new))
     }
 
-    fn nav_item(&self, label: &'static str, icon: &'static str, view: View, cx: &mut Context<Self>) -> Stateful<Div> {
-        // The composition viewer is a screen inside EHR Browser (as in the Tauri app), not a tab of its own.
-        let active = self.view == view || (view == View::Ehrs && matches!(self.view, View::Composition | View::Compose));
-        div()
-            .id(label)
-            .flex()
-            .items_center()
-            .h(px(38.))
-            .px_3()
-            .gap_3()
-            .rounded(px(6.))
-            .cursor_pointer()
-            .text_size(px(14.))
-            .text_color(rgb(if active { PRIMARY } else { TEXT2 }))
-            .bg(rgb(if active { BG3 } else { BG2 }))
-            .hover(|s| s.bg(rgb(SURFACE_HOVER)))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.view = view;
-                this.analytics.track("view_opened", Some(json!({ "view": label })));
-                cx.notify();
-            }))
-            .child(icons::icon(icon, px(18.), if active { PRIMARY } else { TEXT2 }))
-            .child(label)
-    }
-
-    fn sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut nav = div().flex().flex_col().gap_1().p_3();
-        for (view, label, icon) in NAV {
-            nav = nav.child(self.nav_item(label, icon, view, cx));
-        }
-        let (dot, text) = match &self.conn {
-            Conn::Demo => (MUTED, SharedString::from("Demo data (no server)")),
-            Conn::Connecting => (0xffd93d, SharedString::from("Connecting…")),
-            Conn::Connected(d) => (SUCCESS, d.clone()),
-            Conn::Failed(_) => (0xff7b7b, SharedString::from("Connection failed")),
-        };
-        let footer = div()
-            .flex()
-            .flex_col()
-            .child(div().px_3().pb_1().child(self.nav_item("Settings", "settings", View::Settings, cx)))
-            .child(
-                div()
-                    .p_4()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(div().flex().items_center().gap_2().child(div().size(px(8.)).flex_none().rounded_full().bg(rgb(dot))).child(div().text_size(px(12.)).text_color(rgb(TEXT2)).child(text)))
-                    .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(if self.analytics.enabled() { "v0.10.3 · gpui · analytics on" } else { "v0.10.3 · gpui" })),
-            );
-        div()
-            .w(px(240.))
-            .h_full()
-            .flex_none()
-            .flex()
-            .flex_col()
-            .justify_between()
-            .bg(rgb(BG2))
-            .border_r_1()
-            .border_color(rgb(BORDER))
-            .child(div().flex().flex_col().child(div().px_4().py_4().text_size(px(17.)).font_weight(FontWeight::BOLD).text_color(rgb(PRIMARY)).child("openEHR Explorer")).child(nav))
-            .child(footer)
-    }
-
     /// A stat card that links to the view it counts (as in the Tauri dashboard).
     fn stat_card(label: &'static str, value: String, target: View, cx: &mut Context<Self>) -> Stateful<Div> {
         div()
@@ -3174,6 +3113,9 @@ impl Render for Explorer {
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
                 if is_inspector_shortcut(&ev.keystroke) {
                     this.inspector_cycle();
+                    cx.notify();
+                } else if sidebar_view::is_sidebar_shortcut(&ev.keystroke) {
+                    this.toggle_sidebar();
                     cx.notify();
                 }
             }))

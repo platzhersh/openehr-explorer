@@ -395,3 +395,12 @@ A unit test checks that every file is listed and every listed icon is embedded.
 
 ![Icons](screenshots/gpui-icons.png)
 
+## Sidebar collapse
+
+**Ctrl/Cmd+B** or the **Collapse** toggle at the bottom of the sidebar folds it to a 56px icon rail (logo mark, nav icons, settings, status
+dot) with hover labels, like the Tauri app. The choice is remembered across launches in `gpui-ui.json` next to the other config files
+(`src/ui_state.rs`); the sidebar itself is `src/sidebar_view.rs`.
+
+![Collapsed sidebar](screenshots/gpui-sidebar-rail.png)
+![Expanded sidebar](screenshots/gpui-sidebar-expanded.png)
+
