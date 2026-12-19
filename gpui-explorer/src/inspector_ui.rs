@@ -6,7 +6,7 @@ use crate::inspector::{self, Filter, Log, LogEntry, State};
 use crate::{btn, Explorer, Field, BG, BG2, BG3, BORDER, MONO, MUTED, PRIMARY, SUCCESS, SURFACE, TEXT, TEXT2};
 use gpui::{
     div, px, rgb, uniform_list, App, ClipboardItem, Context, Div, ElementId, FontStyle, FontWeight, HighlightStyle, InteractiveElement, KeyDownEvent, ParentElement, SharedString, Stateful, StatefulInteractiveElement, Styled, StyledText,
-    UniformListScrollHandle, Window,
+    ListHorizontalSizingBehavior, UniformListScrollHandle, Window,
 };
 use std::ops::Range;
 
@@ -35,6 +35,8 @@ struct BodyCache {
     lang: Lang,
     lines: Vec<SharedString>,
     runs: Vec<Runs>,
+    /// Index of the widest line, so the body list can scroll sideways to its full width.
+    widest: Option<usize>,
 }
 
 fn kind_style(k: Kind) -> HighlightStyle {
@@ -107,7 +109,8 @@ impl InspectorUi {
                 _ => inspector::body_lines(body, self.pretty && lang == Lang::Json),
             };
             let runs = highlight::highlight_lines(lang, &lines);
-            self.body = Some(BodyCache { key, lang, lines: lines.into_iter().map(SharedString::from).collect(), runs });
+            let widest = crate::hscroll::widest(lines.iter().map(|l| crate::hscroll::width(l)));
+            self.body = Some(BodyCache { key, lang, lines: lines.into_iter().map(SharedString::from).collect(), runs, widest });
         }
         (self.body.as_ref(), info)
     }
@@ -385,9 +388,9 @@ impl Explorer {
 
     fn body_pane(&mut self, cx: &mut Context<Self>) -> Div {
         let pretty = self.inspector.pretty;
-        let (n, info, lang) = {
+        let (n, info, lang, widest) = {
             let (cache, info) = self.inspector.body();
-            (cache.map(|c| c.lines.len()).unwrap_or(0), info, cache.map(|c| c.lang))
+            (cache.map(|c| c.lines.len()).unwrap_or(0), info, cache.map(|c| c.lang), cache.and_then(|c| c.widest))
         };
         let title = match self.inspector.tab {
             Tab::Request => "Request body",
@@ -430,6 +433,8 @@ impl Explorer {
                         range.filter_map(|i| Some((cache.lines.get(i)?, cache.runs.get(i)?))).map(|(l, r)| div().h(px(18.)).px_3().whitespace_nowrap().overflow_hidden().font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)).child(highlighted(l, r))).collect()
                     }),
                 )
+                .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+                .with_width_from_item(widest)
                 .track_scroll(self.inspector.body_scroll.clone())
                 .size_full(),
             )

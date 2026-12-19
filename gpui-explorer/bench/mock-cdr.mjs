@@ -106,7 +106,8 @@ function aql(q) {
 }
 
 const R = "/rest/openehr/v1";
-const COMPOSITION_FLAT = { "vital_signs/context/start_time": "2026-08-20T09:15:00Z", "vital_signs/vital_signs/systolic|magnitude": 128, "vital_signs/vital_signs/systolic|unit": "mm[Hg]", "vital_signs/composer|name": "Dr. A. Kessler" };
+const COMPOSITION_FLAT = { "vital_signs/context/start_time": "2026-08-20T09:15:00Z", "vital_signs/vital_signs/systolic|magnitude": 128, "vital_signs/vital_signs/systolic|unit": "mm[Hg]", "vital_signs/composer|name": "Dr. A. Kessler",
+  "vital_signs/vital_signs/any_event:0/comment": "Wide on purpose, so horizontal scrolling can be tried: patient seated, left arm, cuff size large adult, measured after five minutes of rest, second reading taken after the first was discarded because of movement" };
 
 function compositionJson(uid) {
   return { _type: "COMPOSITION", name: { _type: "DV_TEXT", value: "Vital Signs" }, uid: { _type: "OBJECT_VERSION_ID", value: decodeURIComponent(uid) }, archetype_details: { template_id: { value: "vital_signs.v1" } }, composer: { _type: "PARTY_IDENTIFIED", name: "Dr. A. Kessler" },
@@ -125,9 +126,25 @@ function altFormats(path) {
   return undefined;
 }
 
+// EHR_STATUS edits made through PUT (If-Match = the current version uid), kept per EHR until the mock restarts.
+const statusEdits = new Map();
+function statusPut(req, ehr, body) {
+  const edit = statusEdits.get(ehr);
+  const current = `${ehr}::mock.example.org::${edit?.n ?? 2}`;
+  if (!req.headers["if-match"]) return [428, { error: "If-Match header required" }];
+  if (req.headers["if-match"].replaceAll('"', "") !== current) return [412, { error: `If-Match ${req.headers["if-match"]} does not match ${current}` }];
+  const parsed = JSON.parse(body);
+  statusEdits.set(ehr, { n: (edit?.n ?? 2) + 1, body: parsed });
+  return [200, { ...parsed, uid: { _type: "OBJECT_VERSION_ID", value: `${ehr}::mock.example.org::${(edit?.n ?? 2) + 1}` } }];
+}
+
 // EHR_STATUS (latest + specific version) and its revision history.
-function statusRoutes(path, get) {
+function statusRoutes(req, path, get, body) {
+  const pm = new RegExp(`^${R}/ehr/([^/]+)/ehr_status$`).exec(path);
+  if (pm && req.method === "PUT") return statusPut(req, pm[1], body);
   if (!get) return null;
+  const edited = pm && statusEdits.get(pm[1]);
+  if (edited) return [200, { ...edited.body, uid: { _type: "OBJECT_VERSION_ID", value: `${pm[1]}::mock.example.org::${edited.n}` } }];
   const statusBody = (ehr, n, queryable) => ({ _type: "EHR_STATUS", archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1", name: { _type: "DV_TEXT", value: "EHR Status" },
     uid: { _type: "OBJECT_VERSION_ID", value: `${ehr}::mock.example.org::${n}` },
     subject: { external_ref: { id: { _type: "HIER_OBJECT_ID", value: "patient-0042" }, namespace: "mock-ns", type: "PERSON" } },
@@ -150,6 +167,25 @@ function statusRoutes(path, get) {
 // Template admin APIs (delete: EHRBase + Better; retire/unretire: Better). Deleted templates disappear from the list; the
 // template "IDCR - Problem List.v1" answers 409 ("still used") so the error path can be tried. Reset on restart.
 const goneTemplates = new Set();
+// OPT upload: POST /definition/template/adl1.4 (409 when the id exists) and EHRBase's admin PUT /rest/admin/template/{id} (replace).
+function optTemplateId(xml) {
+  return /<template_id>\s*<value>([^<]*)<\/value>/.exec(xml)?.[1]?.trim();
+}
+const optTemplates = (body, replace) => {
+  const id = optTemplateId(body);
+  if (!id) return [400, { error: "no template_id in the OPT" }];
+  const known = TEMPLATES.find((t) => t.template_id === id);
+  if (known && !replace) return [409, { error: `template ${id} already exists` }];
+  if (!known && replace) return [404, { error: "no such template" }];
+  if (!known) TEMPLATES.push({ template_id: id, concept: id.replace(/[._]/g, " "), archetype_id: "openEHR-EHR-COMPOSITION.uploaded.v1" });
+  goneTemplates.delete(id);
+  return [replace ? 200 : 201, { __raw: "", type: "application/json" }];
+};
+function templateUploadRoutes(req, path, body) {
+  if (path === `${R}/definition/template/adl1.4` && req.method === "POST") return optTemplates(body, false);
+  const m = /^\/rest\/admin\/template\/[^/]+$/.exec(path);
+  return m && req.method === "PUT" ? optTemplates(body, true) : undefined;
+}
 function templateAdminRoutes(req, path) {
   const m = /^(?:\/rest\/admin\/template|\/admin\/rest\/v1\/templates)\/([^/]+)(?:\/(retire|unretire))?$/.exec(path);
   if (!m) return undefined;
@@ -195,13 +231,33 @@ function betterRoutes(req, path) {
   return [404, { error: "not found" }];
 }
 
-// The self-contained route groups above, first match wins.
-function vendorRoutes(req, path, get) {
-  return templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? statusRoutes(path, get) ?? undefined;
+// Contributions: every version "N" of the EHR_STATUS, the DIRECTORY and the compositions was committed in contribution N, so
+// versions with the same number group into one row. GET .../version/{uid} names the contribution, GET /contribution/{uid} describes it.
+function contributionRoutes(req, path) {
+  if (req.method !== "GET") return undefined;
+  const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_(?:ehr_status|directory|composition/[^/]+)/version/([^/]+)$`).exec(path);
+  if (vm) return [200, { contribution: { id: { value: `ctr-${vm[2].split("::").pop()}-${vm[1]}` } } }];
+  const dm = new RegExp(`^${R}/ehr/([^/]+)/versioned_directory/revision_history$`).exec(path);
+  if (dm) {
+    const idx = BY_ID.get(dm[1]);
+    if (idx === undefined || !hasDirectory(idx)) return [404, { error: "Not Found" }];
+    return [200, [{ version_id: { value: `${dm[1]}-dir::mock.example.org::1` }, audits: [{ change_type: { value: "creation" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-20T09:15:02Z" } }] }]];
+  }
+  const cm = new RegExp(`^${R}/ehr/([^/]+)/contribution/ctr-(\\d+)-([^/]+)$`).exec(path);
+  if (!cm) return undefined;
+  const [, ehr, n] = cm;
+  const versions = [{ id: { value: `${ehr}::mock.example.org::${n}` }, type: "EHR_STATUS" }];
+  if (n === "1") versions.push({ id: { value: "c1a2b3c4-0001::hospital.example.org::1" }, type: "COMPOSITION" });
+  return [200, { uid: { value: `ctr-${n}-${ehr}` }, versions, audit: { system_id: "mock.example.org", committer: { name: "Dr. A. Kessler" }, change_type: { value: n === "1" ? "creation" : "modification" }, time_committed: { value: n === "1" ? "2026-08-20T09:15:00Z" : "2026-08-21T10:00:00Z" }, description: { value: n === "1" ? "Initial commit" : "Corrected value" } } }];
 }
 
-function writeRoutes(req, path, get, cm) {
-  const vendor = vendorRoutes(req, path, get);
+// The self-contained route groups above, first match wins.
+function vendorRoutes(req, path, get, body) {
+  return templateUploadRoutes(req, path, body) ?? templateAdminRoutes(req, path) ?? betterTemplateRoutes(req, path) ?? betterRoutes(req, path) ?? contributionRoutes(req, path) ?? statusRoutes(req, path, get, body) ?? undefined;
+}
+
+function writeRoutes(req, path, get, cm, body) {
+  const vendor = vendorRoutes(req, path, get, body);
   if (vendor) return vendor;
   const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
   if (vm && get) return [200, [
@@ -277,11 +333,33 @@ function directoryRoute(req, path, get, body) {
   return [204, { __raw: "", type: "application/json" }];
 }
 
+// Server-side STORED_QUERY definitions: GET /definition/query[/{name}[/{version}]] and POST /query/{name}[/{version}].
+const STORED = [
+  { name: "org.example::ehrs_by_subject", version: "1.0.0", type: "aql", saved_time: "2026-03-01T09:00:00Z", q: "SELECT e/ehr_id/value AS ehr_id, e/time_created/value AS created\nFROM EHR e\nWHERE e/ehr_status/subject/external_ref/id/value = $subject\nLIMIT $limit" },
+  { name: "org.example::recent_ehrs", version: "2.1.0", type: "aql", saved_time: "2026-05-12T14:30:00Z", q: "SELECT e/ehr_id/value AS ehr_id, e/system_id/value AS system_id\nFROM EHR e\nLIMIT 5" },
+];
+function storedRoutes(req, path, body) {
+  const dm = new RegExp(`^${R}/definition/query(?:/([^/]+)(?:/([^/]+))?)?$`).exec(path);
+  if (dm && req.method === "GET") {
+    if (!dm[1]) return [200, STORED.map(({ q, ...rest }) => rest)];
+    const hit = STORED.find((s) => s.name === decodeURIComponent(dm[1]) && (!dm[2] || s.version === dm[2]));
+    return hit ? [200, hit] : [404, { error: "no such stored query" }];
+  }
+  const qm = new RegExp(`^${R}/query/([^/]+)(?:/([^/]+))?$`).exec(path);
+  if (!qm || qm[1] === "aql" || req.method !== "POST") return undefined;
+  const hit = STORED.find((s) => s.name === decodeURIComponent(qm[1]) && (!qm[2] || s.version === qm[2]));
+  if (!hit) return [404, { error: "no such stored query" }];
+  const params = JSON.parse(body || "{}").query_parameters ?? {};
+  const missing = [...hit.q.matchAll(/\$([a-z_]+)/g)].map((m) => m[1]).filter((n) => !(n in params));
+  if (missing.length) return [400, { error: "Bad Request", message: `Missing query parameter(s): ${missing.join(", ")}` }];
+  return aql(hit.q.replace(/\$limit/, params.limit ?? "50"));
+}
+
 function route(req, path, body) {
   const alt = altFormats(path);
   if (alt) return alt;
   if (path === "/rest/status") return [200, { ehrbase_version: "2.7.0", openehr_sdk_version: "2.19.0" }];
-  if (path === `${R}/definition/template/adl1.4`) return [200, TEMPLATES.filter((t) => !goneTemplates.has(t.template_id))];
+  if (path === `${R}/definition/template/adl1.4` && req.method === "GET") return [200, TEMPLATES.filter((t) => !goneTemplates.has(t.template_id))];
   const tpl = templateRoute(req, path);
   if (tpl) return tpl;
   const get = req.method === "GET";
@@ -289,10 +367,21 @@ function route(req, path, body) {
   if (dir) return dir;
   const cm = new RegExp(`^${R}/ehr/([^/]+)/composition/([^/]+)$`).exec(path);
   if (cm && get) return [200, /flat/.test(req.headers.accept || "") ? COMPOSITION_FLAT : compositionJson(cm[2])];
-  const written = writeRoutes(req, path, get, cm);
+  const written = writeRoutes(req, path, get, cm, body);
   if (written) return written;
+  const stored = storedRoutes(req, path, body);
+  if (stored) return stored;
   if (path === `${R}/query/aql` && req.method === "POST") return aql(JSON.parse(body).q);
   return [404, { error: "Not Found", path }];
+}
+
+// The AQL of a JSON request body, for the request log (bodies can be XML, e.g. OPT uploads).
+function queryOf(body) {
+  try {
+    return body ? JSON.parse(body).q : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 http.createServer((req, res) => {
@@ -310,7 +399,7 @@ http.createServer((req, res) => {
       return send(200, {});
     }
     const ok = process.env.MOCK_NOAUTH || req.headers.authorization === AUTH;
-    log({ method: req.method, path, auth_ok: ok, accept: req.headers.accept, q: body ? JSON.parse(body).q : undefined });
+    log({ method: req.method, path, auth_ok: ok, accept: req.headers.accept, q: queryOf(body) });
     if (!ok) return send(401, { error: "Unauthorized" });
     const [code, obj] = route(req, path, body);
     send(code, obj);
