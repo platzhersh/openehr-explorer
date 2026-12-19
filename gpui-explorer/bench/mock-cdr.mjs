@@ -213,13 +213,15 @@ function fhirLookup(q) {
 
 function fhirValidate(q) {
   const code = q.get("code");
-  const ok = !!CONCEPTS[code];
-  return fhirParams({ name: "result", valueBoolean: ok }, ...(ok ? [{ name: "display", valueString: CONCEPTS[code] }] : [{ name: "message", valueString: `Code ${code} not found in ${SNOMED}` }]));
+  if (CONCEPTS[code]) return fhirParams({ name: "result", valueBoolean: true }, { name: "display", valueString: CONCEPTS[code] });
+  return fhirParams({ name: "result", valueBoolean: false }, { name: "message", valueString: `Code ${code} not found in ${SNOMED}` });
 }
+
+const SUBSUMPTION = { "38341003>59621000": "subsumes", "59621000>38341003": "subsumed-by" };
 
 function fhirSubsumes(q) {
   const [a, b] = [q.get("codeA"), q.get("codeB")];
-  const outcome = a === b ? "equivalent" : a === "38341003" && b === "59621000" ? "subsumes" : a === "59621000" && b === "38341003" ? "subsumed-by" : "not-subsumed";
+  const outcome = a === b ? "equivalent" : (SUBSUMPTION[`${a}>${b}`] ?? "not-subsumed");
   return fhirParams({ name: "outcome", valueCode: outcome });
 }
 
