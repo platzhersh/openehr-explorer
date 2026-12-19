@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/platzhersh/openehr-explorer/releases/latest"><img src="https://img.shields.io/github/v/release/platzhersh/openehr-explorer?color=blue" alt="Latest release"></a>
   <a href="https://github.com/platzhersh/openehr-explorer/releases/latest"><img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-blue" alt="Platforms"></a>
-  <a href="https://github.com/platzhersh/openehr-explorer/releases"><img src="https://img.shields.io/github/downloads/platzhersh/openehr-explorer/total" alt="Total downloads"></a>
+  <a href="https://github.com/platzhersh/openehr-explorer/releases"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fplatzhersh%2Fopenehr-explorer%2Fdata%2Fdocs%2Fdownloads-badge.json" alt="Total downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/platzhersh/openehr-explorer" alt="License"></a>
   <a href="https://github.com/platzhersh/openehr-explorer/actions/workflows/ci.yml"><img src="https://github.com/platzhersh/openehr-explorer/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://openehr-explorer.dev/"><img src="https://img.shields.io/badge/docs-openehr--explorer.dev-blue" alt="Documentation"></a>
@@ -29,8 +29,8 @@ Maintained by Christian Glatthard ([@platzhersh](https://github.com/platzhersh))
 - **FLAT Path Panel** — One-click copy of FLAT paths for SDK development
 - **Template Browser** — Inspect Web Template trees, view OPT XML, drag-and-drop upload
 - **AQL Query Runner** — Execute AQL queries with 3-layer autocomplete, tabular results, saved queries, CSV export
-- **Request Inspector** — View all HTTP traffic with request/response details, copy as curl
-- **Keyboard Shortcuts** — Navigate with Cmd+1-6 (hold Cmd to see the keys), toggle inspector with Cmd+Shift+I, execute queries with Cmd+Enter
+- **Request Inspector** — View all HTTP traffic with request/response details, copy as curl, Python (oehrpy / requests) or JavaScript
+- **Keyboard Shortcuts** — Navigate with Cmd+1-6 (hold Cmd to see the keys), toggle inspector with Cmd+Shift+I, execute queries with Cmd+Enter, press `?` for the full list, and use arrow keys in trees and lists
 
 ## Supported CDRs
 
@@ -87,22 +87,33 @@ Download the latest build for macOS, Windows, or Linux from [GitHub Releases](ht
 brew install --cask platzhersh/openehr-explorer/openehr-explorer
 ```
 
-**Windows** — also installable via Scoop:
+**Windows** — get it from the Microsoft Store:
+
+<a href="https://apps.microsoft.com/detail/xp8k7hl5sq52cw">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://get.microsoft.com/images/en-us%20light.svg">
+    <img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200">
+  </picture>
+</a>
+
+Or install via Scoop:
 
 ```bash
 scoop bucket add openehr-explorer https://github.com/platzhersh/scoop-openehr-explorer
 scoop install openehr-explorer
 ```
 
-**Linux** — `.deb` (Debian/Ubuntu) or portable `.AppImage` (any distro):
+**Linux** (x86_64 and ARM64) — `.deb` (Debian/Ubuntu) or portable `.AppImage` (any distro). Use `amd64`/`arm64` for the `.deb` and `amd64`/`aarch64` for the `.AppImage`:
 
 ```bash
 # .deb
-sudo apt install ./openehr-explorer_<version>_amd64.deb
+sudo apt install ./openEHR.Explorer_<version>_<amd64|arm64>.deb
 
 # or .AppImage
-chmod +x openehr-explorer_<version>_amd64.AppImage && ./openehr-explorer_<version>_amd64.AppImage
+chmod +x openEHR.Explorer_<version>_<amd64|aarch64>.AppImage && ./openEHR.Explorer_<version>_<amd64|aarch64>.AppImage
 ```
+
+Arch / Omarchy users: see the [installation docs](https://openehr-explorer.dev/docs.html#installation).
 
 > **Ubuntu 24.04+:** running an AppImage requires `libfuse2t64` (`sudo apt install libfuse2t64`). On Ubuntu, prefer the `.deb`/APT install. AppImages released before the libwayland fix (≤ v0.9.2) crash on Ubuntu 26.04 with `EGL_BAD_PARAMETER`; workaround: `./*.AppImage --appimage-extract && rm -f squashfs-root/usr/lib/libwayland-* && ./squashfs-root/AppRun`.
 

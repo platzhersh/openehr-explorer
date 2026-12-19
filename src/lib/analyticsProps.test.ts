@@ -3,9 +3,13 @@ import {
   bucketDurationMs,
   bucketRowCount,
   classifyConnectionError,
+  classifyCredentialBackend,
+  createDedupeLimiter,
+  isCredentialError,
   endpointCategory,
   errorStatusClass,
   majorMinor,
+  upgradedFromVersion,
 } from "./analyticsProps";
 
 describe("classifyConnectionError", () => {
@@ -90,5 +94,59 @@ describe("endpointCategory", () => {
     ["https://cdr.example/rest/status", "other"],
   ])("%s -> %s", (url, expected) => {
     expect(endpointCategory(url)).toBe(expected);
+  });
+});
+
+describe("upgradedFromVersion", () => {
+  it("returns the previous version on an upgrade", () => {
+    expect(upgradedFromVersion("0.10.2", null, "0.10.3")).toBe("0.10.2");
+  });
+  it("prefers last_launched_version over last_seen_version", () => {
+    expect(upgradedFromVersion("0.10.2", "0.9.0", "0.10.3")).toBe("0.10.2");
+  });
+  it("falls back to last_seen_version for installs predating last_launched_version", () => {
+    expect(upgradedFromVersion(null, "0.10.2", "0.10.3")).toBe("0.10.2");
+  });
+  it("is null on a fresh install", () => {
+    expect(upgradedFromVersion(null, null, "0.10.3")).toBeNull();
+  });
+  it("is null on a same-version relaunch, even if last_seen_version is stale", () => {
+    expect(upgradedFromVersion("0.10.3", "0.9.0", "0.10.3")).toBeNull();
+  });
+});
+
+describe("classifyCredentialBackend", () => {
+  it("maps known backends and everything else to unknown", () => {
+    expect(classifyCredentialBackend("os_keychain")).toBe("os_keychain");
+    expect(classifyCredentialBackend("encrypted_file")).toBe("encrypted_file");
+    expect(classifyCredentialBackend("/home/alice/secret")).toBe("unknown");
+    expect(classifyCredentialBackend(null)).toBe("unknown");
+  });
+});
+
+describe("isCredentialError", () => {
+  it.each([
+    ["Keychain store error: denied", true],
+    ["Keychain vault is corrupt: eof", true],
+    ["Encryption key not loaded", true],
+    ["Decryption error: bad tag", true],
+    ["Server name is required", false],
+  ])("%s -> %s", (message, expected) => {
+    expect(isCredentialError(message)).toBe(expected);
+    expect(isCredentialError(new Error(message))).toBe(expected);
+  });
+
+  it("is false for non-text values", () => {
+    expect(isCredentialError(42)).toBe(false);
+  });
+});
+
+describe("createDedupeLimiter", () => {
+  it("accepts each key once and stops at the cap", () => {
+    const allow = createDedupeLimiter(2);
+    expect(allow("a")).toBe(true);
+    expect(allow("a")).toBe(false);
+    expect(allow("b")).toBe(true);
+    expect(allow("c")).toBe(false);
   });
 });

@@ -18,7 +18,7 @@ const meta: Meta<typeof BashViewer> = {
 export default meta;
 type Story = StoryObj<typeof BashViewer>;
 
-// Matches the shape `generateCurl` (src/stores/inspector.ts) produces: one
+// Matches the shape the curl snippet in src/lib/snippets.ts produces: one
 // `curl -X <method>` line, then each argument on its own continuation line.
 const SAMPLE_CURL = [
   "curl -X POST \\",

@@ -136,7 +136,7 @@ fn flatten(registries: &[RegistryDoc]) -> Vec<TxServer> {
 }
 
 fn cache_path() -> PathBuf {
-    let dir = crate::settings::dirs_config_dir().join("openehr-explorer");
+    let dir = crate::paths::config_dir();
     fs::create_dir_all(&dir).ok();
     dir.join("tx-registry-cache.json")
 }

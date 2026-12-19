@@ -4,8 +4,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   classifyConnectionError,
+  classifyCredentialBackend,
   endpointCategory,
   errorStatusClass,
+  isCredentialError,
   majorMinor,
 } from "../lib/analyticsProps";
 
@@ -34,6 +36,14 @@ export interface ServerProfile {
 }
 
 /** Input profile sent to the backend during save — includes credential values. */
+/** Result of `detect_server_type` — see ADR-0036. */
+export interface DetectedServerType {
+  server_type: ServerProfileInput["server_type"];
+  confidence: "high" | "medium" | "low";
+  evidence: string;
+  version: string | null;
+}
+
 export interface ServerProfileInput {
   id: string;
   name: string;
@@ -63,6 +73,11 @@ export interface ServerVersionInfo {
   postgres_version: string | null;
 }
 
+/** Probe a server to identify its vendor (ADR-0036). Stateless, so it lives outside the store. */
+async function detectServerType(profile: ServerProfileInput): Promise<DetectedServerType> {
+  return await invoke<DetectedServerType>("detect_server_type", { profile });
+}
+
 export const useServerStore = defineStore("server", () => {
   const profiles = ref<ServerProfile[]>([]);
   const activeServerId = ref<string | null>(null);
@@ -73,8 +88,25 @@ export const useServerStore = defineStore("server", () => {
     () => profiles.value.find((p) => p.id === activeServerId.value) ?? null,
   );
 
+  // Lazy-imported (like useAnalytics below) to avoid a cycle with the settings
+  // store and analytics composable. Consent-gated, deduped, enums only.
+  async function reportFailure(
+    event: "credential_error",
+    props: Record<string, string>,
+  ): Promise<void> {
+    const mod = await import("../lib/failureReport");
+    mod.reportFailure(event, props);
+  }
+
   async function loadProfiles() {
     profiles.value = await invoke<ServerProfile[]>("list_server_profiles");
+    const unreadable = profiles.value.find((p) => p.credentials_unavailable);
+    if (unreadable) {
+      void reportFailure("credential_error", {
+        operation: "read",
+        backend: classifyCredentialBackend(unreadable.credential_backend),
+      });
+    }
     if (profiles.value.length > 0 && !activeServerId.value) {
       const defaultProfile = profiles.value.find((p) => p.is_default);
       activeServerId.value = defaultProfile?.id ?? profiles.value[0].id;
@@ -82,7 +114,18 @@ export const useServerStore = defineStore("server", () => {
   }
 
   async function saveProfile(profile: ServerProfileInput) {
-    profiles.value = await invoke<ServerProfile[]>("save_server_profile", { profile });
+    try {
+      profiles.value = await invoke<ServerProfile[]>("save_server_profile", { profile });
+    } catch (e) {
+      if (isCredentialError(e)) {
+        const backend = await invoke<string>("get_credential_backend").catch(() => null);
+        void reportFailure("credential_error", {
+          operation: "store",
+          backend: classifyCredentialBackend(backend),
+        });
+      }
+      throw e;
+    }
     if (!activeServerId.value) {
       activeServerId.value = profile.id;
     }
@@ -266,6 +309,7 @@ export const useServerStore = defineStore("server", () => {
     deleteProfile,
     testConnection,
     testUnsavedConnection,
+    detectServerType,
     setActiveServer,
     setDefaultProfile,
     fetchServerVersion,

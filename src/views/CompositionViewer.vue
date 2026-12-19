@@ -5,6 +5,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useServerStore } from "../stores/server";
 import { useCompositionStore } from "../stores/composition";
 import { useAnalytics } from "../composables/useAnalytics";
+import type { PaletteCommand } from "../lib/commandPalette";
+import { usePaletteCommands } from "../composables/usePaletteCommands";
 import CompositionTree from "../components/CompositionTree.vue";
 import FlatPathPanel from "../components/FlatPathPanel.vue";
 import { aqlPathsForFlatPaths } from "../lib/aql/aqlPathIndex";
@@ -14,6 +16,9 @@ import JsonViewer from "../components/JsonViewer.vue";
 import CopyButton from "../components/CopyButton.vue";
 import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
+import ArrowLeftIcon from "../components/ArrowLeftIcon.vue";
+import PathsIcon from "../components/PathsIcon.vue";
+import { useFocusTrap } from "../composables/useFocusTrap";
 import CompositionStateBanner, {
   type CompositionState,
 } from "../components/CompositionStateBanner.vue";
@@ -181,7 +186,8 @@ watch(
 
 // Search functionality
 function handleKeydown(e: KeyboardEvent) {
-  if (!composition.value) return;
+  // The delete dialog traps focus; opening the search behind it would pull focus out.
+  if (!composition.value || showDeleteDialog.value) return;
 
   if ((e.ctrlKey || e.metaKey) && e.key === "f") {
     e.preventDefault();
@@ -360,12 +366,65 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
 });
+
+// Ctrl/Cmd+K quick actions that only apply while a composition is open.
+usePaletteCommands(() => {
+  const tabs = [
+    { id: "pretty", label: "Pretty", keywords: ["tree", "readable"] },
+    { id: "json", label: "JSON", keywords: ["structured", "raw"] },
+    { id: "flat", label: "FLAT", keywords: ["paths", "key value"] },
+    { id: "versions", label: "Versions", keywords: ["history", "audit"] },
+  ] as const;
+  // The FLAT tab is disabled when its data failed to load; mirror that here.
+  const available = tabs.filter((tab) => tab.id !== "flat" || flatComposition.value);
+  const commands: PaletteCommand[] = available.map((tab) => ({
+    id: `composition:tab-${tab.id}`,
+    label: `Composition: Show ${tab.label} view`,
+    keywords: ["view", "tab", "composition", ...tab.keywords],
+    run: () => {
+      activeTab.value = tab.id;
+    },
+  }));
+  commands.push({
+    id: "composition:paths",
+    label: `Composition: ${showFlatPaths.value ? "Hide" : "Show"} paths`,
+    keywords: ["flat", "aql", "path", "composition"],
+    run: () => {
+      showFlatPaths.value = !showFlatPaths.value;
+    },
+  });
+  if (!compositionState.value?.deleted) {
+    commands.push(
+      {
+        id: "composition:edit",
+        label: "Composition: Edit",
+        keywords: ["modify", "update", "composition"],
+        run: handleEdit,
+      },
+      {
+        id: "composition:delete",
+        label: "Composition: Delete",
+        keywords: ["remove", "composition"],
+        // Opens the same confirmation dialog as the Delete button.
+        run: () => {
+          showDeleteDialog.value = true;
+        },
+      },
+    );
+  }
+  return commands;
+});
+const dialogOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
   <div class="composition-viewer">
     <div class="viewer-header">
-      <button class="btn btn-sm" @click="goBack">Back</button>
+      <button class="btn btn-sm" @click="goBack">
+        <ArrowLeftIcon />
+        Back
+      </button>
       <h2>Composition</h2>
       <div class="header-actions">
         <TourReplayButton tour-id="composition" view-label="Composition Viewer" />
@@ -403,6 +462,7 @@ onUnmounted(() => {
           data-tour="composition-paths"
           @click="showFlatPaths = !showFlatPaths"
         >
+          <PathsIcon />
           {{ showFlatPaths ? "Hide" : "Show" }} Paths
         </button>
         <CopyButton
@@ -555,9 +615,20 @@ onUnmounted(() => {
     </div>
 
     <!-- Delete Confirmation Dialog -->
-    <div v-if="showDeleteDialog" class="dialog-overlay" @click="showDeleteDialog = false">
-      <div class="dialog" @click.stop>
-        <h3>Delete Composition</h3>
+    <div
+      v-if="showDeleteDialog"
+      ref="dialogOverlayEl"
+      class="dialog-overlay"
+      @click.self="showDeleteDialog = false"
+      @keydown.esc.prevent="showDeleteDialog = false"
+    >
+      <div
+        class="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-composition-title"
+      >
+        <h3 id="delete-composition-title">Delete Composition</h3>
         <p>
           Are you sure you want to delete this composition?
           {{
@@ -567,7 +638,13 @@ onUnmounted(() => {
           }}
         </p>
         <div class="dialog-actions">
-          <button class="btn btn-sm" @click="showDeleteDialog = false" :disabled="deleting">
+          <button
+            type="button"
+            class="btn btn-sm"
+            data-autofocus
+            @click="showDeleteDialog = false"
+            :disabled="deleting"
+          >
             Cancel
           </button>
           <button class="btn btn-sm btn-danger" @click="handleDelete" :disabled="deleting">

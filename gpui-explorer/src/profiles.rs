@@ -87,6 +87,10 @@ pub struct ServerProfile {
     pub base_url: String,
     pub server_type: ServerType,
     pub auth_method: AuthMethod,
+    /// Credentials for vendor admin APIs (EHR deletion); `None` = reuse `auth_method`.
+    pub admin_auth_method: Option<AuthMethod>,
+    /// Set when the admin secret could not be read: the profile still works for ordinary requests, only EHR deletion is refused.
+    pub admin_auth_error: Option<String>,
     pub api_path_prefix: Option<String>,
 }
 
@@ -108,14 +112,9 @@ pub struct ProfileInput {
 // ---------------------------------------------------------------------------
 
 pub fn config_dir() -> PathBuf {
-    let base = if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
-        PathBuf::from(dir)
-    } else if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home).join(".config")
-    } else {
-        PathBuf::from(".config")
-    };
-    base.join("openehr-explorer")
+    // The very same module the Tauri app compiles (see `main.rs`), so both
+    // apps agree on the directory, including %APPDATA% on Windows.
+    crate::paths::config_dir()
 }
 
 fn profiles_path() -> PathBuf {
@@ -177,9 +176,11 @@ pub fn write_atomic(path: &std::path::Path, data: &str, harden: bool) -> Result<
     use std::io::Write;
     let dir = path.parent().ok_or_else(|| "invalid path".to_string())?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let tmp = dir.join(format!(".{}.tmp", path.file_name().and_then(|n| n.to_str()).unwrap_or("file")));
+    // Unique per writer (process id + counter) and created exclusively, so two explorers never share a temp file.
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tmp = dir.join(format!(".{}.{}.{}.tmp", path.file_name().and_then(|n| n.to_str()).unwrap_or("file"), std::process::id(), SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let written = (|| -> Result<(), String> {
-        let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+        let mut f = fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(|e| e.to_string())?;
         if harden {
             harden_file_permissions(&tmp);
         }
@@ -280,12 +281,22 @@ fn resolve_auth(mgr: &CredentialManager, id: &str, prefix: &str, stored: &Stored
 /// Resolve a stored profile's secrets (keychain / encrypted store) into a usable profile.
 pub fn resolve(stored: &StoredProfile) -> Result<ServerProfile, String> {
     let dir = config_dir();
+    // A failing admin-secret read must not take the whole profile down, nor silently fall back to the primary credentials.
+    let (admin_auth_method, admin_auth_error) = match &stored.admin_auth_method {
+        Some(a) => match resolve_auth(cred_manager(), &stored.id, "admin_", a, &dir) {
+            Ok(m) => (Some(m), None),
+            Err(e) => (None, Some(e)),
+        },
+        None => (None, None),
+    };
     Ok(ServerProfile {
         id: stored.id.clone(),
         name: stored.name.clone(),
         base_url: stored.base_url.clone(),
         server_type: stored.server_type,
         auth_method: resolve_auth(cred_manager(), &stored.id, "", &stored.auth_method, &dir)?,
+        admin_auth_method,
+        admin_auth_error,
         api_path_prefix: stored.api_path_prefix.clone(),
     })
 }

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
-import { expect, fn, userEvent, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import EhrFilterModal from "./EhrFilterModal.vue";
 import type { EhrSearchCriteria } from "../stores/ehr";
 
@@ -57,5 +57,28 @@ export const ShortcutSyntaxExpanded: Story = {
     const toggle = canvas.getByRole("button", { name: /show shortcut syntax/i });
     await userEvent.click(toggle);
     await expect(canvas.getByText("hasDirectory:true|false")).toBeVisible();
+  },
+};
+
+/** Keyboard: focus lands inside the dialog when it opens, and Tab / Shift+Tab
+ *  wrap around its controls instead of escaping to the page behind. */
+export const KeepsFocusInside: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const dialog = await canvas.findByRole("dialog", { name: /filter ehrs/i });
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+
+    const focusable = Array.from(
+      dialog.querySelectorAll<HTMLElement>("button:not([disabled]), input, select, textarea"),
+    );
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+
+    last.focus();
+    await userEvent.tab();
+    await expect(first).toHaveFocus();
+
+    await userEvent.tab({ shift: true });
+    await expect(last).toHaveFocus();
   },
 };

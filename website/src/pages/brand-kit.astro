@@ -178,6 +178,36 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
   </section>
 
   <section class="container">
+    <h2>Iconography</h2>
+
+    <p class="icon-intro">
+      The app does not use a third-party icon library. Every icon is a custom inline SVG,
+      drawn in one consistent outline style so new icons sit naturally beside the existing ones.
+    </p>
+
+    <div class="guidelines">
+      <div class="guideline-card guideline-do">
+        <h3>&#10003; Style</h3>
+        <ul>
+          <li>Outline icons on a 24&times;24 grid, drawn with a 1.6px stroke</li>
+          <li>Round line caps and round line joins</li>
+          <li>Colour comes from the surrounding text (<code>currentColor</code>), never a hardcoded value</li>
+          <li>Rendered at 14&ndash;16px next to a text label; icons are decorative and the label carries the meaning</li>
+        </ul>
+      </div>
+      <div class="guideline-card guideline-dont">
+        <h3>&#10007; Don't</h3>
+        <ul>
+          <li>Mix in icons from another set, or use filled or multicolour icons</li>
+          <li>Use text glyphs or emoji (such as &#9654; or &#10133;) in place of an icon</li>
+          <li>Dim an icon with <code>opacity</code> &mdash; use the muted text colour tokens</li>
+          <li>Use an icon on its own for an important action without an accessible label</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="container">
     <h2>Usage Guidelines</h2>
 
     <div class="guidelines">
@@ -457,6 +487,17 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
     color: var(--text-muted);
     border-top: 1px solid var(--border);
     padding-top: 16px;
+  }
+
+  .icon-intro {
+    font-size: 15px;
+    color: var(--text-secondary);
+    max-width: 720px;
+    margin-bottom: 24px;
+  }
+  .guideline-card code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
   }
 
   .guidelines {

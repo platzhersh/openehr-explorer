@@ -1,19 +1,36 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
-import { useServerStore, type ServerProfile, type ServerProfileInput } from "../stores/server";
+import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import {
+  useServerStore,
+  type DetectedServerType,
+  type ServerProfile,
+  type ServerProfileInput,
+} from "../stores/server";
 import { useSettingsStore } from "../stores/settings";
 import { useAnalytics } from "../composables/useAnalytics";
 import { classifyConnectionError } from "../lib/analyticsProps";
+import ServerTypeBadge from "./ServerTypeBadge.vue";
 import SearchableSelect, { type SearchableSelectOption } from "./SearchableSelect.vue";
 import LockIcon from "./LockIcon.vue";
+import SparkleIcon from "./SparkleIcon.vue";
 import CollapsibleSection from "./CollapsibleSection.vue";
+import CopyButton from "./CopyButton.vue";
 import TerminologyServerSelect from "./TerminologyServerSelect.vue";
+import { presetProfile, SANDBOX_PRESETS, type SandboxPresetId } from "../lib/sandboxPresets";
+import { useSandboxStarter, type SandboxVia } from "../composables/useSandboxStarter";
 import { apiRoot, customApiPrefixLabel, DEFAULT_API_PATH_PREFIX } from "../lib/apiPath";
 import { useEscapeKey } from "../composables/useEscapeKey";
+import { useFocusTrap } from "../composables/useFocusTrap";
 
 const props = defineProps<{
   open: boolean;
   profile: ServerProfile | null;
+  /** Sandbox preset to prefill a new profile with. */
+  preset?: SandboxPresetId | null;
+  /** How the preset was picked, for the usage count. */
+  presetVia?: SandboxVia;
 }>();
 
 const emit = defineEmits<{
@@ -24,6 +41,20 @@ const emit = defineEmits<{
 const serverStore = useServerStore();
 const settingsStore = useSettingsStore();
 const analytics = useAnalytics();
+const { seedSandbox } = useSandboxStarter();
+
+const selectedPreset = ref<SandboxPresetId | "">("");
+const presetInfo = computed(() => SANDBOX_PRESETS.find((p) => p.id === selectedPreset.value));
+
+function applyPreset(id: SandboxPresetId | "") {
+  selectedPreset.value = id;
+  const preset = SANDBOX_PRESETS.find((p) => p.id === id);
+  if (!preset) return;
+  form.value = presetProfile(preset, form.value.id);
+  testResult.value = null;
+  testError.value = null;
+  validateBaseUrl(preset.base_url);
+}
 
 const globalTerminologyUrl = computed(() => settingsStore.settings.terminology_server_url || "");
 
@@ -54,15 +85,29 @@ const apiPrefixSummary = computed(
 const editingExistingId = ref<string | null>(null);
 const testResult = ref<string | null>(null);
 const testError = ref<string | null>(null);
+// Folder the app tried to save into; set only after a failed save so the user
+// can create it by hand (e.g. Store/locked-down Windows installs).
+const saveFailureDir = ref<string | null>(null);
+// Bumped whenever the form is (re)initialised so a late folder lookup from an
+// earlier session can't resurrect the hint on a fresh form.
+let formSession = 0;
 const urlValidationError = ref<string | null>(null);
 const urlValidationWarning = ref<string | null>(null);
 const saving = ref(false);
 
-const form = ref<ServerProfileInput>({
+type ServerTypeValue = ServerProfileInput["server_type"];
+/** Form state: `server_type` is "" until the user picks one or auto-detects it. */
+type ServerFormState = Omit<ServerProfileInput, "server_type"> & {
+  server_type: ServerTypeValue | "";
+};
+
+const serverTypeError = ref<string | null>(null);
+
+const form = ref<ServerFormState>({
   id: "",
   name: "",
   base_url: "",
-  server_type: "ehrbase",
+  server_type: "",
   auth_method: { type: "none" },
 });
 
@@ -127,30 +172,35 @@ watch(
         initEditForm(props.profile);
       } else {
         initNewForm();
+        applyPreset(props.preset ?? "");
       }
     }
   },
 );
 
 function initNewForm() {
+  formSession++;
   form.value = {
     id: crypto.randomUUID(),
     name: "",
     base_url: "http://localhost:8080/ehrbase",
-    server_type: "ehrbase",
+    server_type: "",
     auth_method: { type: "basic", username: "", password: "" },
     terminology_url: null,
     api_path_prefix: null,
   };
   editingExistingId.value = null;
+  selectedPreset.value = "";
   showAdvanced.value = false;
   testResult.value = null;
   testError.value = null;
+  saveFailureDir.value = null;
   urlValidationError.value = null;
   urlValidationWarning.value = null;
 }
 
 function initEditForm(profile: ServerProfile) {
+  formSession++;
   // Convert public profile to input form. Secret fields are empty
   // (user must re-enter them to change; otherwise backend keeps existing secrets).
   form.value = {
@@ -166,9 +216,11 @@ function initEditForm(profile: ServerProfile) {
     api_path_prefix: profile.api_path_prefix ?? null,
   };
   editingExistingId.value = profile.id;
+  selectedPreset.value = "";
   showAdvanced.value = false;
   testResult.value = null;
   testError.value = null;
+  saveFailureDir.value = null;
   urlValidationError.value = null;
   urlValidationWarning.value = null;
   validateBaseUrl(profile.base_url);
@@ -241,12 +293,16 @@ async function save() {
   if (!validateBaseUrl(form.value.base_url)) {
     return;
   }
+  const serverType = form.value.server_type;
+  if (!serverType) {
+    serverTypeError.value = "Select a server type, or use Auto-detect.";
+    return;
+  }
   // Snapshot before save — editingExistingId is null when creating a brand
   // new profile, so we use it to distinguish created-vs-updated. Updates are
   // deliberately NOT tracked to keep event volume down; only the initial
   // create is recorded.
   const wasCreating = editingExistingId.value === null;
-  const serverType = form.value.server_type;
   // Profile shape (enums only): auth type and whether a custom API path prefix
   // is set — a hint at non-standard CDR deployments. Never the prefix itself.
   const profileProps = {
@@ -256,10 +312,14 @@ async function save() {
   };
   testResult.value = null;
   testError.value = null;
+  saveFailureDir.value = null;
+  const session = formSession;
   saving.value = true;
   try {
-    await serverStore.saveProfile(form.value);
+    const preset = presetInfo.value?.id;
+    await serverStore.saveProfile({ ...form.value, server_type: serverType });
     if (wasCreating) {
+      if (preset) await seedSandbox(form.value.id, preset, props.presetVia ?? "menu");
       // Platform-distribution signal — server_type is a known enum so it's
       // safe to include. Never URL, name, or auth material.
       void analytics.track("server_profile_created", profileProps);
@@ -270,6 +330,15 @@ async function save() {
     handleClose();
   } catch (e) {
     testError.value = `Save failed: ${String(e)}`;
+    // Only the numeric OS error code is reported, never the message (it holds paths).
+    const osError = Number(/os error (\d+)/i.exec(String(e))?.[1] ?? 0);
+    void analytics.track("storage_error", { operation: "save_server_profile", os_error: osError });
+    // Folder advice only fits directory/write failures, not e.g. an encryption-key
+    // mismatch (which needs an app restart; creating a folder can't help).
+    if (/cannot (create config dir|write) /.test(String(e))) {
+      const dir = await invoke<string>("get_config_dir").catch(() => null);
+      if (session === formSession) saveFailureDir.value = dir;
+    }
   } finally {
     saving.value = false;
   }
@@ -280,16 +349,16 @@ async function testConnection() {
   testError.value = null;
   try {
     // For unsaved profiles (or profiles being edited), use unsaved connection test
-    testResult.value = await serverStore.testUnsavedConnection(form.value);
+    testResult.value = await serverStore.testUnsavedConnection(inputForProbe());
     void analytics.track("server_connection_tested", {
-      server_type: form.value.server_type,
+      server_type: form.value.server_type || "unselected",
       auth_method: form.value.auth_method.type,
       outcome: "success",
     });
   } catch (e) {
     testError.value = String(e);
     void analytics.track("server_connection_tested", {
-      server_type: form.value.server_type,
+      server_type: form.value.server_type || "unselected",
       auth_method: form.value.auth_method.type,
       outcome: "error",
       reason: classifyConnectionError(e),
@@ -323,8 +392,62 @@ const ADMIN_AUTH_TYPE_OPTIONS: SearchableSelectOption[] = [
   { value: "bearer", label: "Bearer Token" },
 ];
 
+/** Connection test and detection don't depend on the type; "generic" fills the required field. */
+function inputForProbe(): ServerProfileInput {
+  return { ...form.value, server_type: form.value.server_type || "generic" };
+}
+
 function setServerType(type: string | null) {
-  if (type) form.value.server_type = type as ServerProfileInput["server_type"];
+  if (type) {
+    form.value.server_type = type as ServerTypeValue;
+    serverTypeError.value = null;
+  }
+  // A deliberate choice supersedes whatever auto-detection last said.
+  detection.value = null;
+  detectionError.value = null;
+}
+
+const detecting = ref(false);
+const detection = ref<DetectedServerType | null>(null);
+const detectionError = ref<string | null>(null);
+
+const detectedTypeLabel = computed(
+  () =>
+    SERVER_TYPE_OPTIONS.find((o) => o.value === detection.value?.server_type)?.label ??
+    detection.value?.server_type ??
+    "",
+);
+
+const detectedSummary = computed(() =>
+  [detectedTypeLabel.value, detection.value?.version].filter(Boolean).join(" "),
+);
+
+/** Probe the server (see ADR-0036) and fill in the Server Type field. */
+async function detectType() {
+  if (detecting.value || !form.value.base_url.trim()) return;
+  const session = formSession;
+  // Keep the previous result on screen while probing and swap it once the new
+  // one arrives; clearing it up front makes the dialog jump in height.
+  detecting.value = true;
+  try {
+    const result = await serverStore.detectServerType(inputForProbe());
+    if (session !== formSession) return;
+    form.value.server_type = result.server_type;
+    serverTypeError.value = null;
+    detectionError.value = null;
+    detection.value = result;
+    void analytics.track("server_type_detected", {
+      server_type: result.server_type,
+      confidence: result.confidence,
+    });
+  } catch (e) {
+    if (session === formSession) {
+      detection.value = null;
+      detectionError.value = String(e).replace(/^Error: /, "");
+    }
+  } finally {
+    detecting.value = false;
+  }
 }
 
 function setAuthType(type: string) {
@@ -398,23 +521,46 @@ function handleClose() {
 }
 
 useEscapeKey(() => props.open, handleClose);
+const dialogOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
   <div
     v-if="open"
+    ref="dialogOverlayEl"
     class="dialog-overlay"
     @click.self="handleClose"
     @keydown.esc.prevent="handleClose"
   >
-    <div class="dialog">
+    <dialog open class="dialog" aria-modal="true" aria-labelledby="server-form-title">
       <div class="dialog-header">
-        <h2>{{ editingExistingId ? "Edit" : "Add" }} Server Profile</h2>
+        <h2 id="server-form-title">{{ editingExistingId ? "Edit" : "Add" }} Server Profile</h2>
         <button type="button" class="close-btn" aria-label="Close" @click="handleClose">×</button>
       </div>
 
       <div class="dialog-body">
         <form @submit.prevent="save">
+          <div v-if="presetInfo" class="preset-info" role="note">
+            <svg
+              class="preset-info-icon"
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" />
+              <path d="M10 10V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              <circle cx="10" cy="7" r="0.75" fill="currentColor" />
+            </svg>
+            <p>
+              {{ presetInfo.description }} {{ presetInfo.credentialsHint }}{{ " " }}
+              <a :href="presetInfo.helpUrl" @click.prevent="openUrl(presetInfo.helpUrl)">Details</a>
+            </p>
+          </div>
+
           <div class="form-group">
             <label for="server-name">Name</label>
             <input id="server-name" class="input" v-model="form.name" placeholder="My EHRBase" />
@@ -471,10 +617,74 @@ useEscapeKey(() => props.open, handleClose);
             <SearchableSelect
               label="Server Type"
               :options="SERVER_TYPE_OPTIONS"
-              :model-value="form.server_type"
+              :model-value="form.server_type || null"
+              placeholder="Select a server type…"
               search-placeholder="Filter server types..."
               @update:model-value="setServerType"
-            />
+            >
+              <template #option="{ option }">
+                <span class="type-option">
+                  <span class="type-option-label">{{ option.label }}</span>
+                  <ServerTypeBadge v-if="option.value" :server-type="option.value" />
+                </span>
+              </template>
+              <template #selected="{ option }">
+                <span class="type-option">
+                  <span class="type-option-label">{{ option.label }}</span>
+                  <ServerTypeBadge v-if="option.value" :server-type="option.value" />
+                </span>
+              </template>
+            </SearchableSelect>
+            <p
+              v-if="serverTypeError"
+              class="detect-result detect-error"
+              role="alert"
+              data-testid="server-type-error"
+            >
+              {{ serverTypeError }}
+            </p>
+            <div class="detect-row">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-testid="detect-server-type"
+                :disabled="detecting || !form.base_url.trim()"
+                @click="detectType"
+              >
+                <SparkleIcon />
+                <!-- Both labels share one grid cell so the button is always as wide as the
+                     longer one; swapping text never resizes it or reflows the hint. -->
+                <span class="detect-label">
+                  <span :class="{ 'detect-label-hidden': detecting }">Auto-detect</span>
+                  <span :class="{ 'detect-label-hidden': !detecting }">Detecting…</span>
+                </span>
+              </button>
+              <span class="form-help detect-hint">
+                Probes the Base URL (and the credentials above, if set) to identify the server.
+              </span>
+            </div>
+            <output
+              v-if="detection"
+              class="detect-result"
+              :class="`confidence-${detection.confidence}`"
+              data-testid="detect-result"
+            >
+              Detected <strong>{{ detectedSummary }}</strong> ({{
+                detection.confidence
+              }}
+              confidence): {{ detection.evidence }}.
+              <template v-if="detection.confidence === 'low'">
+                Pick the type manually if this is wrong.
+              </template>
+            </output>
+            <p
+              v-if="detectionError"
+              class="detect-result detect-error"
+              data-testid="detect-error"
+              role="alert"
+            >
+              {{ detectionError }}
+            </p>
           </div>
 
           <div class="form-group">
@@ -611,6 +821,17 @@ useEscapeKey(() => props.open, handleClose);
 
           <div v-if="testResult" class="test-result success">{{ testResult }}</div>
           <div v-if="testError" class="test-result error">{{ testError }}</div>
+          <div v-if="saveFailureDir" class="test-result hint" data-testid="save-failure-hint">
+            <p>
+              The profile couldn't be saved to the app's data folder. Create this folder yourself in
+              File Explorer (or check that antivirus or folder permissions aren't blocking it), then
+              press Save again:
+            </p>
+            <p class="hint-path">
+              <code>{{ saveFailureDir }}</code>
+              <CopyButton :text="saveFailureDir" title="Copy folder path" />
+            </p>
+          </div>
 
           <div class="dialog-actions">
             <button type="button" class="btn" @click="testConnection">Test Connection</button>
@@ -621,11 +842,22 @@ useEscapeKey(() => props.open, handleClose);
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   </div>
 </template>
 
 <style scoped>
+.type-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.type-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .dialog-overlay {
   position: fixed;
   top: 0;
@@ -719,10 +951,50 @@ useEscapeKey(() => props.open, handleClose);
   line-height: 1.4;
 }
 
+.form-help a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.form-help a:hover {
+  text-decoration-thickness: 2px;
+}
+
 .form-help code {
   font-family: var(--font-mono, monospace);
   color: var(--color-text-secondary);
   overflow-wrap: anywhere;
+}
+
+.preset-info {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  background: rgba(100, 149, 237, 0.08);
+  border: 1px solid rgba(100, 149, 237, 0.2);
+  border-left: 3px solid rgba(100, 149, 237, 0.6);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+.preset-info-icon {
+  flex-shrink: 0;
+  color: rgba(100, 149, 237, 0.8);
+}
+.preset-info p {
+  margin: 0;
+}
+/* Underlined at rest so the link does not rely on colour alone (WCAG 1.4.1). */
+.preset-info a {
+  color: var(--color-primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.preset-info a:hover {
+  color: var(--color-text);
 }
 
 .secure-hint {
@@ -745,6 +1017,49 @@ useEscapeKey(() => props.open, handleClose);
   margin: 16px 0;
 }
 
+.detect-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.detect-row .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.detect-label {
+  display: inline-grid;
+  justify-items: center;
+}
+.detect-label > span {
+  grid-area: 1 / 1;
+}
+.detect-label-hidden {
+  visibility: hidden;
+}
+.detect-hint {
+  margin: 0;
+}
+.detect-result {
+  display: block;
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+}
+.detect-result.confidence-high {
+  border-color: var(--color-success);
+}
+.detect-result.detect-error {
+  color: var(--color-error);
+  border-color: var(--color-error);
+}
+
 .test-result {
   margin-top: 12px;
   padding: 8px 12px;
@@ -760,6 +1075,22 @@ useEscapeKey(() => props.open, handleClose);
   background: rgba(255, 107, 107, 0.1);
   color: var(--color-error);
   border: 1px solid var(--color-error);
+}
+
+.test-result.hint {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+}
+.test-result.hint p {
+  margin: 0 0 6px;
+}
+.hint-path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 !important;
+  word-break: break-all;
 }
 
 .validation-message {

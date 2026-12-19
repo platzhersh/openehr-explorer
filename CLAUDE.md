@@ -72,6 +72,11 @@ npm run build            # Build frontend only (runs tsc + vite build)
 npm run storybook        # Run Storybook dev server (http://localhost:6006)
 npm run build-storybook  # Build static Storybook (storybook-static/, gitignored)
 ```
+```bash
+npm run test:stories     # Run every story (incl. play functions) as a real-browser Vitest test (CI gate)
+```
+`npm run test` runs only the fast unit project. Stories are tests: assert async UI with `findBy*`/`waitFor`, never synchronously. See ADR-0035.
+
 Component stories live next to the component they document, e.g. `src/components/ToggleSwitch.vue` + `src/components/ToggleSwitch.stories.ts`. See ADR-0021 for scope and rationale.
 
 ### Accessibility (contrast)
@@ -173,6 +178,9 @@ Never draw a caret with a text glyph (`▶ ▼ ▾`). Use `src/components/CaretI
 
 ### Astro whitespace (website)
 In `website/**/*.astro`, whitespace is dropped when a source line ends in text and the next line starts with an inline element (`<a>`, `<code>`, `<strong>`, `<em>`), so words run into links ("underGitHub"). When wrapping or editing text, end such a line with `{" "}` (e.g. `... under{" "}` then `<a ...>`). After any `.astro` change, check for this: `rg -U '[A-Za-z,.;:)]\s*\n\s*<(a|code|strong|em|kbd)[ >]' website/src`.
+
+### llms.txt (website)
+`website/public/llms.txt` (see llmstxt.org) is a hand-maintained short index of the app and install methods for LLMs. It deliberately has no version number; when install commands, package managers, doc anchors or supported server types change, update it together with `docs.astro`, `InstallTabs.vue` and the README. `llms-full.txt` is **generated** at build time by `website/integrations/llms-full.mjs` (Astro `astro:build:done` hook, Turndown) from the built `docs.html` minus the changelog, so don't edit it by hand; it exists only in `dist/`.
 
 ### Web Template Processing
 The app fetches "Web Templates" (openEHR operational template JSON representation) and renders them as an interactive tree in `src/components/CompositionTree.vue`. The `src/lib/webtemplate.ts` module contains utilities for traversing and extracting FLAT paths from Web Template nodes.

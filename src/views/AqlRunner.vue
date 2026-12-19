@@ -1,10 +1,19 @@
 <script setup lang="ts">
+import { vListKeyboard } from "../directives/listKeyboard";
 import { ref, computed, watch, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import { useServerStore } from "../stores/server";
 import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stores/query";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
+import { usePaletteCommands } from "../composables/usePaletteCommands";
+import { parseCollection, serializeCollection } from "../lib/deepLink";
+import FormatIcon from "../components/FormatIcon.vue";
+import PlayIcon from "../components/PlayIcon.vue";
+import SaveIcon from "../components/SaveIcon.vue";
+import ShareIcon from "../components/ShareIcon.vue";
+import { buildShareUrl, SharedQueryTooLargeError } from "../lib/shareLink";
 import { bucketDurationMs, bucketRowCount } from "../lib/analyticsProps";
 import { useVirtualList } from "../composables/useVirtualList";
 import { isMacPlatform } from "../lib/navShortcuts";
@@ -18,6 +27,7 @@ import type { AqlPathEntry } from "../lib/aql/aqlPathIndex";
 import DismissibleError from "../components/DismissibleError.vue";
 import CopyButton from "../components/CopyButton.vue";
 import DownloadToast from "../components/DownloadToast.vue";
+import DownloadIcon from "../components/DownloadIcon.vue";
 import { useFileDownload } from "../composables/useFileDownload";
 
 const analytics = useAnalytics();
@@ -28,6 +38,8 @@ const {
   saveTextFile,
 } = useFileDownload();
 
+const route = useRoute();
+const router = useRouter();
 const serverStore = useServerStore();
 const queryStore = useQueryStore();
 const templateStore = useTemplateStore();
@@ -198,6 +210,38 @@ async function runQuery() {
   }
 }
 
+// Command palette hand-off ("Run saved query"): the query is already in the
+// editor; `?run=1` executes it once, then the param is dropped so a reload
+// doesn't run it again.
+watch(
+  () => route.query.run,
+  (run) => {
+    if (run === undefined) return;
+    const { run: _consumed, ...rest } = route.query;
+    void router.replace({ query: rest });
+    void runQuery();
+  },
+  { immediate: true },
+);
+
+const exportError = ref<string | null>(null);
+const shareState = ref<"idle" | "copied" | "failed" | "toolong">("idle");
+let shareTimer: ReturnType<typeof setTimeout> | undefined;
+
+// The link holds the query text only: no server, credentials or results (OEH-176).
+async function shareQuery() {
+  if (!queryText.value.trim()) return;
+  try {
+    await navigator.clipboard.writeText(await buildShareUrl({ aql: queryText.value }));
+    shareState.value = "copied";
+    void analytics.track("aql_query_shared");
+  } catch (error) {
+    shareState.value = error instanceof SharedQueryTooLargeError ? "toolong" : "failed";
+  }
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(() => (shareState.value = "idle"), 2500);
+}
+
 function formatQuery() {
   editorRef.value?.format();
 }
@@ -274,6 +318,35 @@ async function exportResults(format: "csv" | "json") {
   if (path) void analytics.track("aql_results_exported");
 }
 
+// Writes the saved queries as an `openehr-explorer.json` collection (OEH-179): the
+// file a team commits to git, and what the "Open in openEHR Explorer" badge imports.
+async function exportCollection() {
+  if (queryStore.savedQueries.length === 0) return;
+  const content = serializeCollection("Query collection", queryStore.savedQueries);
+  // Don't write a file the importer would reject: an empty query, too many
+  // queries or an oversized file would fail the whole import for a teammate.
+  if (!parseCollection(content)) {
+    exportError.value =
+      "Can't export: every saved query needs a name and a query (up to 20,000 characters), and a collection holds at most 200 queries.";
+    return;
+  }
+  // Import strips invisible characters (zero-width, bidi marks) from query text,
+  // so a query holding one would change silently for every teammate. Refuse and name it.
+  const imported = parseCollection(content);
+  const altered = queryStore.savedQueries.find((q, i) => imported?.queries[i]?.query !== q.query);
+  if (altered) {
+    exportError.value = `Can't export "${altered.name}": its query contains invisible or control characters that the import would remove. Delete them (or retype the query) and export again.`;
+    return;
+  }
+  exportError.value = null;
+  const path = await saveTextFile(content, {
+    defaultFileName: "openehr-explorer.json",
+    filterName: "Query collection",
+    extensions: ["json"],
+  });
+  if (path) void analytics.track("aql_collection_exported");
+}
+
 // Tab-separated so it pastes straight into Excel / Google Sheets as a grid.
 const copyResultsText = () => serializeResults("tsv");
 
@@ -311,6 +384,60 @@ function startResize(event: MouseEvent) {
 const editorStyle = computed(() => ({
   height: `${editorHeight.value}px`,
 }));
+
+// Ctrl/Cmd+K quick actions that only apply while the AQL Runner is open.
+usePaletteCommands(() => [
+  {
+    id: "aql:run",
+    label: "AQL: Run query",
+    keywords: ["execute", "query", "aql"],
+    run: () => runQuery(),
+  },
+  {
+    id: "aql:format",
+    label: "AQL: Format query",
+    keywords: ["prettify", "beautify", "indent", "query"],
+    run: formatQuery,
+  },
+  {
+    id: "aql:save",
+    label: "AQL: Save query",
+    keywords: ["store", "bookmark", "query"],
+    run: () => {
+      showSaveDialog.value = true;
+    },
+  },
+  {
+    id: "aql:share",
+    label: "AQL: Copy share link",
+    keywords: ["url", "link", "clipboard", "query"],
+    run: shareQuery,
+  },
+  {
+    id: "aql:clear",
+    label: "AQL: Clear editor",
+    keywords: ["empty", "reset", "query"],
+    run: () => {
+      queryText.value = "";
+    },
+  },
+  ...(queryStore.result
+    ? [
+        {
+          id: "aql:export-csv",
+          label: "AQL: Export results as CSV",
+          keywords: ["download", "save", "results", "table"],
+          run: () => exportResults("csv"),
+        },
+        {
+          id: "aql:export-json",
+          label: "AQL: Export results as JSON",
+          keywords: ["download", "save", "results"],
+          run: () => exportResults("json"),
+        },
+      ]
+    : []),
+]);
 </script>
 
 <template>
@@ -320,8 +447,18 @@ const editorStyle = computed(() => ({
       <div class="saved-panel" data-tour="aql-saved-queries">
         <div class="panel-header">
           <h3>Saved Queries <span class="panel-header-qualifier">(local)</span></h3>
+          <button
+            v-if="queryStore.savedQueries.length > 0"
+            type="button"
+            class="btn btn-sm"
+            title="Save these queries as openehr-explorer.json, to commit to git and share"
+            @click="exportCollection"
+          >
+            Export
+          </button>
         </div>
-        <div ref="savedListEl" class="saved-list" @scroll="onSavedScroll">
+        <p v-if="exportError" class="export-error" role="alert">{{ exportError }}</p>
+        <div ref="savedListEl" v-list-keyboard class="saved-list" @scroll="onSavedScroll">
           <div
             class="saved-list-inner"
             :style="{
@@ -330,7 +467,12 @@ const editorStyle = computed(() => ({
             }"
           >
             <div v-for="sq in visibleSavedQueries" :key="sq.id" class="saved-item">
-              <button type="button" class="saved-name row-action" @click="loadQuery(sq)">
+              <button
+                type="button"
+                class="saved-name row-action"
+                data-list-item
+                @click="loadQuery(sq)"
+              >
                 {{ sq.name }}
               </button>
               <DeleteButton
@@ -348,7 +490,7 @@ const editorStyle = computed(() => ({
         <div class="panel-header" data-tour="aql-stored-queries">
           <h3>Stored Queries <span class="panel-header-qualifier">(server)</span></h3>
         </div>
-        <div ref="storedListEl" class="saved-list" @scroll="onStoredScroll">
+        <div ref="storedListEl" v-list-keyboard class="saved-list" @scroll="onStoredScroll">
           <div v-if="queryStore.storedQueriesLoading" class="empty-state">
             <p>Loading…</p>
           </div>
@@ -374,7 +516,12 @@ const editorStyle = computed(() => ({
                     queryStore.selectedStoredQuery?.version === sq.version,
                 }"
               >
-                <button type="button" class="saved-name row-action" @click="selectStoredQuery(sq)">
+                <button
+                  type="button"
+                  class="saved-name row-action"
+                  data-list-item
+                  @click="selectStoredQuery(sq)"
+                >
                   {{ sq.qualified_query_name }}
                   <span v-if="sq.version" class="stored-version">v{{ sq.version }}</span>
                 </button>
@@ -436,6 +583,7 @@ const editorStyle = computed(() => ({
             </div>
             <div class="stored-query-actions">
               <button type="button" class="btn btn-sm btn-primary" @click="runStoredQuery">
+                <PlayIcon />
                 Execute
               </button>
             </div>
@@ -455,10 +603,29 @@ const editorStyle = computed(() => ({
                 @click="formatQuery"
                 title="Format query (Shift+Alt+F)"
               >
+                <FormatIcon />
                 Format
               </button>
               <button type="button" class="btn btn-sm" @click="showSaveDialog = !showSaveDialog">
+                <SaveIcon />
                 Save
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                title="Copy a link to this query (the query text only, no server or results)"
+                @click="shareQuery"
+              >
+                <ShareIcon />
+                {{
+                  shareState === "copied"
+                    ? "Link copied"
+                    : shareState === "toolong"
+                      ? "Query too long to share"
+                      : shareState === "failed"
+                        ? "Copy failed"
+                        : "Share"
+                }}
               </button>
               <button
                 type="button"
@@ -466,6 +633,7 @@ const editorStyle = computed(() => ({
                 data-tour="aql-run"
                 @click="runQuery"
               >
+                <PlayIcon />
                 Run ({{ runShortcut }})
               </button>
             </div>
@@ -534,9 +702,11 @@ const editorStyle = computed(() => ({
                   @copied="analytics.track('aql_results_copied')"
                 />
                 <button type="button" class="btn btn-sm" @click="exportResults('csv')">
+                  <DownloadIcon />
                   Export CSV
                 </button>
                 <button type="button" class="btn btn-sm" @click="exportResults('json')">
+                  <DownloadIcon />
                   Export JSON
                 </button>
               </div>
@@ -608,6 +778,10 @@ const editorStyle = computed(() => ({
 }
 
 .panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 16px;
   border-bottom: 1px solid var(--color-border);
 }
@@ -939,5 +1113,11 @@ const editorStyle = computed(() => ({
   font-size: 11px;
   max-height: 200px;
   overflow-y: auto;
+}
+.export-error {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--color-error);
 }
 </style>

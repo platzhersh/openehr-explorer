@@ -347,7 +347,7 @@ a local EHRBase for development ([`LOCAL_TESTING.md`](../../LOCAL_TESTING.md)).
 
 ### 7.2 Build and release pipeline
 
-`ci.yml` runs frontend checks (lint, format, `tsc`, Vitest, build, Storybook + contrast gate)
+`ci.yml` runs frontend checks (lint, format, `tsc`, Vitest, build, Storybook + story tests + contrast gate)
 and Rust checks (fmt, clippy `-D warnings`, tests) on every push/PR, plus a macOS build.
 Pushing a `v*` tag triggers:
 
@@ -379,6 +379,7 @@ Details: [`RELEASING.md`](../../RELEASING.md).
 - **Credentials:** keychain-first storage (no startup probe; backend persisted in a marker file), encrypted-file fallback, tolerant profile listing (`credentials_unavailable`), zeroization, never returned to the frontend, `Authorization`/`Cookie` redacted in the Inspector ([ADR-0015](../adr/ADR-0015-secure-credential-storage.md), [ADR-0011](../adr/ADR-0011-centralized-request-instrumentation.md)).
 - **Hostile server data:** treat CDR responses as untrusted; escape on render; validate user input ([ADR-0014](../adr/ADR-0014-xss-hardening-and-input-validation.md)).
 - **CSP + SRI:** CSP in `tauri.conf.json` limits script/style sources; CDN assets pinned with SRI ([ADR-0016](../adr/ADR-0016-csp-and-subresource-integrity.md)). `connect-src` permits arbitrary `http(s)` because users add arbitrary CDR URLs. CDR traffic is made from Rust, but the broad directive leaves a residual risk that compromised webview code could send requests to arbitrary destinations (see R3).
+- **Deep links:** `openehr-explorer://` links are parsed against a whitelist, never carry credentials, and apply only after the user confirms ([ADR-0036](../adr/ADR-0036-deep-link-url-scheme.md)). Shared query links keep their payload in the URL fragment and carry the query text only ([ADR-0037](../adr/ADR-0037-shareable-query-links.md)).
 - **Supply chain:** pinned dependencies + committed lockfiles, signed updater artifacts, code-signed Windows installer.
 - **Privacy:** analytics and crash reporting are opt-in, contain no PII ([ADR-0018](../adr/ADR-0018-aptabase-opt-in-usage-analytics.md)).
 
@@ -395,6 +396,7 @@ All CDR traffic is observable via the event pipeline in §5.4. Any new CDR call
 - Build openEHR URLs from `profile.api_root()`; never hardcode `/rest/openehr/v1`.
 - Vendor-specific non-openEHR endpoints (e.g. EHRBase `/rest/admin`, `/rest/status`) hang off `base_url`.
 - Where the spec lacks an endpoint (EHR listing), use AQL ([ADR-0010](../adr/ADR-0010-aql-based-listing-for-ehr-and-composition.md)); know its limits ([ADR-0027](../adr/ADR-0027-ehr-level-attribute-aql-limitations.md)).
+- `server_type` can be auto-detected by probing vendor status endpoints ([ADR-0036](../adr/ADR-0036-server-type-auto-detection.md)); the result only pre-fills the field.
 - Vendor deviations (media types, header spellings, own endpoints, payload shape) live in small `server_type`-keyed functions or boundary normalisation, never in per-vendor views; spec endpoint first, vendor endpoint as fallback ([ADR-0030](../adr/ADR-0030-vendor-specific-api-handling.md)).
 - Version detection informs feature availability (PRD-0014).
 
@@ -425,14 +427,16 @@ response bodies in the Inspector are capped at 2 MB; terminology lookups are cac
 
 Shared viewers/buttons/icons, tokens in `src/styles/tokens.css`, WCAG AA contrast
 gate ([ADR-0028](../adr/ADR-0028-color-contrast-gate.md)), no opacity-dimmed text,
-keyboard navigation (`navShortcuts.ts`, PRD-0015), `aria-expanded` on disclosures.
+keyboard navigation (`navShortcuts.ts`, PRD-0015; focus ring, skip link, focus-trapped
+modals, tree and list arrow keys and the `?` shortcuts list per
+[ADR-0039](../adr/ADR-0039-keyboard-navigation-model.md)), `aria-expanded` on disclosures.
 
 ### 8.9 Testing
 
 | Level | Tooling |
 |---|---|
 | Frontend unit | Vitest (`*.test.ts` next to sources, e.g. `webtemplate`, `virtualList`, `contrast`) |
-| Component / visual | Storybook stories + axe-core contrast run in CI |
+| Component / visual | Storybook stories run as browser tests ([ADR-0035](../adr/ADR-0035-storybook-addon-vitest-story-tests.md)) + axe-core contrast run in CI |
 | Backend unit | `cargo test` (credentials, URL building, parsing) |
 | Static | `tsc` (TS 7.1), oxlint, clippy |
 | Manual / integration | Local EHRBase via `docker-compose` |

@@ -5,6 +5,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { useServerStore } from "../stores/server";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
+import { vListKeyboard } from "../directives/listKeyboard";
+import type { PaletteCommand } from "../lib/commandPalette";
+import { usePaletteCommands } from "../composables/usePaletteCommands";
 import {
   extractFlatPaths,
   flatPathStyle,
@@ -20,8 +23,11 @@ import PlusIcon from "../components/PlusIcon.vue";
 import DismissibleError from "../components/DismissibleError.vue";
 import JsonViewer from "../components/JsonViewer.vue";
 import CopyButton from "../components/CopyButton.vue";
+import DeleteButton from "../components/DeleteButton.vue";
 import XmlViewer from "../components/XmlViewer.vue";
+import TemplateExampleTab from "../components/TemplateExampleTab.vue";
 import TemplateUploadModal from "../components/TemplateUploadModal.vue";
+import TerminologyDescribeModal from "../components/TerminologyDescribeModal.vue";
 import TemplateUploadZone from "../components/TemplateUploadZone.vue";
 import TemplateDeleteConfirmDialog from "../components/TemplateDeleteConfirmDialog.vue";
 import TemplateRetireConfirmDialog from "../components/TemplateRetireConfirmDialog.vue";
@@ -53,7 +59,7 @@ const analytics = useAnalytics();
 const templateFilterQuery = ref("");
 const panelSearchQuery = ref("");
 const showPanelSearch = ref(false);
-const activeTab = ref<"tree" | "json" | "opt" | "flat">("tree");
+const activeTab = ref<"tree" | "json" | "opt" | "flat" | "example">("tree");
 const currentMatchIndex = ref(0);
 const searchOverlayRef = ref<InstanceType<typeof SearchOverlay> | null>(null);
 const showBoundConceptsHelp = ref(false);
@@ -158,6 +164,24 @@ async function confirmRetireTemplate() {
 
 watch(selectedTemplateId, () => {
   retireNotice.value = null;
+});
+
+// A bound concept being described in the lightweight modal (null = closed).
+// Keeps the user on the template instead of switching to the Terminology tab.
+const describeTarget = ref<TermBinding | null>(null);
+
+function describeBinding(binding: TermBinding) {
+  describeTarget.value = binding;
+}
+
+function onOpenDescribeInBrowser() {
+  void analytics.track("terminology_template_link_followed");
+  describeTarget.value = null;
+}
+
+// Switching templates (or servers) invalidates the open modal's context.
+watch([selectedTemplateId, () => serverStore.activeServerId], () => {
+  describeTarget.value = null;
 });
 
 function clearTemplateDetail() {
@@ -385,7 +409,8 @@ function openPanelSearch() {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (!selectedTemplateId.value) return;
+  // The Example tab has no panel search: leave Ctrl/Cmd+F to the browser's own Find.
+  if (!selectedTemplateId.value || activeTab.value === "example") return;
 
   if ((e.ctrlKey || e.metaKey) && e.key === "f") {
     e.preventDefault();
@@ -517,6 +542,41 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
 });
+
+// Ctrl/Cmd+K quick actions that only apply while the Template Browser is open.
+usePaletteCommands(() => {
+  if (!selectedTemplateId.value) return [];
+  const tabs = [
+    { id: "tree", label: "Tree", keywords: ["structure", "nodes"] },
+    { id: "json", label: "Web Template JSON", keywords: ["web template", "raw"] },
+    { id: "opt", label: "OPT XML", keywords: ["operational template", "xml"] },
+    { id: "flat", label: "FLAT paths", keywords: ["paths", "key value"] },
+    { id: "example", label: "Example", keywords: ["sample", "flat"] },
+  ] as const;
+  // The OPT tab is disabled when the OPT failed to load; mirror that here.
+  const available = tabs.filter((tab) => tab.id !== "opt" || templateStore.selectedOpt);
+  const commands: PaletteCommand[] = available.map((tab) => ({
+    id: `template:tab-${tab.id}`,
+    label: `Template: Show ${tab.label}`,
+    keywords: ["view", "tab", "template", ...tab.keywords],
+    run: () => selectTab(tab.id),
+  }));
+  commands.push({
+    id: "template:compose",
+    label: "Template: Create composition from this template",
+    keywords: ["new", "compose", "form", "template"],
+    run: () => createComposition(selectedTemplateId.value!),
+  });
+  if (templateStore.selectedOpt) {
+    commands.push({
+      id: "template:download-opt",
+      label: "Template: Download OPT",
+      keywords: ["export", "save", "xml", "operational template"],
+      run: downloadOpt,
+    });
+  }
+  return commands;
+});
 </script>
 
 <template>
@@ -589,7 +649,7 @@ onUnmounted(() => {
         {{ templateStore.error }}
       </DismissibleError>
       <div v-else>
-        <div class="template-list">
+        <div v-list-keyboard class="template-list">
           <div
             v-for="tmpl in filteredTemplates"
             :key="tmpl.template_id"
@@ -598,6 +658,7 @@ onUnmounted(() => {
           >
             <button
               type="button"
+              data-list-item
               @click="selectTemplate(tmpl.template_id)"
               class="template-content"
             >
@@ -645,7 +706,10 @@ onUnmounted(() => {
     <!-- Right: Template detail -->
     <div
       class="panel-right"
-      :class="{ 'panel-right--bounded': activeTab === 'opt' || activeTab === 'json' }"
+      :class="{
+        'panel-right--bounded':
+          activeTab === 'opt' || activeTab === 'json' || activeTab === 'example',
+      }"
     >
       <template v-if="selectedTemplateId && templateStore.selectedWebTemplate">
         <div class="panel-header">
@@ -680,6 +744,13 @@ onUnmounted(() => {
                 @click="selectTab('flat')"
               >
                 FLAT Paths
+              </button>
+              <button
+                class="tab"
+                :class="{ active: activeTab === 'example' }"
+                @click="selectTab('example')"
+              >
+                Example
               </button>
             </div>
             <button
@@ -750,24 +821,13 @@ onUnmounted(() => {
                 />
               </svg>
             </button>
-            <button
+            <DeleteButton
               v-if="canDeleteTemplate"
-              type="button"
-              class="btn btn-sm icon-btn"
-              data-tooltip="Delete template"
-              aria-label="Delete template"
+              title="Delete template"
+              variant="bordered"
+              size="md"
               @click="askDeleteTemplate"
-            >
-              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path
-                  d="M4 6h12M8 6V4h4v2m-6 0 .7 10h6.6L14 6"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </button>
+            />
           </div>
         </div>
 
@@ -836,21 +896,14 @@ onUnmounted(() => {
                   {{ resolvedBindingTerms[`${binding.terminology}|${binding.code}`] }}
                 </span>
                 <span v-if="binding.node_id" class="term-node-id">({{ binding.node_id }})</span>
-                <router-link
+                <button
+                  type="button"
                   class="term-binding-describe"
-                  :to="{
-                    name: 'terminology',
-                    query: {
-                      system: binding.terminology,
-                      code: binding.code,
-                      fromTemplate: selectedTemplateId,
-                    },
-                  }"
-                  title="Open in Terminology Browser"
-                  @click="analytics.track('terminology_template_link_followed')"
+                  title="Describe this code without leaving the template"
+                  @click="describeBinding(binding)"
                 >
                   Describe →
-                </router-link>
+                </button>
               </div>
             </div>
           </div>
@@ -966,6 +1019,14 @@ onUnmounted(() => {
             No paths match '{{ panelSearchQuery }}'
           </div>
         </div>
+
+        <!-- Example composition -->
+        <TemplateExampleTab
+          v-if="activeTab === 'example' && serverStore.activeServerId"
+          :server-id="serverStore.activeServerId"
+          :server-type="serverStore.activeServer?.server_type"
+          :template-id="selectedTemplateId"
+        />
       </template>
 
       <div v-else class="empty-state">
@@ -975,6 +1036,15 @@ onUnmounted(() => {
     </div>
 
     <TemplateUploadModal :open="showUploadModal" @close="showUploadModal = false" />
+    <TerminologyDescribeModal
+      :open="describeTarget !== null"
+      :server-id="serverStore.activeServerId"
+      :system="describeTarget?.terminology ?? ''"
+      :code="describeTarget?.code ?? ''"
+      :from-template="selectedTemplateId"
+      @close="describeTarget = null"
+      @open-in-browser="onOpenDescribeInBrowser"
+    />
     <TemplateRetireConfirmDialog
       v-if="retireAction && selectedTemplateId"
       :action="retireAction"
@@ -1356,7 +1426,7 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 }
 .sort-select {
   font-size: 12px;
-  padding: 4px 8px;
+  padding: 4px 26px 4px 8px;
   width: auto;
 }
 .sort-dir-btn {
@@ -1722,10 +1792,15 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 
 .term-binding-describe {
   margin-left: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
   font-size: 11px;
   color: var(--color-primary);
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 }
 .term-binding-describe:hover {
   text-decoration: underline;

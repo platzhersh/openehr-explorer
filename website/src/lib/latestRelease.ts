@@ -89,3 +89,25 @@ export function loadLatestRelease(): Promise<LatestRelease | null> {
 export function findAsset(release: LatestRelease | null, match: RegExp): ReleaseAsset | undefined {
   return release?.assets.find((a) => match.test(a.name));
 }
+
+/**
+ * Windows installers are also served from this site (see RELEASING.md,
+ * "Installer hosting"), because Edge/SmartScreen distrusts the redirect from
+ * GitHub to its one-off signed CDN URLs ("isn't commonly downloaded"), while a
+ * stable first-party URL does not trigger that. Only versions listed in
+ * website/store-versions.txt are hosted, and the site deploys separately from
+ * the release, so probe the same-origin URL and fall back to GitHub's.
+ */
+export async function preferHostedUrl(release: LatestRelease | null, asset: ReleaseAsset): Promise<string> {
+  if (!release?.version || !/\.(exe|msi)$/.test(asset.name)) return asset.browser_download_url;
+  const url = `/downloads/${release.version}/${asset.name}`;
+  try {
+    const res = await fetch(url, { method: "HEAD" });
+    const type = res.headers.get("content-type") ?? "";
+    // Pages may answer unknown paths with an HTML 404 page; require a real file.
+    if (res.ok && !type.includes("text/html")) return url;
+  } catch {
+    // Offline or blocked: use GitHub.
+  }
+  return asset.browser_download_url;
+}

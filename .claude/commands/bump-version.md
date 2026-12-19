@@ -16,7 +16,7 @@ Update the version string in all of the following files (these are the exact fil
 5. `src-tauri/tauri.conf.json` — top-level `"version"`
 6. `website/src/pages/index.astro` — the `version-badge` paragraph (e.g. `v0.4.0 &middot; macOS …`) **and** the JSON-LD `"softwareVersion"` field in the page's structured data (two separate spots in the same file)
 7. `website/src/pages/docs.astro` — the Debian/AppImage install snippets (`openEHR.Explorer_<version>_amd64.deb`/`.AppImage`)
-8. `src-tauri/linux/dev.openehr_explorer.Explorer.metainfo.xml` — the screenshot URL is pinned to the release tag (`.../openehr-explorer/v<version>/website/public/assets/screenshots/01-ehr-browser.webp`); replace `v<old-version>` with `v$1`. The tag is created at the end of the bump, so the URL resolves only once the release is tagged; it ships inside the AppImage and is what AppImageHub shows as the listing screenshot.
+8. `src-tauri/linux/dev.openehr_explorer.Explorer.metainfo.xml` — the screenshot URL is pinned to the release tag (`.../openehr-explorer/v<version>/website/public/assets/screenshots/01-ehr-browser.webp`); replace `v<old-version>` with `v$1`. The release tag is created later by the maintainer (never by this command), so the URL resolves only once the release is tagged; it ships inside the AppImage and is what AppImageHub shows as the listing screenshot.
 
 Rules:
 - Only replace the current version with `$1`. Do NOT touch historical version references in `docs/prd/` or `docs/adr/` (these are intentional historical records).
@@ -31,7 +31,7 @@ Rules:
   version badge in preparation for the $1 release.
   ```
 
-- Do NOT push or open a PR unless the user explicitly asks.
+- Do NOT push yet; Step 7 pushes everything once. Never create or push a git tag.
 
 ## Step 2: Changelog entry
 
@@ -46,7 +46,7 @@ Add a new changelog entry for `$1` in `website/src/pages/docs.astro`:
   docs: add v$1 changelog entry
   ```
 
-- Do NOT push or open a PR unless the user explicitly asks.
+- Do NOT push yet; Step 7 pushes everything once. Never create or push a git tag.
 
 ## Step 3: What's New entry
 
@@ -61,7 +61,7 @@ Add a matching entry for `$1` to `src/lib/whats-new.ts` (the in-app "What's New"
   feat(whats-new): add v$1 highlights
   ```
 
-- Do NOT push or open a PR unless the user explicitly asks.
+- Do NOT push yet; Step 7 pushes everything once. Never create or push a git tag.
 
 ## Step 4: Demo assets
 
@@ -83,4 +83,24 @@ Keep the tool comparison on the website (`website/src/pages/compare.astro`) hone
   docs(website): refresh comparison table for v$1
   ```
 
-- Do NOT push or open a PR unless the user explicitly asks.
+- Do NOT push yet; Step 7 pushes everything once. Never create or push a git tag.
+
+## Step 6: Windows download hosting
+
+List the new version so the website serves its signed MSI and setup.exe from `https://openehr-explorer.dev/downloads/$1/` (the Microsoft Store rejects redirecting URLs; see `RELEASING.md`, "Windows installer hosting"):
+
+1. Append `$1` (without the `v`) on its own line at the end of `website/store-versions.txt`. Keep every older version listed, so earlier Store submissions stay valid.
+2. Commit separately with this message:
+
+  ```
+  chore(website): list v$1 in store-versions.txt
+  ```
+
+- The release does not exist yet at this point, so the Pages workflow skips the version with a warning until it does. After the tag's release is published, tell the user to re-run the Pages workflow (`gh workflow run pages.yml`) so the downloads go live, and to check that `https://openehr-explorer.dev/downloads/$1/` serves the MSI.
+- Do NOT push yet; Step 7 pushes everything once. Never create or push a git tag.
+
+## Step 7: Push and open a PR
+
+1. Push the current branch (`git push -u origin <branch>`) and open a **draft** PR titled `chore: bump version to $1` (Conventional Commits), if no PR is open for the branch yet.
+2. Do NOT create, push, or delete any git tag (no `git tag`, no `git push --tags`, no `git push origin v$1`). Tagging triggers the release workflows and is done manually by the maintainer after the PR is merged.
+3. Remind the user of the post-release follow-ups from Step 6 (tag, re-run the Pages workflow).

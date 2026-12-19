@@ -15,8 +15,10 @@ const props = withDefaults(
     cancelLabel?: string;
     /** Prefix for the aria ids, so several dialogs never share them. */
     idPrefix?: string;
+    /** `primary` for confirmations that are not destructive (e.g. importing from a link). */
+    variant?: "danger" | "primary";
   }>(),
-  { cancelLabel: "Cancel", idPrefix: "confirm" },
+  { cancelLabel: "Cancel", idPrefix: "confirm", variant: "danger" },
 );
 
 const emit = defineEmits<{
@@ -117,7 +119,11 @@ onBeforeUnmount(() => {
           >
             {{ cancelLabel }}
           </button>
-          <button type="button" class="btn btn-danger" @click="emit('confirm')">
+          <button
+            type="button"
+            :class="['btn', variant === 'primary' ? 'btn-primary' : 'btn-danger']"
+            @click="emit('confirm')"
+          >
             {{ confirmLabel }}
           </button>
         </div>

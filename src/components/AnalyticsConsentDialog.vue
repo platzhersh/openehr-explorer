@@ -15,14 +15,19 @@
  * stuck in an ambiguous "asked but not answered" state.
  */
 
+import { ref } from "vue";
+import { useFocusTrap } from "../composables/useFocusTrap";
+
 defineEmits<{
   (e: "accept"): void;
   (e: "decline"): void;
 }>();
+const dialogOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
-  <div class="dialog-overlay">
+  <div ref="dialogOverlayEl" class="dialog-overlay">
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="consent-title">
       <div class="dialog-header">
         <h2 id="consent-title">Help shape openEHR Explorer</h2>
@@ -62,7 +67,10 @@ defineEmits<{
           <ul class="info-list">
             <li>Server URLs or credentials</li>
             <li>Patient data, EHR IDs, or composition content</li>
-            <li>Query text, template content, or anything you type</li>
+            <li>
+              Query text, template content, or anything you type (the only exception is a one-time
+              optional “How did you hear about us?” question you can skip)
+            </li>
           </ul>
         </div>
 

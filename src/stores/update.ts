@@ -1,7 +1,11 @@
 import { defineStore } from "pinia";
 import { ref, shallowRef } from "vue";
+import { invoke } from "@tauri-apps/api/core";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { reportFailure } from "../lib/failureReport";
+import { classifyConnectionError } from "../lib/analyticsProps";
+import { useAnalytics } from "../composables/useAnalytics";
 
 export type UpdateCheckStatus = "idle" | "checking" | "up-to-date" | "available" | "error";
 
@@ -26,6 +30,10 @@ export const useUpdateStore = defineStore("update", () => {
   const error = ref<string | null>(null);
   const dismissed = ref(false);
 
+  // False on Linux systems without dpkg (e.g. Omarchy/Arch): the updater's
+  // .deb flow would fail, so the UI points to the package manager instead.
+  const canSelfUpdate = ref(true);
+
   const downloading = ref(false);
   const downloadedBytes = ref(0);
   const totalBytes = ref(0);
@@ -34,6 +42,7 @@ export const useUpdateStore = defineStore("update", () => {
     status.value = "checking";
     error.value = null;
     try {
+      canSelfUpdate.value = await invoke<boolean>("can_self_update").catch(() => true);
       const result = await check();
       if (result?.available) {
         update.value = result;
@@ -46,16 +55,23 @@ export const useUpdateStore = defineStore("update", () => {
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
       status.value = "error";
+      reportFailure("update_failed", { stage: "check", reason: classifyConnectionError(err) });
     }
   }
 
   async function downloadAndInstall() {
-    if (!update.value) return;
+    if (!update.value || !canSelfUpdate.value) return;
+    // Before the download starts, so abandoned/failed installs still count as a click.
+    void useAnalytics().track("update_install_clicked", {
+      from_version: update.value.currentVersion,
+      to_version: update.value.version,
+    });
     downloading.value = true;
     error.value = null;
     downloadedBytes.value = 0;
     totalBytes.value = 0;
 
+    let stage: "install" | "relaunch" = "install";
     try {
       await update.value.downloadAndInstall((event) => {
         if (event.event === "Started") {
@@ -66,10 +82,12 @@ export const useUpdateStore = defineStore("update", () => {
       });
       // On macOS/Linux the current binary has been replaced; relaunch to pick
       // up the new version. On Windows the NSIS installer takes over.
+      stage = "relaunch";
       await relaunch();
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
       downloading.value = false;
+      reportFailure("update_failed", { stage, reason: classifyConnectionError(err) });
     }
   }
 
@@ -82,6 +100,7 @@ export const useUpdateStore = defineStore("update", () => {
     status,
     error,
     dismissed,
+    canSelfUpdate,
     downloading,
     downloadedBytes,
     totalBytes,

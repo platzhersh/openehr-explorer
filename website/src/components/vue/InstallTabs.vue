@@ -7,10 +7,10 @@
 // from the latest GitHub release at runtime (asset names embed the
 // version, so they can't be hardcoded); until that resolves, or if it
 // fails, buttons fall back to the Releases page.
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import CodeBlock from "./CodeBlock.vue";
 import { detectOS } from "../../lib/detectOs";
-import { RELEASES_URL, PRIMARY_ASSET, findAsset as findIn, loadLatestRelease, type LatestRelease, type OsId } from "../../lib/latestRelease";
+import { RELEASES_URL, PRIMARY_ASSET, findAsset as findIn, loadLatestRelease, preferHostedUrl, type LatestRelease, type OsId } from "../../lib/latestRelease";
 
 type Segment = { comment: string } | { cmd: string };
 
@@ -31,6 +31,7 @@ interface Os {
   terminalTitle: string;
   terminal: Segment[];
   note?: string;
+  store?: { label: string; url: string; productId: string };
 }
 
 const systems: Os[] = [
@@ -62,6 +63,7 @@ const systems: Os[] = [
       { cmd: "scoop install openehr-explorer" },
     ],
     note: "winget support is planned.",
+    store: { label: "Microsoft Store", url: "https://apps.microsoft.com/detail/xp8k7hl5sq52cw", productId: "xp8k7hl5sq52cw" },
   },
   {
     id: "linux",
@@ -93,12 +95,31 @@ const version = computed(() => release.value?.version ?? null);
 
 const os = computed(() => systems.find((s) => s.id === active.value) ?? null);
 
+// Microsoft's official Store badge is a third-party web component. Load it
+// only when the Windows tab is shown, so other visitors never contact
+// get.microsoft.com. Until it is defined (or if it is blocked), the plain
+// "Microsoft Store" text link stays visible.
+const BADGE_SRC = "https://get.microsoft.com/badge/ms-store-badge.bundled.js";
+const badgeReady = ref(false);
+watch(active, (id) => {
+  if (id !== "windows" || document.querySelector(`script[src="${BADGE_SRC}"]`)) return;
+  const el = document.createElement("script");
+  el.type = "module";
+  el.src = BADGE_SRC;
+  document.head.appendChild(el);
+  void customElements.whenDefined("ms-store-badge").then(() => (badgeReady.value = true));
+});
+
 function findAsset(d: Download) {
   return findIn(release.value, d.match);
 }
 
+// Hosted first-party URLs for the Windows installers, resolved once the release is known.
+const hosted = ref<Record<string, string>>({});
+
 function href(d: Download): string {
-  return findAsset(d)?.browser_download_url ?? RELEASES_URL;
+  const a = findAsset(d);
+  return a ? (hosted.value[a.name] ?? a.browser_download_url) : RELEASES_URL;
 }
 
 function size(d: Download): string {
@@ -120,7 +141,13 @@ onMounted(() => {
     detected.value = d;
     active.value = d;
   }
-  void loadLatestRelease().then((r) => (release.value = r));
+  void loadLatestRelease().then((r) => {
+    release.value = r;
+    for (const a of r?.assets ?? []) {
+      if (!/\.(exe|msi)$/.test(a.name)) continue;
+      void preferHostedUrl(r, a).then((url) => (hosted.value = { ...hosted.value, [a.name]: url }));
+    }
+  });
 });
 </script>
 
@@ -176,13 +203,28 @@ onMounted(() => {
             <template v-if="version"> &middot; </template>
             <span>{{ os.primary.hint }}</span>
           </p>
-          <p v-if="os.others.length" class="others">
+          <p v-if="os.others.length || os.store" class="others">
             Also available:
             <template v-for="(o, i) in os.others" :key="o.label">
               <template v-if="i > 0">, </template>
               <a :href="href(o)">{{ o.label }}</a>{{ " " }}<span class="other-hint">({{ o.hint }})</span>
             </template>
+            <template v-if="os.store && !badgeReady">
+              <template v-if="os.others.length">, </template>
+              <a :href="os.store.url">{{ os.store.label }}</a>
+            </template>
           </p>
+          <ms-store-badge
+            v-if="os.store && badgeReady"
+            class="store-badge"
+            :productid.attr="os.store.productId"
+            productname="openEHR Explorer"
+            :window-mode.attr="'direct'"
+            :theme.attr="'auto'"
+            :size.attr="'small'"
+            :language.attr="'en-us'"
+            :animation.attr="'off'"
+          />
         </div>
 
         <ol class="steps">
@@ -358,6 +400,12 @@ onMounted(() => {
   margin-top: 14px;
   font-size: 0.9rem;
   color: var(--text-secondary);
+}
+
+.store-badge {
+  display: block;
+  width: fit-content;
+  margin: 12px auto 0;
 }
 
 .other-hint {

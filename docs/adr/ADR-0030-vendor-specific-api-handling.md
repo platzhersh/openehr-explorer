@@ -80,6 +80,6 @@ A trait implemented per CDR, owning every request and response.
 
 - ADR-0002 medblocks-ui, ADR-0010 AQL listing, ADR-0027 AQL limitations
 - `src-tauri/src/commands/composition.rs`: `flat_composition_content_type`, `template_id_header`
-- `src-tauri/src/commands/template.rs`: `get_template_example` fallback
+- `src-tauri/src/commands/template.rs`: `get_template_example` fallback (Better: `exampleFilter` for input/output, no detail level)
 - `src/lib/webtemplate.ts`: `normalizeWebTemplate`
 - `src-tauri/src/commands/server.rs`: `normalize_bearer_token`

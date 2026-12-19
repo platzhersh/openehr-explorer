@@ -136,3 +136,51 @@ export function updateCheckResult(
   if (status === "error") return "error";
   return "unknown";
 }
+
+/**
+ * Decide whether this launch is the first one after an upgrade. Returns the
+ * previous version, or null on a fresh install (no previous version known) or
+ * a same-version relaunch. `lastLaunched` wins; `lastSeen` is the fallback for
+ * installs that predate the `last_launched_version` setting.
+ */
+export function upgradedFromVersion(
+  lastLaunched: string | null | undefined,
+  lastSeen: string | null | undefined,
+  current: string,
+): string | null {
+  const previous = lastLaunched ?? lastSeen ?? null;
+  if (previous === null || previous === current) return null;
+  return previous;
+}
+
+export type CredentialBackend = "os_keychain" | "encrypted_file" | "unknown";
+
+/** Map the backend name reported by the Rust side onto a fixed enum. */
+export function classifyCredentialBackend(value: unknown): CredentialBackend {
+  return value === "os_keychain" || value === "encrypted_file" ? value : "unknown";
+}
+
+/**
+ * True when a backend error comes from credential storage (keychain, vault or
+ * the encrypted-file fallback). Used only to decide whether to report; the
+ * message itself is never sent.
+ */
+export function isCredentialError(message: unknown): boolean {
+  let text = "";
+  if (typeof message === "string") text = message;
+  else if (message instanceof Error) text = message.message;
+  return /keychain|vault|encryption|decryption|cipher/i.test(text);
+}
+
+/**
+ * Create a predicate that accepts each distinct key once, up to `max` keys.
+ * Keeps failure events from exhausting the Aptabase quota.
+ */
+export function createDedupeLimiter(max: number): (key: string) => boolean {
+  const seen = new Set<string>();
+  return (key) => {
+    if (seen.has(key) || seen.size >= max) return false;
+    seen.add(key);
+    return true;
+  };
+}

@@ -326,6 +326,7 @@ impl CredentialManager {
             .file_key
             .clone()
             .ok_or("Encryption key not loaded")?;
+        Self::ensure_file_key_persisted(config_dir, &key)?;
         let encrypted = Self::encrypt(&key, secret.as_bytes())?;
         let mut store = Self::load_encrypted_store(config_dir);
         store
@@ -409,15 +410,42 @@ impl CredentialManager {
         }
         // Generate a new 256-bit key
         let key = Key::<Aes256Gcm>::generate().to_vec();
-        fs::create_dir_all(config_dir).ok();
-        fs::write(&key_path, &key).ok();
-        // Set restrictive permissions
+        Self::write_file_key(config_dir, &key).ok();
+        key
+    }
+
+    /// Persist `key` as the config dir's `.key` (creating the dir), with
+    /// restrictive permissions. Unlike the best-effort write at key creation,
+    /// this reports failure so a secret is never saved under a key that
+    /// exists only in memory (it would be undecryptable after a restart).
+    fn write_file_key(config_dir: &std::path::Path, key: &[u8]) -> Result<(), String> {
+        let key_path = config_dir.join(".key");
+        fs::create_dir_all(config_dir)
+            .map_err(|e| format!("cannot create config dir {}: {e}", config_dir.display()))?;
+        fs::write(&key_path, key)
+            .map_err(|e| format!("cannot write {}: {e}", key_path.display()))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600)).ok();
         }
-        key
+        Ok(())
+    }
+
+    /// Make sure the on-disk key matches `key`. A genuinely missing (or
+    /// corrupt) key file is restored from the cached key. A readable,
+    /// well-formed key that *differs* is never overwritten: existing
+    /// `credentials.enc` entries may depend on it, so the save is refused.
+    fn ensure_file_key_persisted(config_dir: &std::path::Path, key: &[u8]) -> Result<(), String> {
+        let key_path = config_dir.join(".key");
+        match fs::read(&key_path) {
+            Ok(data) if data == key => Ok(()),
+            Ok(data) if data.len() == 32 => Err(format!(
+                "encryption key file {} differs from the loaded key; restart the app",
+                key_path.display()
+            )),
+            _ => Self::write_file_key(config_dir, key),
+        }
     }
 
     fn encrypt(key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, String> {
@@ -466,7 +494,9 @@ impl CredentialManager {
     ) -> Result<(), String> {
         let path = Self::encrypted_store_path(config_dir);
         let data = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
-        fs::write(&path, &data).map_err(|e| e.to_string())?;
+        fs::create_dir_all(config_dir)
+            .map_err(|e| format!("cannot create config dir {}: {e}", config_dir.display()))?;
+        fs::write(&path, &data).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "openEHR Explorer",
-  "version": "0.12.0",
+  "version": "0.15.0",
   "identifier": "com.openehr-explorer",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -17,6 +17,7 @@
         "height": 800,
         "minWidth": 900,
         "minHeight": 600,
+        "backgroundColor": "#1a1a2e",
         "dragDropEnabled": false
       }
     ],
@@ -50,6 +51,11 @@
     }
   },
   "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["openehr-explorer"]
+      }
+    },
     "updater": {
       "endpoints": [
         "https://github.com/platzhersh/openehr-explorer/releases/latest/download/latest.json"

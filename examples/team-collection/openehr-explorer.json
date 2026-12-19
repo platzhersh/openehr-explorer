@@ -1,0 +1,17 @@
+{
+  "name": "Example team collection",
+  "queries": [
+    {
+      "name": "Latest EHRs",
+      "query": "SELECT e/ehr_id/value, e/time_created/value\nFROM EHR e\nORDER BY e/time_created/value DESC\nLIMIT 20"
+    },
+    {
+      "name": "Compositions by template",
+      "query": "SELECT c/archetype_details/template_id/value AS template, COUNT(c) AS compositions\nFROM EHR e\nCONTAINS COMPOSITION c\nLIMIT 50"
+    },
+    {
+      "name": "Recent compositions",
+      "query": "SELECT c/uid/value, c/name/value, c/context/start_time/value\nFROM EHR e\nCONTAINS COMPOSITION c\nORDER BY c/context/start_time/value DESC\nLIMIT 20"
+    }
+  ]
+}

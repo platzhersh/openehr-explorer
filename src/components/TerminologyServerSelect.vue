@@ -5,6 +5,7 @@
 // custom URLs always work and saving is never blocked — if the registry list
 // is empty (offline + no bundled data) this is just a text input.
 import { computed, nextTick, onUnmounted, ref, useId, watch } from "vue";
+import PlugIcon from "./PlugIcon.vue";
 import { invoke } from "@tauri-apps/api/core";
 import { useTxServers } from "../composables/useTxServers";
 import { useAnalytics } from "../composables/useAnalytics";
@@ -177,6 +178,7 @@ async function testServer() {
         :disabled="!targetUrl || testing"
         @click="testServer"
       >
+        <PlugIcon />
         {{ testing ? "Testing…" : "Test" }}
       </button>
     </div>

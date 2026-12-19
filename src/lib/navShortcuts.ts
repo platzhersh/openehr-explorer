@@ -5,16 +5,15 @@
 export interface NavItem {
   path: string;
   label: string;
-  icon: string;
 }
 
 export const navItems: readonly NavItem[] = [
-  { path: "/dashboard", label: "Overview", icon: "O" },
-  { path: "/ehrs", label: "EHR Browser", icon: "H" },
-  { path: "/templates", label: "Templates", icon: "T" },
-  { path: "/aql", label: "AQL Runner", icon: "Q" },
-  { path: "/terminology", label: "Terminology", icon: "V" },
-  { path: "/servers", label: "Servers", icon: "S" },
+  { path: "/dashboard", label: "Overview" },
+  { path: "/ehrs", label: "EHR Browser" },
+  { path: "/templates", label: "Templates" },
+  { path: "/aql", label: "AQL Runner" },
+  { path: "/terminology", label: "Terminology" },
+  { path: "/servers", label: "Servers" },
 ];
 
 /** Settings lives in the sidebar footer, bound to Ctrl/Cmd+, */

@@ -62,7 +62,8 @@ user-facing and worth mentioning.
 
 ### 2. Merge to `main`
 
-Open a PR with the version bump + changelog commits, get it reviewed, and
+Open a PR with the version bump, changelog, What's New, demo asset,
+comparison table and store-versions commits, get it reviewed, and
 merge it. The tag in the next step should point at this merge commit.
 
 ### 3. Tag and push
@@ -81,7 +82,7 @@ jobs are the platform builds:
 |---|---|---|
 | `build-macos` | tag push (also every push/PR, but only uploads on a tag) | Universal DMG, Developer ID-signs if Apple secrets are configured and notarizes on tag pushes (see ADR-0034), uploads DMG + updater artifacts to the GitHub Release |
 | `build-windows` | tag push, manual `workflow_dispatch` with `build-windows: true`, or the `build-windows` label on a PR | NSIS installer, Authenticode-signs the app exe, NSIS installer and MSI with the Certum SimplySign certificate on tag pushes and manual runs when the `CERTUM_*` secrets are set (see ADR-0033), builds a portable zip (app exe + LICENSE), uploads the NSIS installer, the MSI and the portable zip to the Release, submits them to VirusTotal (tag pushes only) |
-| `build-linux` | tag push, manual `workflow_dispatch` with `build-linux: true`, or the `build-linux` label on a PR | `.deb` + `.AppImage`, uploads to the Release |
+| `build-linux` | tag push, manual `workflow_dispatch` with `build-linux: true`, or the `build-linux` label on a PR | `.deb` + `.AppImage` for amd64 and arm64 (matrix: `ubuntu-22.04`, `ubuntu-22.04-arm`), uploads to the Release |
 | `publish-updater-manifest` | after all three builds, tag push only | Generates `latest.json` (used by the in-app Tauri updater) from the release assets and uploads it, then appends the VirusTotal report links (by SHA-256) for the Windows installers to the release notes |
 | `publish-homebrew-cask` | after `build-macos`, tag push only | Pushes an updated Cask to `platzhersh/homebrew-openehr-explorer` (needs `HOMEBREW_TAP_TOKEN`; no-ops if unset) |
 | `publish-scoop-bucket` | after `build-windows`, tag push only | Pushes an updated manifest to `platzhersh/scoop-openehr-explorer` (needs `SCOOP_BUCKET_TOKEN`; no-ops if unset) |
@@ -175,6 +176,33 @@ the design.
 - **Debugging a rejection:** list submissions with
   `xcrun notarytool history --apple-id <id> --team-id <TEAMID> --password <app-specific>`
   and fetch Apple's reason with `xcrun notarytool log <submission-id> ...`.
+
+## Windows installer hosting (Microsoft Store, Edge/SmartScreen)
+
+The Microsoft Store (EXE/MSI submission) needs a versioned package URL that
+does not redirect, and GitHub release asset URLs always redirect to a CDN. The
+Pages workflow therefore copies the signed `*_x64_en-US.msi` of every version
+listed in `website/store-versions.txt` from its GitHub Release into the site,
+served at `https://openehr-explorer.dev/downloads/<version>/<file>.msi`.
+The NSIS `*_x64-setup.exe` is copied alongside, and the website's Windows
+download buttons prefer that first-party URL (falling back to GitHub if it is
+not deployed yet): Edge/SmartScreen flags the redirect to GitHub's one-off
+signed CDN URLs as "isn't commonly downloaded".
+
+- **Per release:** `/bump-version` (its last step) adds the version to
+  `website/store-versions.txt` in the release-prep PR. The release doesn't
+  exist yet, so the Pages workflow skips the version with a warning; once the
+  tag's release is published, re-run it (`gh workflow run pages.yml`) so the
+  downloads go live. Use the resulting URL in Partner Center (App type MSI,
+  installer parameters `/qn /norestart`).
+- **Keep old versions listed** so previous Store submissions stay valid.
+- The file is the byte-identical Certum-signed release asset; nothing is
+  committed to the repository.
+- **Download counts:** every `gh release download` increments the asset's
+  public `download_count` (badge, downloads sparkline). The Pages workflow
+  therefore skips this step on PRs and caches the installers
+  (`actions/cache`), fetching each version once. Don't add other CI steps that
+  download release assets on every run.
 
 ## Windows code signing
 

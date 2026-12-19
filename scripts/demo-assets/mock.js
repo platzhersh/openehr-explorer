@@ -326,6 +326,11 @@
         analytics_consent_asked: true,
       };
     },
+    save_settings: function (args) {
+      // Echo back what the app saved (the real backend returns the persisted
+      // settings), so stores that reassign from the result keep a valid object.
+      return args.settings;
+    },
     get_app_version: function () {
       // Set by the capture scripts from package.json (see
       // capture-screenshots.js / record-video.js) so the sidebar shows the

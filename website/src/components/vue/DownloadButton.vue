@@ -5,7 +5,7 @@
 // if the lookup fails) it jumps to the Quick start section.
 import { computed, onMounted, ref } from "vue";
 import { detectOS } from "../../lib/detectOs";
-import { PRIMARY_ASSET, findAsset, loadLatestRelease, type OsId } from "../../lib/latestRelease";
+import { PRIMARY_ASSET, findAsset, loadLatestRelease, preferHostedUrl, type OsId } from "../../lib/latestRelease";
 
 const OS_LABEL: Record<OsId, string> = { windows: "Windows", macos: "macOS", linux: "Linux" };
 
@@ -20,7 +20,9 @@ onMounted(() => {
   os.value = detected;
   void loadLatestRelease().then((release) => {
     const asset = findAsset(release, PRIMARY_ASSET[detected]);
-    if (asset) href.value = asset.browser_download_url;
+    if (!asset) return;
+    href.value = asset.browser_download_url;
+    void preferHostedUrl(release, asset).then((url) => (href.value = url));
   });
 });
 </script>

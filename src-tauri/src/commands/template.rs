@@ -139,45 +139,130 @@ pub async fn get_template_tags(
     ))
 }
 
+/// Formats the example endpoint is asked for (ITS-REST Definition API `format`).
+const EXAMPLE_FORMATS: [&str; 4] = ["JSON", "XML", "FLAT", "STRUCTURED"];
+/// Detail levels (ITS-REST Definition API `detail_level`; `required` is the spec default).
+const EXAMPLE_DETAIL_LEVELS: [&str; 3] = ["required", "medium", "complete"];
+/// Query parameter for input vs output examples on the standard endpoint (ITS-REST
+/// Definition API: `type`, `input` by default).
+const EXAMPLE_TYPE_PARAM: &str = "type";
+
+/// `Accept` header matching the requested example format. ITS-REST picks the format
+/// by media type; the `format` query is sent as well because EHRBase answers it.
+/// FerroEHR ignores `format` (FLAT with `application/json` returns canonical JSON)
+/// and wants the spec's FLAT media type, which EHRBase doesn't know; the other
+/// servers keep `application/json` for FLAT, as the composition form always sent.
+fn example_accept(format: &str, server_type: &ServerType) -> &'static str {
+    match format {
+        "XML" => "application/xml",
+        "STRUCTURED" => "application/openehr.wt.structured+json",
+        "FLAT" if matches!(server_type, ServerType::FerroEhr) => "application/openehr.wt.flat+json",
+        _ => "application/json",
+    }
+}
+
+/// Standard Definition API example URL. `example_type` (`input`/`output`) is only
+/// sent when asked for, so the default request is the one the composition form has
+/// always made.
+fn standard_example_url(
+    api_root: &str,
+    template_id: &str,
+    format: &str,
+    example_type: Option<&str>,
+    detail_level: &str,
+) -> String {
+    let mut url = format!(
+        "{}/definition/template/adl1.4/{}/example?format={}&detail_level={}",
+        api_root,
+        urlencoding::encode(template_id),
+        format,
+        detail_level
+    );
+    if let Some(t) = example_type {
+        url.push_str(&format!("&{}={}", EXAMPLE_TYPE_PARAM, t));
+    }
+    url
+}
+
+/// Better's own example endpoint, which hangs off the server root. Better takes the
+/// input/output choice as `exampleFilter=INPUT|OUTPUT` and has no detail level.
+fn better_example_url(
+    server_root: &str,
+    template_id: &str,
+    format: &str,
+    example_type: Option<&str>,
+) -> String {
+    format!(
+        "{}/rest/v1/template/{}/example?format={}&exampleFilter={}",
+        server_root,
+        urlencoding::encode(template_id),
+        format,
+        example_type.unwrap_or("input").to_uppercase()
+    )
+}
+
+/// Fetch an example composition for a template, as the raw response body.
+///
+/// `format` (JSON, XML, FLAT, STRUCTURED), `example_type` (input, output) and
+/// `detail_level` (required, medium, complete) are optional. The defaults, FLAT and
+/// `medium` with no type, are what the composition form has always requested.
+/// `detail_level` defaults to `required` per the Definition API spec, a minimal
+/// example; EHRBase ignores that default but stricter CDRs (e.g. FerroEHR) don't, so
+/// `medium` is asked for explicitly to get a realistic, committable example.
 #[tauri::command]
 pub async fn get_template_example(
     app: tauri::AppHandle,
     server_id: String,
     template_id: String,
-) -> Result<Value, String> {
+    format: Option<String>,
+    example_type: Option<String>,
+    detail_level: Option<String>,
+) -> Result<String, String> {
+    let format = format.unwrap_or_else(|| "FLAT".to_string()).to_uppercase();
+    if !EXAMPLE_FORMATS.contains(&format.as_str()) {
+        return Err(format!("Unsupported example format: {}", format));
+    }
+    let detail_level = detail_level
+        .unwrap_or_else(|| "medium".to_string())
+        .to_lowercase();
+    if !EXAMPLE_DETAIL_LEVELS.contains(&detail_level.as_str()) {
+        return Err(format!("Unsupported detail level: {}", detail_level));
+    }
+    let example_type = match example_type.map(|t| t.to_lowercase()) {
+        None => None,
+        Some(t) if t == "input" || t == "output" => Some(t),
+        Some(t) => return Err(format!("Unsupported example type: {}", t)),
+    };
+
     let profile = get_profile_by_id(&server_id)?;
     let client = create_client(&profile);
     let api_root = profile.api_root();
-    let base = api_root.as_str();
+    let accept = example_accept(&format, &profile.server_type);
 
-    // `detail_level` defaults to `required` per the Definition API spec (ITS-REST),
-    // i.e. a minimal example with only mandatory data points. EHRBase doesn't
-    // enforce that default and returns a fuller example regardless, but
-    // stricter CDRs (e.g. FerroEHR) do — so we ask for `medium` explicitly to
-    // get a realistic, committable example on every server, not just EHRBase.
-    let url = format!(
-        "{}/definition/template/adl1.4/{}/example?format=FLAT&detail_level=medium",
-        base,
-        urlencoding::encode(&template_id)
+    let url = standard_example_url(
+        api_root.as_str(),
+        &template_id,
+        &format,
+        example_type.as_deref(),
+        &detail_level,
     );
 
     let mut resp = send_instrumented(
         &app,
         &client,
         make_request(&client, reqwest::Method::GET, &url, &profile.auth_method)
-            .header("Accept", "application/json"),
+            .header("Accept", accept),
     )
     .await?;
 
     // Better CDR doesn't implement the standard Definition API `/example`
     // endpoint; it exposes it on its own API instead (`<host>/rest/v1/template/<id>/example`).
     if resp.status == 404 && matches!(profile.server_type, ServerType::BetterPlatform) {
-        // Vendor endpoints hang off the server root (see `ServerProfile::server_root`).
-        let server_root = profile.server_root();
-        let better_url = format!(
-            "{}/rest/v1/template/{}/example?format=FLAT&exampleFilter=INPUT",
-            server_root,
-            urlencoding::encode(&template_id)
+        let better_url = better_example_url(
+            &profile.server_root(),
+            &template_id,
+            &format,
+            example_type.as_deref(),
         );
         resp = send_instrumented(
             &app,
@@ -188,16 +273,21 @@ pub async fn get_template_example(
                 &better_url,
                 &profile.auth_method,
             )
-            .header("Accept", "application/json"),
+            .header("Accept", accept),
         )
         .await?;
     }
 
     if !resp.is_success {
-        return Err(format!("Server returned HTTP {}", resp.status));
+        let said: String = resp.body.trim().chars().take(500).collect();
+        return Err(if said.is_empty() {
+            format!("Server returned HTTP {}", resp.status)
+        } else {
+            format!("Server returned HTTP {}: {}", resp.status, said)
+        });
     }
 
-    serde_json::from_str(&resp.body).map_err(|e| format!("Failed to parse template example: {}", e))
+    Ok(resp.body)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1083,5 +1173,55 @@ mod template_tag_tests {
     fn no_content_means_no_templates_but_a_wrong_shape_is_an_error() {
         assert!(parse_better_templates(204, "").unwrap().is_empty());
         assert!(parse_better_templates(200, "[]").is_err());
+    }
+}
+
+#[cfg(test)]
+mod template_example_tests {
+    use super::*;
+
+    #[test]
+    fn default_request_is_unchanged() {
+        assert_eq!(
+            standard_example_url("http://h/rest/openehr/v1", "vital signs", "FLAT", None, "medium"),
+            "http://h/rest/openehr/v1/definition/template/adl1.4/vital%20signs/example?format=FLAT&detail_level=medium"
+        );
+    }
+
+    #[test]
+    fn type_is_sent_only_when_chosen() {
+        let url = standard_example_url("http://h", "t", "JSON", Some("output"), "complete");
+        assert!(url.ends_with("?format=JSON&detail_level=complete&type=output"));
+    }
+
+    #[test]
+    fn better_maps_type_to_example_filter() {
+        assert_eq!(
+            better_example_url("http://h", "t", "FLAT", None),
+            "http://h/rest/v1/template/t/example?format=FLAT&exampleFilter=INPUT"
+        );
+        assert!(better_example_url("http://h", "t", "FLAT", Some("output"))
+            .ends_with("exampleFilter=OUTPUT"));
+    }
+
+    #[test]
+    fn accept_follows_format_and_server() {
+        let ehrbase = ServerType::Ehrbase;
+        assert_eq!(example_accept("XML", &ehrbase), "application/xml");
+        assert_eq!(
+            example_accept("STRUCTURED", &ehrbase),
+            "application/openehr.wt.structured+json"
+        );
+        assert_eq!(example_accept("FLAT", &ehrbase), "application/json");
+        assert_eq!(example_accept("JSON", &ehrbase), "application/json");
+        // FerroEHR only returns FLAT for the spec's FLAT media type.
+        assert_eq!(
+            example_accept("FLAT", &ServerType::FerroEhr),
+            "application/openehr.wt.flat+json"
+        );
+        assert_eq!(
+            example_accept("JSON", &ServerType::FerroEhr),
+            "application/json"
+        );
     }
 }
