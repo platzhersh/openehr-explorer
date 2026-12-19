@@ -609,9 +609,17 @@ impl Profile {
 
     /// `GET /ehr/{ehr}/ehr_status`; a 404 means "no status" (`None`), like the Tauri `get_ehr_status`.
     pub async fn ehr_status(&self, ehr_id: &str) -> Result<Option<Value>, String> {
+        self.ehr_status_at(ehr_id, None).await
+    }
+
+    /// `GET /ehr/{ehr}/ehr_status/{version_uid}` (a historical version) or, with `None`, the latest.
+    pub async fn ehr_status_at(&self, ehr_id: &str, version_uid: Option<&str>) -> Result<Option<Value>, String> {
         // Reuses the path-character validation of the composition URL.
-        self.composition_url(ehr_id, "x")?;
-        let url = format!("{}/ehr/{}/ehr_status", self.api_root(), ehr_id);
+        self.composition_url(ehr_id, version_uid.unwrap_or("x"))?;
+        let url = match version_uid {
+            Some(v) => format!("{}/ehr/{}/ehr_status/{}", self.api_root(), ehr_id, v),
+            None => format!("{}/ehr/{}/ehr_status", self.api_root(), ehr_id),
+        };
         let resp = self.send_logged(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
         if resp.status == 404 {
             return Ok(None);
@@ -620,6 +628,14 @@ impl Profile {
             return Err(http_error(resp.status, &resp.body));
         }
         serde_json::from_str(&resp.body).map(Some).map_err(|e| format!("Failed to parse EHR_STATUS: {e}"))
+    }
+
+    /// `GET /ehr/{ehr}/versioned_ehr_status/revision_history` (same shape as a composition's).
+    pub async fn ehr_status_versions(&self, ehr_id: &str) -> Result<Vec<VersionRow>, String> {
+        self.composition_url(ehr_id, "x")?;
+        let url = format!("{}/ehr/{}/versioned_ehr_status/revision_history", self.api_root(), ehr_id);
+        let v = self.send_json(self.req(Method::GET, &url).header("Accept", "application/json")).await?;
+        Ok(parse_versions(&v))
     }
 
     /// `DELETE /ehr/{ehr}/composition/{uid}` with the uid exactly as listed (like the Tauri backend).

@@ -125,13 +125,31 @@ function altFormats(path) {
   return undefined;
 }
 
+// EHR_STATUS (latest + specific version) and its revision history.
+function statusRoutes(path, get) {
+  if (!get) return null;
+  const statusBody = (ehr, n, queryable) => ({ _type: "EHR_STATUS", archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1", name: { _type: "DV_TEXT", value: "EHR Status" },
+    uid: { _type: "OBJECT_VERSION_ID", value: `${ehr}::mock.example.org::${n}` },
+    subject: { external_ref: { id: { _type: "HIER_OBJECT_ID", value: "patient-0042" }, namespace: "mock-ns", type: "PERSON" } },
+    is_queryable: queryable, is_modifiable: false });
+  const sm = new RegExp(`^${R}/ehr/([^/]+)/ehr_status(?:/([^/]+))?$`).exec(path);
+  if (sm) {
+    const n = sm[2] ? Number(sm[2].split("::").pop()) : 2;
+    return [200, statusBody(sm[1], n, n !== 1)];
+  }
+  const hm = new RegExp(`^${R}/ehr/([^/]+)/versioned_ehr_status/revision_history$`).exec(path);
+  if (!hm) return null;
+  const ehr = hm[1];
+  return [200, [
+    { version_id: { value: `${ehr}::mock.example.org::2` }, preceding_version_uid: `${ehr}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Made queryable" } }] },
+    { version_id: { value: `${ehr}::mock.example.org::1` }, audits: [{ change_type: { value: "creation" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-20T09:15:00Z" } }] },
+  ]];
+}
+
 // Writes + versions (used by the GPUI port): revision history, EHR create, composition/EHR delete (incl. EHRBase admin).
 function writeRoutes(req, path, get, cm) {
-  const sm = new RegExp(`^${R}/ehr/([^/]+)/ehr_status$`).exec(path);
-  if (sm && get) return [200, { _type: "EHR_STATUS", archetype_node_id: "openEHR-EHR-EHR_STATUS.generic.v1", name: { _type: "DV_TEXT", value: "EHR Status" },
-    uid: { _type: "OBJECT_VERSION_ID", value: `${sm[1]}::mock.example.org::1` },
-    subject: { external_ref: { id: { _type: "HIER_OBJECT_ID", value: "patient-0042" }, namespace: "mock-ns", type: "PERSON" } },
-    is_queryable: true, is_modifiable: false }];
+  const st = statusRoutes(path, get);
+  if (st) return st;
   const vm = new RegExp(`^${R}/ehr/([^/]+)/versioned_composition/([^/]+)/revision_history$`).exec(path);
   if (vm && get) return [200, [
     { version_id: { value: `${vm[2]}::mock.example.org::2` }, preceding_version_uid: `${vm[2]}::mock.example.org::1`, audits: [{ change_type: { value: "modification" }, committer: { name: "Dr. A. Kessler" }, time_committed: { value: "2026-08-21T10:00:00Z" }, description: { value: "Corrected value" } }] },
