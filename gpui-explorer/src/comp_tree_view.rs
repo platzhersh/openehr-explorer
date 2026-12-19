@@ -1,5 +1,7 @@
 //! The composition screen's Tree tab: a collapsible view of the structured composition (see `comp_tree`).
-use super::*;
+use super::{
+    btn, px, rgb, Context, Div, Explorer, FluentBuilder, FontWeight, InteractiveElement, ParentElement, Range, StatefulInteractiveElement, Styled, div, uniform_list, BORDER, MONO, MUTED, PRIMARY, SURFACE_HOVER, TEXT, TEXT2,
+};
 use crate::comp_tree::{self, Kind, Leaf, Row};
 use std::collections::HashSet;
 
