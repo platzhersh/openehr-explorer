@@ -168,6 +168,7 @@ See the full, always-up-to-date **[Tool Comparison](https://openehr-explorer.dev
 
 - [User docs & guides](https://openehr-explorer.dev/docs.html)
 - [Tool comparison](https://openehr-explorer.dev/compare.html)
+- [Online AQL editor](https://openehr-explorer.dev/editor.html) — try the editor in the browser; also on npm as [`openehr-aql-editor`](packages/aql-editor/)
 - [PRDs](docs/prd/) — product requirements for each feature
 - [ADRs](docs/adr/) — architecture decisions and rationale
 - [RELEASING.md](RELEASING.md) — release process

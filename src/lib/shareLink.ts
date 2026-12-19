@@ -138,3 +138,19 @@ export async function buildShareUrl(query: SharedQuery): Promise<string> {
 export function payloadFromHash(hash: string): string {
   return hash.startsWith("#") ? hash.slice(1) : hash;
 }
+
+// The app rejects deep links longer than MAX_AQL_LENGTH + 2 000 characters
+// (src/lib/deepLink.ts); a longer query can only be copied or shared by link.
+export const MAX_DEEP_LINK_LENGTH = 22_000;
+
+/**
+ * `openehr-explorer://open-query?…` for a query, or `null` when the link would
+ * be too long for the app to accept. `src` is the attribution tag (OEH-178).
+ */
+export function buildOpenQueryLink(query: SharedQuery, src: string): string | null {
+  const params = new URLSearchParams({ aql: query.aql, src });
+  if (query.title) params.set("title", query.title);
+  if (query.template) params.set("template", query.template);
+  const link = `openehr-explorer://open-query?${params.toString()}`;
+  return link.length > MAX_DEEP_LINK_LENGTH ? null : link;
+}
