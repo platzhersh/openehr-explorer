@@ -28,7 +28,7 @@ defineEmits<{ lookup: [code: string] }>();
               v-if="isLookupableProperty(p)"
               type="button"
               class="lookup-btn"
-              :title="`Look up ${p.value}`"
+              :data-tooltip="`Look up ${p.value}`"
               :aria-label="`Look up ${p.code} ${p.value}`"
               @click="$emit('lookup', p.value.trim())"
             >

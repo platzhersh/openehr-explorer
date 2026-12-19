@@ -430,7 +430,9 @@ Shared viewers/buttons/icons, tokens in `src/styles/tokens.css`, WCAG AA contras
 gate ([ADR-0028](../adr/ADR-0028-color-contrast-gate.md)), no opacity-dimmed text,
 keyboard navigation (`navShortcuts.ts`, PRD-0015; focus ring, skip link, focus-trapped
 modals, tree and list arrow keys and the `?` shortcuts list per
-[ADR-0039](../adr/ADR-0039-keyboard-navigation-model.md)), `aria-expanded` on disclosures.
+[ADR-0039](../adr/ADR-0039-keyboard-navigation-model.md)), `aria-expanded` on disclosures, and one delayed, viewport-clamped
+tooltip (`AppTooltip.vue`, `data-tooltip*` attributes) per
+[ADR-0040](../adr/ADR-0040-app-wide-tooltip.md).
 
 ### 8.9 Testing
 

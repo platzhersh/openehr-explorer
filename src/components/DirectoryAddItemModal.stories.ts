@@ -57,8 +57,9 @@ export const NoCompositions: Story = {
  *  adding a second reference means reopening via "+ Item reference". */
 export const ClickingACompositionAddsIt: Story = {
   play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement);
-    const row = canvas.getByTitle(AVAILABLE_COMPOSITIONS[0].uid);
+    const row = canvasElement.querySelector<HTMLElement>(
+      `[data-tooltip="${AVAILABLE_COMPOSITIONS[0].uid}"]`,
+    )!;
     await userEvent.click(row);
     await expect(args.onAdd).toHaveBeenCalledWith({
       id: AVAILABLE_COMPOSITIONS[0].uid,

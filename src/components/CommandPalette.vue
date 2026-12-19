@@ -436,6 +436,11 @@ function onKeydown(e: KeyboardEvent) {
   border-bottom: 1px solid var(--color-border);
 }
 
+/* The input is the palette's only control, so a ring around it is noise; mark focus on the row. */
+.palette-input-row:focus-within {
+  border-bottom-color: var(--color-primary);
+}
+
 .palette-chip {
   flex-shrink: 0;
   font-size: 12px;
