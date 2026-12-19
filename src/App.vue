@@ -32,6 +32,9 @@ import { useDeepLinkStore } from "./stores/deepLink";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
 import FeatureTourOverlay from "./components/FeatureTourOverlay.vue";
 import WhatsNewModal from "./components/WhatsNewModal.vue";
+import KeyboardShortcutsDialog from "./components/KeyboardShortcutsDialog.vue";
+import { useShortcutsDialog } from "./composables/useShortcutsDialog";
+import { isEditableTarget } from "./lib/shortcuts";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { reportFailure } from "./lib/failureReport";
 
@@ -128,8 +131,22 @@ function handlePlainShortcut(e: KeyboardEvent): boolean {
   return true;
 }
 
+const shortcutsDialog = useShortcutsDialog();
+
+// `?` opens the shortcuts list, unless it is just a character being typed or
+// another modal is already on screen.
+function handleHelpKey(e: KeyboardEvent): boolean {
+  if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (isEditableTarget(e.target as Element | null)) return false;
+  if (document.querySelector("dialog:modal")) return false;
+  e.preventDefault();
+  shortcutsDialog.show();
+  return true;
+}
+
 // Global keyboard shortcuts for navigation
 function handleKeydown(e: KeyboardEvent) {
+  if (handleHelpKey(e)) return;
   if (!e.metaKey && !e.ctrlKey) return;
   if (handlePlainShortcut(e)) return;
   // Ctrl/Cmd + Shift + D: Open Documentation
@@ -547,6 +564,7 @@ watch(
       @skip="finishHeardAbout(null)"
     />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
+    <KeyboardShortcutsDialog v-if="shortcutsDialog.open.value" />
     <ToursPreferenceDialog
       v-if="tourStore.preferencePending && !deepLinkStore.pending"
       :failure="toursPreferenceFailure"

@@ -28,6 +28,7 @@ import TrashIcon from "../components/TrashIcon.vue";
 import PencilIcon from "../components/PencilIcon.vue";
 import ClockIcon from "../components/ClockIcon.vue";
 import { useFocusTrap } from "../composables/useFocusTrap";
+import { vListKeyboard } from "../directives/listKeyboard";
 import {
   addItem as addDirectoryItem,
   addSubfolder as addDirectorySubfolder,
@@ -1714,7 +1715,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
           <h3>No EHRs match your search.</h3>
           <p><a href="#" @click.prevent="clearSearch">Clear search</a></p>
         </div>
-        <div v-else class="ehr-list">
+        <div v-else v-list-keyboard class="ehr-list">
           <EhrListItem
             v-for="ehr in ehrStore.searchResults"
             :key="ehr.ehr_id"
@@ -1762,7 +1763,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
           Sorting isn't supported by this server — showing default order.
         </div>
 
-        <div class="ehr-list">
+        <div v-list-keyboard class="ehr-list">
           <EhrListItem
             v-for="ehr in ehrStore.ehrs"
             :key="ehr.ehr_id"

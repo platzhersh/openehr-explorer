@@ -154,8 +154,9 @@
 
 /* An inline <dialog open class="dialog"> inside a .dialog-overlay: neutralise the
    user-agent dialog box (absolute, auto margins, border, padding) so the component's
-   own .dialog rule decides the look. Specificity stays below a scoped `.dialog`. */
-dialog.dialog {
+   own .dialog rule decides the look. `:not(:modal)` matters: an author `position`
+   would beat the user-agent `position: fixed` of showModal() dialogs and break them. */
+dialog.dialog:not(:modal) {
   position: static;
   margin: 0;
   padding: 0;

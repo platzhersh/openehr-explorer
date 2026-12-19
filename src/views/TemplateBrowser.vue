@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useServerStore } from "../stores/server";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
+import { vListKeyboard } from "../directives/listKeyboard";
 import type { PaletteCommand } from "../lib/commandPalette";
 import { usePaletteCommands } from "../composables/usePaletteCommands";
 import {
@@ -648,7 +649,7 @@ usePaletteCommands(() => {
         {{ templateStore.error }}
       </DismissibleError>
       <div v-else>
-        <div class="template-list">
+        <div v-list-keyboard class="template-list">
           <div
             v-for="tmpl in filteredTemplates"
             :key="tmpl.template_id"
@@ -657,6 +658,7 @@ usePaletteCommands(() => {
           >
             <button
               type="button"
+              data-list-item
               @click="selectTemplate(tmpl.template_id)"
               class="template-content"
             >

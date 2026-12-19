@@ -25,6 +25,7 @@ import { useTourStore } from "../stores/tour";
 import { TOURS } from "../lib/tours";
 import { useInspectorStore } from "../stores/inspector";
 import { useWhatsNewStore } from "../stores/whatsNew";
+import { useShortcutsDialog } from "../composables/useShortcutsDialog";
 import { contextCommands } from "../composables/usePaletteCommands";
 import { useSidebarCollapsed } from "../composables/useSidebarCollapsed";
 import { useAnalytics } from "../composables/useAnalytics";
@@ -38,6 +39,7 @@ const templateStore = useTemplateStore();
 const tourStore = useTourStore();
 const inspectorStore = useInspectorStore();
 const whatsNewStore = useWhatsNewStore();
+const shortcutsDialog = useShortcutsDialog();
 const analytics = useAnalytics();
 const sidebar = useSidebarCollapsed();
 
@@ -118,7 +120,9 @@ const rows = computed<Row[]>(() => {
     key: c.id,
     label: c.label,
     hint: c.prompt || c.pick ? "…" : undefined,
-    shortcut: c.shortcutKey ? shortcutLabel(c.shortcutKey, c.shortcutShift) : undefined,
+    shortcut: c.shortcutKey
+      ? shortcutLabel(c.shortcutKey, c.shortcutShift, c.shortcutBare)
+      : undefined,
   }));
 });
 
@@ -144,7 +148,8 @@ const stepPlaceholder = computed(
 );
 
 const isMac = isMacPlatform();
-function shortcutLabel(key: string, shift?: boolean): string {
+function shortcutLabel(key: string, shift?: boolean, bare?: boolean): string {
+  if (bare) return key;
   if (isMac) return `⌘${shift ? "⇧" : ""}${key}`;
   return `Ctrl+${shift ? "Shift+" : ""}${key}`;
 }
@@ -192,6 +197,9 @@ async function perform(action: PaletteAction) {
       break;
     case "toggle-sidebar":
       sidebar.toggle();
+      break;
+    case "show-shortcuts":
+      shortcutsDialog.show();
       break;
     case "toggle-inspector":
       inspectorStore.cycleDrawer();
