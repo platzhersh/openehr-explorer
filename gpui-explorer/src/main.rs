@@ -2014,12 +2014,9 @@ impl Explorer {
         }))
     }
 
-    fn composition_viewer(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else {
-            return div().flex_1().p_6().flex().flex_col().gap_3().child(Self::back_to_ehrs(cx)).child(div().text_color(rgb(MUTED)).child("Open a composition from an EHR in EHR Browser"));
-        };
+    /// The composition screen's body for the active tab.
+    fn composition_body(&mut self, cx: &mut Context<Self>) -> Div {
         let tab = self.comp_tab;
-        let ehr_short: String = self.selected_ehr_ref().map(|e| e.id.chars().take(8).collect()).unwrap_or_default();
         let (lines, err, loading) = match tab {
             CompTab::Tree | CompTab::Json | CompTab::Versions => (&self.comp_json, &self.comp_json_err, self.comp_json_loading),
             CompTab::Flat => (&self.comp_flat, &self.comp_flat_err, self.comp_flat_loading),
@@ -2050,6 +2047,16 @@ impl Explorer {
                 .flex_1(),
             )
         };
+        body
+    }
+
+    fn composition_viewer(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else {
+            return div().flex_1().p_6().flex().flex_col().gap_3().child(Self::back_to_ehrs(cx)).child(div().text_color(rgb(MUTED)).child("Open a composition from an EHR in EHR Browser"));
+        };
+        let tab = self.comp_tab;
+        let ehr_short: String = self.selected_ehr_ref().map(|e| e.id.chars().take(8).collect()).unwrap_or_default();
+        let body = self.composition_body(cx);
         let tabs = div()
             .flex()
             .gap_2()
