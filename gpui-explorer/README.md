@@ -213,8 +213,10 @@ Compared with the Tauri app's views and commands, these were missing and are now
 * **Composition: FLAT paths panel.** *Show paths* (composition screen) lists every FLAT key of the open composition (sorted, filterable,
   click a row to copy it) with the AQL path of the Web Template node it writes to (`src/flat_paths.rs`, a port of `FlatPathPanel.vue` and
   `aqlPathsForFlatPaths`: `:0` occurrence indexes and `|attribute` suffixes are ignored, camelCase and Better's snake_case templates both
-  work, keys such as `ctx/…` have no AQL path). The template is fetched once per composition and only while the panel is open. Not ported:
-  hover-highlighting the matching line, and the Tauri composition *tree* body viewer.
+  work, keys such as `ctx/…` have no AQL path). The template is fetched once per composition and only while the panel is open. Hovering a
+  row highlights the matching line of the FLAT tab and scrolls it into view (`flat_line_for_key`).
+
+![Hovering a path row highlights its FLAT line](screenshots/paths-hover.png)
 
 * **Horizontal scrolling for wide content.** The line viewers (composition JSON/FLAT, OPT XML, example composition, Request Inspector
   bodies) scroll sideways with the wheel's horizontal axis / Shift+wheel / a trackpad (`ListHorizontalSizingBehavior::Unconstrained`).

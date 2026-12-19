@@ -104,10 +104,14 @@ impl Explorer {
         let (queryable, modifiable, form_id) = (form.queryable, form.modifiable, form.id);
         let ehr_id = e.id.to_string();
         let Some(server) = self.server.clone() else {
-            let current = Self::demo_status(&e, 2);
+            let current = self.demo_status(&e, 2);
             match updated_status(&current, queryable, modifiable, &ns, &id) {
                 Ok(v) => self.status_saved(&ehr_id, &v),
-                Err(m) => form.error = Some(m.into()),
+                Err(m) => {
+                    if let Some(form) = self.x.status_form.as_mut() {
+                        form.error = Some(m.into());
+                    }
+                }
             }
             return;
         };
