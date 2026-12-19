@@ -15,7 +15,7 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    div, point, px, rgb, size, uniform_list, App, AppContext, Application, Bounds, ClickEvent, Context, Div, ElementId, FocusHandle, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, MouseButton, Stateful,
+    div, point, px, rgb, size, uniform_list, App, AppContext, Application, Bounds, ClickEvent, Context, Div, ElementId, FocusHandle, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, ModifiersChangedEvent, MouseButton, Stateful,
     IntoElement, ParentElement, Render, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
     ListHorizontalSizingBehavior, TitlebarOptions, UniformListScrollHandle, Window, WindowBounds, WindowOptions,
     ClipboardItem, FontStyle, HighlightStyle, TextRun, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollHandle, StyledText,
@@ -50,6 +50,7 @@ mod ui_state;
 mod sidebar_view;
 mod palette;
 mod palette_view;
+mod shortcuts;
 mod comp_edit;
 mod comp_tree;
 mod comp_tree_view;
@@ -3113,16 +3114,17 @@ impl Render for Explorer {
             .id("root")
             .track_focus(&self.root_focus)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                if this.x.palette.is_some() && !palette_view::is_palette_shortcut(&ev.keystroke) {
+                let shortcut = shortcuts::classify(&ev.keystroke);
+                if this.x.palette.is_some() && shortcut.is_none() {
                     this.palette_key(ev, window, cx);
-                } else if palette_view::is_palette_shortcut(&ev.keystroke) {
-                    this.toggle_palette(window, cx);
-                    cx.notify();
-                } else if is_inspector_shortcut(&ev.keystroke) {
-                    this.inspector_cycle();
-                    cx.notify();
-                } else if sidebar_view::is_sidebar_shortcut(&ev.keystroke) {
-                    this.toggle_sidebar();
+                } else if let Some(s) = shortcut {
+                    this.run_shortcut(s, window, cx);
+                }
+            }))
+            .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
+                let held = ev.modifiers.secondary();
+                if this.x.mod_held != held {
+                    this.x.mod_held = held;
                     cx.notify();
                 }
             }))

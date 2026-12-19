@@ -417,3 +417,13 @@ shell features.
 ![Command palette](screenshots/gpui-palette.png)
 ![Template pick](screenshots/gpui-palette-pick.png)
 
+
+## Keyboard shortcuts and hints
+
+The top of the sidebar has a **Search or run…** entry (a search icon on the rail) that opens the palette and shows its chord. Global
+shortcuts, handled in one place (`src/shortcuts.rs`, unit-tested): **Ctrl/Cmd+K** palette, **Ctrl/Cmd+1…6** the sidebar entries in order,
+**Ctrl/Cmd+,** Settings, **Ctrl/Cmd+B** sidebar, **Ctrl/Cmd+Shift+I** Request Inspector, **Ctrl/Cmd+Shift+D** documentation. Holding Ctrl
+(Cmd on macOS) shows the chord of each sidebar entry as a key chip (just the key on the rail), so they can be discovered without a menu.
+
+![Shortcut hints](screenshots/gpui-shortcut-hints.png)
+![Shortcut hints on the rail](screenshots/gpui-shortcut-hints-rail.png)

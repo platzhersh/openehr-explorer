@@ -7,7 +7,7 @@ use super::{
 };
 use crate::palette::{self, Choice, Command, Do, Step, COMMANDS};
 
-const DOCS_URL: &str = "https://openehr-explorer.dev/docs.html";
+pub(crate) const DOCS_URL: &str = "https://openehr-explorer.dev/docs.html";
 const VISIBLE_ROWS: usize = 10;
 
 pub struct PaletteUi {
@@ -25,10 +25,6 @@ struct Row {
     hint: Option<&'static str>,
     shortcut: Option<&'static str>,
     current: bool,
-}
-
-pub fn is_palette_shortcut(ks: &gpui::Keystroke) -> bool {
-    (ks.modifiers.control || ks.modifiers.platform) && !ks.modifiers.shift && !ks.modifiers.alt && ks.key == "k"
 }
 
 impl PaletteUi {
@@ -69,7 +65,7 @@ impl Explorer {
         }
     }
 
-    fn close_palette(&mut self, window: &mut Window) {
+    pub(crate) fn close_palette(&mut self, window: &mut Window) {
         self.x.palette = None;
         window.focus(&self.root_focus);
     }
