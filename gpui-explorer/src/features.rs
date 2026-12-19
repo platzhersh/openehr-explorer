@@ -735,7 +735,7 @@ impl Explorer {
 
     pub fn ehr_status_card(&self, cx: &mut Context<Self>) -> Div {
         let title = div().flex().items_center().justify_between().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("EHR Status")).child(self.status_tabs(cx));
-        let card = div().flex().flex_col().gap_2().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden();
+        let card = div().flex().flex_col().gap_2().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden().flex_none();
         let body = if self.x.status_tab == StatusTab::History {
             self.history_body(cx)
         } else if self.x.status_loading {
@@ -791,6 +791,17 @@ impl Explorer {
         self.open_composition(i, cx);
     }
 
+    /// The viewer was reopened (or is still open) on the row a restore just re-pointed to `uid`: reload it so its metadata, banner and
+    /// content describe the restored version, not the superseded one.
+    fn refresh_if_viewing(&mut self, uid: &str, cx: &mut Context<Self>) {
+        if self.view != View::Composition {
+            return;
+        }
+        if let Some(i) = self.comp_sel.filter(|&i| self.comps.get(i).is_some_and(|c| c.uid.as_ref() == uid)) {
+            self.open_composition(i, cx);
+        }
+    }
+
     fn restore_open_composition(&mut self, cx: &mut Context<Self>) {
         let Some(state) = self.x.comp_state.clone() else { return };
         let Some(server) = self.server.clone() else { return };
@@ -818,7 +829,10 @@ impl Explorer {
                     this.notify_ok("Composition restored");
                     this.reopen_composition_as(new_uid, cx);
                 }
-                Ok(_) => this.notify_ok("Composition restored"),
+                Ok(new_uid) => {
+                    this.notify_ok("Composition restored");
+                    this.refresh_if_viewing(&new_uid, cx);
+                }
                 Err(e) if this.comp_req == req => this.x.comp_state_err = Some(e.into()),
                 Err(e) => this.notify_err(e),
             }

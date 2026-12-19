@@ -239,7 +239,7 @@ impl Explorer {
     pub fn directory_card(&self, cx: &mut Context<Self>) -> Div {
         let d = &self.x.dir;
         let title = div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child("Directory");
-        let card = div().flex().flex_col().gap_1().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden();
+        let card = div().flex().flex_col().gap_1().p_3().rounded(px(6.)).bg(rgb(SURFACE)).border_1().border_color(rgb(BORDER)).min_w_0().overflow_hidden().flex_none();
         let note = |t: String, c: u32| div().text_size(px(13.)).text_color(rgb(c)).child(t);
         let body = if self.server.is_none() {
             card.child(note("The directory needs a server (no demo data).".into(), MUTED))
