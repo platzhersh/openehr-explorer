@@ -1137,26 +1137,23 @@ impl Profile {
     /// spec requires for Simplified Format, in a header). Returns the new composition uid.
     pub async fn create_composition(&self, ehr_id: &str, template_id: &str, flat: &Value) -> Result<String, String> {
         let url = format!("{}?templateId={}", self.composition_collection_url(ehr_id)?, urlencode(template_id));
-        let rb = self
-            .req(Method::POST, &url)
-            .header("Content-Type", crate::comp_edit::flat_content_type(self.server_type))
-            .header("Accept", "application/json")
-            .header(crate::comp_edit::template_id_header(self.server_type), template_id)
-            .json(flat);
-        self.commit(rb).await
+        self.commit(self.flat_request(Method::POST, &url, template_id, flat)).await
     }
 
     /// `PUT /ehr/{ehr}/composition/{versioned uid}` with the version on screen, quoted, as `If-Match`. Returns the new version uid.
     pub async fn update_composition(&self, ehr_id: &str, uid: &str, template_id: &str, flat: &Value) -> Result<String, String> {
         let url = self.composition_url(ehr_id, crate::comp_edit::versioned_object_uid(uid))?;
-        let rb = self
-            .req(Method::PUT, &url)
+        let rb = self.flat_request(Method::PUT, &url, template_id, flat).header("If-Match", format!("\"{uid}\""));
+        self.commit(rb).await
+    }
+
+    /// A FLAT commit request: the vendor's media type and template-id header, JSON accepted back.
+    fn flat_request(&self, method: Method, url: &str, template_id: &str, flat: &Value) -> reqwest::RequestBuilder {
+        self.req(method, url)
             .header("Content-Type", crate::comp_edit::flat_content_type(self.server_type))
             .header("Accept", "application/json")
             .header(crate::comp_edit::template_id_header(self.server_type), template_id)
-            .header("If-Match", format!("\"{uid}\""))
-            .json(flat);
-        self.commit(rb).await
+            .json(flat)
     }
 
     fn composition_collection_url(&self, ehr_id: &str) -> Result<String, String> {

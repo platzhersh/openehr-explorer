@@ -184,31 +184,34 @@ impl Explorer {
         });
     }
 
-    fn compose_submit(&mut self, cx: &mut Context<Self>) {
-        let Some(ce) = self.x.compose.as_mut() else { return };
+    /// Validate the editor and mark it busy; `None` when there is nothing to send (the reason is shown under the editor).
+    fn compose_prepare(&mut self) -> Option<(Mode, String, String, serde_json::Value)> {
+        let ce = self.x.compose.as_mut()?;
         if ce.busy || ce.loading {
-            return;
+            return None;
         }
-        if ce.template_id.is_empty() {
-            ce.err = Some("Pick a template first.".into());
-            return;
-        }
-        let flat = match comp_edit::parse_flat(&ce.ed.ed.text()) {
-            Ok(v) => v,
+        let checked = if ce.template_id.is_empty() { Err("Pick a template first.".to_string()) } else { comp_edit::parse_flat(&ce.ed.ed.text()) };
+        match checked {
             Err(e) => {
                 ce.err = Some(e.into());
-                return;
+                None
             }
-        };
+            Ok(flat) => {
+                ce.busy = true;
+                ce.err = None;
+                Some((ce.mode.clone(), ce.ehr_id.clone(), ce.template_id.clone(), flat))
+            }
+        }
+    }
+
+    fn compose_submit(&mut self, cx: &mut Context<Self>) {
         let Some(server) = self.server.clone() else { return };
-        ce.busy = true;
-        ce.err = None;
-        let (ehr, tpl, mode) = (ce.ehr_id.clone(), ce.template_id.clone(), ce.mode.clone());
-        let (editing, done) = match &mode {
-            Mode::Create => (false, "Composition created"),
-            Mode::Edit(_) => (true, "Composition updated"),
+        let Some((mode, ehr, tpl, flat)) = self.compose_prepare() else { return };
+        let (event, done) = match &mode {
+            Mode::Create => ("composition_created", "Composition created"),
+            Mode::Edit(_) => ("composition_updated", "Composition updated"),
         };
-        self.analytics.track(if editing { "composition_updated" } else { "composition_created" }, None);
+        self.analytics.track(event, None);
         self.spawn_net(
             cx,
             async move {

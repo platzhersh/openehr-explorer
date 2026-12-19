@@ -309,15 +309,18 @@ function commitReply(code, ehr, uid) {
 
 function compositionCommitRoutes(req, path, body) {
   const coll = new RegExp(`^${R}/ehr/([^/]+)/composition$`).exec(path);
-  if (coll && req.method === "POST") {
-    if (!/flat/.test(req.headers["content-type"] || "")) return [415, { error: "FLAT media type expected" }];
-    if (!req.headers["openehr-template-id"] || !new URL(req.url, "http://x").searchParams.get("templateId")) return [400, { error: "Template id is missing" }];
-    const uid = `new-${++newComps.n}-0000-4000-8000-000000000000::mock.example.org::1`;
-    flatStore.set(uid.split("::")[0], JSON.parse(body));
-    return commitReply(201, coll[1], uid);
-  }
+  if (coll && req.method === "POST") return commitCreate(req, coll[1], body);
   const one = new RegExp(`^${R}/ehr/([^/]+)/composition/([^/:]+)$`).exec(path);
-  if (!one || req.method !== "PUT") return undefined;
+  return one && req.method === "PUT" ? commitUpdate(req, one, body) : undefined;
+}
+function commitCreate(req, ehr, body) {
+  if (!/flat/.test(req.headers["content-type"] || "")) return [415, { error: "FLAT media type expected" }];
+  if (!req.headers["openehr-template-id"] || !new URL(req.url, "http://x").searchParams.get("templateId")) return [400, { error: "Template id is missing" }];
+  const uid = `new-${++newComps.n}-0000-4000-8000-000000000000::mock.example.org::1`;
+  flatStore.set(uid.split("::")[0], JSON.parse(body));
+  return commitReply(201, ehr, uid);
+}
+function commitUpdate(req, one, body) {
   const ifMatch = (req.headers["if-match"] || "").replaceAll('"', "");
   if (!ifMatch) return [428, { error: "If-Match header required" }];
   const cur = flatVersions.get(one[2]) ?? versionOf(ifMatch); // the first edit of a seeded composition is accepted as is
