@@ -1,0 +1,7 @@
+<task-notification>
+<task-id>b17bxkwhs</task-id>
+<tool-use-id>toolu_01Y5ZoHQzPomCcPtYPT1WnqT</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-chregi-Documents-GitHub-openehr-explorer/4dfb63a0-a408-44b1-932e-1dc858187f1f/tasks/b17bxkwhs.output</output-file>
+<status>completed</status>
+<summary>Background command "./target/release/openehr-explorer-gpui --view dashboard" completed (exit code 0)</summary>
+</task-notification>
