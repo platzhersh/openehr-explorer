@@ -142,6 +142,16 @@
   transform: translateY(0);
 }
 
+/* Keyboard focus ring for every interactive element (ADR-0028 tokens). `:where`
+   keeps specificity at zero so a component's own :focus-visible style still wins;
+   .row-action draws its own ring on a stretched ::after (see below). */
+:where(a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):not(
+    .row-action
+  ):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 .input {
   padding: 6px 10px;
   border: 1px solid var(--color-border);
@@ -149,7 +159,6 @@
   background: var(--color-surface);
   color: var(--color-text);
   font-size: 13px;
-  outline: none;
   transition: border-color 0.15s;
 }
 .input:focus {

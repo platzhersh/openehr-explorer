@@ -18,6 +18,7 @@ import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
 import ArrowLeftIcon from "../components/ArrowLeftIcon.vue";
 import PathsIcon from "../components/PathsIcon.vue";
+import { useFocusTrap } from "../composables/useFocusTrap";
 import CompositionStateBanner, {
   type CompositionState,
 } from "../components/CompositionStateBanner.vue";
@@ -412,6 +413,8 @@ usePaletteCommands(() => {
   }
   return commands;
 });
+const dialogOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
@@ -611,9 +614,21 @@ usePaletteCommands(() => {
     </div>
 
     <!-- Delete Confirmation Dialog -->
-    <div v-if="showDeleteDialog" class="dialog-overlay" @click="showDeleteDialog = false">
-      <div class="dialog" @click.stop>
-        <h3>Delete Composition</h3>
+    <div
+      v-if="showDeleteDialog"
+      ref="dialogOverlayEl"
+      class="dialog-overlay"
+      @click="showDeleteDialog = false"
+      @keydown.esc.prevent="showDeleteDialog = false"
+    >
+      <div
+        class="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-composition-title"
+        @click.stop
+      >
+        <h3 id="delete-composition-title">Delete Composition</h3>
         <p>
           Are you sure you want to delete this composition?
           {{
@@ -623,7 +638,13 @@ usePaletteCommands(() => {
           }}
         </p>
         <div class="dialog-actions">
-          <button class="btn btn-sm" @click="showDeleteDialog = false" :disabled="deleting">
+          <button
+            type="button"
+            class="btn btn-sm"
+            data-autofocus
+            @click="showDeleteDialog = false"
+            :disabled="deleting"
+          >
             Cancel
           </button>
           <button class="btn btn-sm btn-danger" @click="handleDelete" :disabled="deleting">

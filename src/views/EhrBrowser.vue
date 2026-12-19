@@ -27,6 +27,7 @@ import RefreshButton from "../components/RefreshButton.vue";
 import TrashIcon from "../components/TrashIcon.vue";
 import PencilIcon from "../components/PencilIcon.vue";
 import ClockIcon from "../components/ClockIcon.vue";
+import { useFocusTrap } from "../composables/useFocusTrap";
 import {
   addItem as addDirectoryItem,
   addSubfolder as addDirectorySubfolder,
@@ -1566,6 +1567,10 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
     onClick: selectContributionsTab,
   },
 ]);
+const deleteEhrOverlayEl = ref<HTMLElement | null>(null);
+const deleteDirectoryOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(deleteEhrOverlayEl);
+useFocusTrap(deleteDirectoryOverlayEl);
 </script>
 
 <template>
@@ -2419,12 +2424,20 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
     <!-- EHR Delete Confirmation Dialog -->
     <div
       v-if="showDeleteDialog"
+      ref="deleteEhrOverlayEl"
       class="dialog-overlay"
       @click="showDeleteDialog = false"
       @keydown.esc.prevent="showDeleteDialog = false"
     >
-      <div class="dialog" @click.stop @keydown.esc.stop.prevent="showDeleteDialog = false">
-        <h3>Delete EHR</h3>
+      <div
+        class="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-ehr-title"
+        @click.stop
+        @keydown.esc.stop.prevent="showDeleteDialog = false"
+      >
+        <h3 id="delete-ehr-title">Delete EHR</h3>
         <p>
           This action cannot be undone. This will permanently delete the EHR and all its
           compositions.
@@ -2438,6 +2451,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           type="text"
           class="input"
           placeholder="Enter EHR ID to confirm"
+          aria-label="EHR ID to confirm deletion"
           :disabled="deleting"
         />
         <div v-if="deleteError" class="delete-error">
@@ -2472,12 +2486,20 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
     <!-- Directory Delete Confirmation Dialog -->
     <div
       v-if="showDeleteDirectoryDialog"
+      ref="deleteDirectoryOverlayEl"
       class="dialog-overlay"
       @click="showDeleteDirectoryDialog = false"
       @keydown.esc.prevent="showDeleteDirectoryDialog = false"
     >
-      <div class="dialog" @click.stop @keydown.esc.stop.prevent="showDeleteDirectoryDialog = false">
-        <h3>Delete Directory</h3>
+      <div
+        class="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-directory-title"
+        @click.stop
+        @keydown.esc.stop.prevent="showDeleteDirectoryDialog = false"
+      >
+        <h3 id="delete-directory-title">Delete Directory</h3>
         <p>
           This removes the entire DIRECTORY folder structure for this EHR. This action cannot be
           undone. The compositions it references are not deleted.
@@ -2490,6 +2512,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           <button
             type="button"
             class="btn btn-sm"
+            data-autofocus
             @click="showDeleteDirectoryDialog = false"
             :disabled="deletingDirectory"
           >
@@ -2662,7 +2685,6 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   resize: vertical;
 }
 .json-editor-textarea:focus {
-  outline: none;
   border-color: var(--color-primary-dim);
 }
 .json-editor-textarea.mono {
@@ -3183,7 +3205,6 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 .activity-bar:hover,
 .activity-bar:focus-visible {
   background: var(--color-surface-hover);
-  outline: none;
 }
 .activity-bar-fill {
   width: 100%;

@@ -57,6 +57,11 @@ function hideRailTip() {
 }
 // Delegated listeners on the sidebar, covering both pointer and keyboard focus.
 const sidebarEl = ref<HTMLElement | null>(null);
+
+/** Skip link target: focus the main pane (an href="#…" would fight the router). */
+function focusMain() {
+  document.getElementById("main-content")?.focus();
+}
 const RAIL_TIP_EVENTS = ["mouseover", "focusin"] as const;
 const RAIL_TIP_HIDE_EVENTS = ["mouseout", "focusout", "scroll"] as const;
 onMounted(() => {
@@ -471,6 +476,7 @@ watch(
 
 <template>
   <div class="app-layout">
+    <a class="skip-link" href="#main-content" @click.prevent="focusMain">Skip to main content</a>
     <aside ref="sidebarEl" class="app-sidebar" :class="{ collapsed: sidebarCollapsed }">
       <div class="app-logo">
         <!-- Collapsed: the logo mark is the expand button. Expanded: wordmark + collapse button. -->
@@ -525,7 +531,7 @@ watch(
     </div>
     <div class="app-content-area">
       <UpdateNotification />
-      <main class="app-main">
+      <main id="main-content" class="app-main" tabindex="-1">
         <router-view />
       </main>
       <RequestInspector />
@@ -699,5 +705,28 @@ body {
   flex: 1;
   overflow: auto;
   background: var(--color-bg);
+}
+/* Programmatic focus target of the skip link; a ring around the whole pane is noise. */
+.app-main:focus {
+  outline: none;
+}
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 3000;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
 }
 </style>

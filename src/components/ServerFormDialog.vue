@@ -22,6 +22,7 @@ import { presetProfile, SANDBOX_PRESETS, type SandboxPresetId } from "../lib/san
 import { useSandboxStarter, type SandboxVia } from "../composables/useSandboxStarter";
 import { apiRoot, customApiPrefixLabel, DEFAULT_API_PATH_PREFIX } from "../lib/apiPath";
 import { useEscapeKey } from "../composables/useEscapeKey";
+import { useFocusTrap } from "../composables/useFocusTrap";
 
 const props = defineProps<{
   open: boolean;
@@ -520,18 +521,21 @@ function handleClose() {
 }
 
 useEscapeKey(() => props.open, handleClose);
+const dialogOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
   <div
     v-if="open"
+    ref="dialogOverlayEl"
     class="dialog-overlay"
     @click.self="handleClose"
     @keydown.esc.prevent="handleClose"
   >
-    <div class="dialog">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="server-form-title">
       <div class="dialog-header">
-        <h2>{{ editingExistingId ? "Edit" : "Add" }} Server Profile</h2>
+        <h2 id="server-form-title">{{ editingExistingId ? "Edit" : "Add" }} Server Profile</h2>
         <button type="button" class="close-btn" aria-label="Close" @click="handleClose">×</button>
       </div>
 

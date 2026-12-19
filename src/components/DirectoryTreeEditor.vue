@@ -206,7 +206,6 @@ function compositionLabel(uid: string): string {
   font-weight: 500;
 }
 .folder-name-input:focus {
-  outline: none;
   border-color: var(--color-primary);
 }
 
@@ -245,7 +244,6 @@ function compositionLabel(uid: string): string {
   font-size: 12px;
 }
 .item-id-input:focus {
-  outline: none;
   border-color: var(--color-primary);
 }
 .item-id-input.mono {

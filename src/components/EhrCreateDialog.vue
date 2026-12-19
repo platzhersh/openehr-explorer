@@ -5,6 +5,7 @@ import { useEhrStore } from "../stores/ehr";
 import { useAnalytics } from "../composables/useAnalytics";
 import CopyButton from "./CopyButton.vue";
 import CheckboxField from "./CheckboxField.vue";
+import { useFocusTrap } from "../composables/useFocusTrap";
 
 defineProps<{
   open: boolean;
@@ -80,14 +81,16 @@ function handleClose() {
   emit("close");
   resetForm();
 }
+const dialogOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
-  <div v-if="open" class="dialog-overlay" @click.self="handleClose">
-    <div class="dialog">
+  <div v-if="open" ref="dialogOverlayEl" class="dialog-overlay" @click.self="handleClose">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ehr-create-title">
       <div class="dialog-header">
-        <h2>Create New EHR</h2>
-        <button class="close-btn" @click="handleClose">×</button>
+        <h2 id="ehr-create-title">Create New EHR</h2>
+        <button type="button" class="close-btn" aria-label="Close" @click="handleClose">×</button>
       </div>
 
       <div class="dialog-body">

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from "vue";
+import { onBeforeUnmount, ref, watch } from "vue";
 import { useTemplateUpload } from "../composables/useTemplateUpload";
 import TemplateUploadZone from "./TemplateUploadZone.vue";
+import { useFocusTrap } from "../composables/useFocusTrap";
 
 const props = defineProps<{
   open: boolean;
@@ -51,19 +52,22 @@ function handleClose() {
 function handleKeydown(event: KeyboardEvent) {
   if (event.key === "Escape") handleClose();
 }
+const dialogOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
   <div
     v-if="open"
+    ref="dialogOverlayEl"
     class="dialog-overlay"
     role="presentation"
     @click.self="handleClose"
     @keydown.esc.stop="handleClose"
   >
-    <div class="dialog">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="template-upload-title">
       <div class="dialog-header">
-        <h2>Upload Template</h2>
+        <h2 id="template-upload-title">Upload Template</h2>
         <button type="button" class="close-btn" @click="handleClose">×</button>
       </div>
 
