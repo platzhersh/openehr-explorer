@@ -1,4 +1,4 @@
-# ADR-0038: AQL Editor as an npm Package and Online Editor
+# ADR-0041: AQL Editor as an npm Package and Online Editor
 
 **Date:** 2026-12-11
 **Status:** Accepted

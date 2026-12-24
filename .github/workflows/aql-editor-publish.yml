@@ -1,6 +1,6 @@
 name: Publish openehr-aql-editor
 
-# Publishes packages/aql-editor to npm (ADR-0038) when a tag `aql-editor-vX.Y.Z`
+# Publishes packages/aql-editor to npm (ADR-0041) when a tag `aql-editor-vX.Y.Z`
 # is pushed. The package has its own version, independent of the app's `v*`
 # release tags. Needs the repository secret NPM_TOKEN (an npm automation token
 # with publish rights to `openehr-aql-editor`). See RELEASING.md.

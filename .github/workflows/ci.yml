@@ -56,7 +56,7 @@ jobs:
       - run: npm run test
       - run: npm run build
 
-      # The standalone editor package (ADR-0038): build it and check what would be published.
+      # The standalone editor package (ADR-0041): build it and check what would be published.
       - run: npm run build:aql-editor
       - run: npm pack --dry-run
         working-directory: packages/aql-editor

@@ -48,7 +48,7 @@ async function openChangelog() {
       <button type="button" class="changelog-link" @click="openChangelog">What's new →</button>
     </div>
 
-    <div v-if="updateStore.error" class="update-error" :title="updateStore.error">
+    <div v-if="updateStore.error" class="update-error" :data-tooltip="updateStore.error">
       Update failed: {{ updateStore.error }}
     </div>
     <div v-else-if="!updateStore.canSelfUpdate" class="update-actions">

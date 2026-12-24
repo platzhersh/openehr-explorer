@@ -25,6 +25,7 @@ import { useTourStore } from "../stores/tour";
 import { TOURS } from "../lib/tours";
 import { useInspectorStore } from "../stores/inspector";
 import { useWhatsNewStore } from "../stores/whatsNew";
+import { useShortcutsDialog } from "../composables/useShortcutsDialog";
 import { contextCommands } from "../composables/usePaletteCommands";
 import { useSidebarCollapsed } from "../composables/useSidebarCollapsed";
 import { useAnalytics } from "../composables/useAnalytics";
@@ -38,6 +39,10 @@ const templateStore = useTemplateStore();
 const tourStore = useTourStore();
 const inspectorStore = useInspectorStore();
 const whatsNewStore = useWhatsNewStore();
+const shortcutsDialog = useShortcutsDialog();
+// The control that had focus before the palette opened (setup runs before it takes focus).
+const focusBeforePalette =
+  document.activeElement instanceof HTMLElement ? document.activeElement : null;
 const analytics = useAnalytics();
 const sidebar = useSidebarCollapsed();
 
@@ -118,7 +123,9 @@ const rows = computed<Row[]>(() => {
     key: c.id,
     label: c.label,
     hint: c.prompt || c.pick ? "…" : undefined,
-    shortcut: c.shortcutKey ? shortcutLabel(c.shortcutKey, c.shortcutShift) : undefined,
+    shortcut: c.shortcutKey
+      ? shortcutLabel(c.shortcutKey, c.shortcutShift, c.shortcutBare)
+      : undefined,
   }));
 });
 
@@ -144,7 +151,8 @@ const stepPlaceholder = computed(
 );
 
 const isMac = isMacPlatform();
-function shortcutLabel(key: string, shift?: boolean): string {
+function shortcutLabel(key: string, shift?: boolean, bare?: boolean): string {
+  if (bare) return key;
   if (isMac) return `⌘${shift ? "⇧" : ""}${key}`;
   return `Ctrl+${shift ? "Shift+" : ""}${key}`;
 }
@@ -192,6 +200,12 @@ async function perform(action: PaletteAction) {
       break;
     case "toggle-sidebar":
       sidebar.toggle();
+      break;
+    case "show-shortcuts":
+      // The palette is about to unmount and its input with it; put focus back first so the
+      // shortcuts dialog records the original control as its focus-return target.
+      if (focusBeforePalette?.isConnected) focusBeforePalette.focus();
+      shortcutsDialog.show();
       break;
     case "toggle-inspector":
       inspectorStore.cycleDrawer();
@@ -420,6 +434,19 @@ function onKeydown(e: KeyboardEvent) {
   gap: 8px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--color-border);
+}
+
+/* The input is the palette's only control, so a ring around it is noise; mark focus on the row. */
+.palette-input-row:focus-within {
+  border-bottom-color: var(--color-primary);
+}
+
+/* Forced-colors mode swaps border colours for one system colour, so add a shape change. */
+@media (forced-colors: active) {
+  .palette-input-row:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .palette-chip {

@@ -229,7 +229,7 @@ async function main() {
   // A taller window gives the half-height drawer room to show the request
   // body/response JSON instead of just the headers.
   await page.setViewportSize({ width: VIEWPORT.width, height: 1300 });
-  await page.click('.inspector-drawer .state-btn[title="Half height"]');
+  await page.click('.inspector-drawer .state-btn[aria-label="Half height"]');
   await page.waitForSelector(".inspector-content .log-entry.selected", { timeout: 5000 });
   await page.click('.inspector-drawer .detail-tabs .tab-btn:has-text("Request")');
   await page.click('.inspector-drawer .body-view-tabs .tab-btn-sm:has-text("Raw")');

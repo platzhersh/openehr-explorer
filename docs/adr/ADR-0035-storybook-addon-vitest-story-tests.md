@@ -27,7 +27,7 @@ A spike on `@storybook/addon-vitest` 10.6.6, `@vitest/browser-playwright` 5.1.2 
 ## Decision
 
 1. **Adopt it.** Add `@storybook/addon-vitest`, `@vitest/browser` and `@vitest/browser-playwright` as pinned dev dependencies and register the addon in `.storybook/main.ts`.
-2. **Multi-project `vitest.config.ts`:** a `unit` project (node, as before) and a `storybook` project (real Chromium, every story). Setup lives in `.storybook/vitest.setup.ts`.
+2. **Multi-project `vitest.config.ts`:** a `unit` project (node, as before) and a `storybook` project (real Chromium, every story). Project annotations come from `.storybook/preview.ts` and the registered addons; since Storybook 11 the plugin applies them itself, so no setup file calls `setProjectAnnotations` (it throws `SB_ADDON_VITEST_0002`).
 3. **Keep `npm run test` fast and unit-only** (`vitest run --project=unit`). Stories run with `npm run test:stories`.
 4. **CI:** the frontend job runs `npm run test:stories` after the unit tests. It reuses the Playwright Chromium the job already installs, so no new browser caching is needed. It is a **blocking** step.
 5. **Local runs** can point at an existing browser with `CHROMIUM_PATH`.

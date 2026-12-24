@@ -81,7 +81,7 @@ jobs:
       # website/.store-installers, so each file is fetched once per version.
       - name: Restore Microsoft Store installers cache
         if: github.event_name != 'pull_request'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: website/.store-installers
           key: store-installers-${{ github.run_id }}
@@ -122,7 +122,7 @@ jobs:
       # newly published version be added to an existing cache.
       - name: Save Microsoft Store installers cache
         if: github.event_name != 'pull_request' && steps.store.outputs.downloaded == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: website/.store-installers
           key: store-installers-${{ github.run_id }}
