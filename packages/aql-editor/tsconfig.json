@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "allowImportingTsExtensions": false,
+    "rootDir": "../..",
+    "outDir": "dist/types"
+  },
+  "include": ["src/**/*.ts"],
+  "contentMappers": [],
+  "references": []
+}
