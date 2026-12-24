@@ -52,7 +52,7 @@
     "@storybook/addon-a11y": "11.0.5",
     "@storybook/addon-docs": "11.0.5",
     "@storybook/addon-vitest": "11.0.5",
-    "@storybook/vue3-vite": "11.0.5",
+    "@storybook/vue3-vite": "11.0.7",
     "@tauri-apps/cli": "2.13.1",
     "@vitejs/plugin-vue": "6.1.1",
     "@vitest/browser": "5.1.2",
