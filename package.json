@@ -13,6 +13,8 @@
     "dev": "vite",
     "dev:analytics": "bash scripts/dev-with-analytics.sh",
     "build": "tsc --runExternalCode && vite build",
+    "build:web": "tsc --runExternalCode && VITE_TARGET=web vite build",
+    "dev:web": "VITE_TARGET=web vite",
     "preview": "vite preview",
     "tauri": "tauri",
     "lint": "oxlint src/",

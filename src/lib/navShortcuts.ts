@@ -2,6 +2,8 @@
 // (OEH-98). The sidebar renders from this list and App.vue's key handler
 // resolves shortcuts against it, so the two can't drift apart.
 
+import { IS_DEMO } from "./demo";
+
 export interface NavItem {
   path: string;
   label: string;
@@ -9,7 +11,7 @@ export interface NavItem {
   description: string;
 }
 
-export const navItems: readonly NavItem[] = [
+const allNavItems: readonly NavItem[] = [
   {
     path: "/dashboard",
     label: "Overview",
@@ -25,6 +27,11 @@ export const navItems: readonly NavItem[] = [
   },
   { path: "/servers", label: "Servers", description: "Add, edit and switch server profiles" },
 ];
+
+// The web demo has no terminology server and no server profiles to manage.
+export const navItems: readonly NavItem[] = IS_DEMO
+  ? allNavItems.filter((i) => i.path !== "/servers" && i.path !== "/terminology")
+  : allNavItems;
 
 /** Settings lives in the sidebar footer, bound to Ctrl/Cmd+, */
 export const SETTINGS_SHORTCUT_KEY = ",";
