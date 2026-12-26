@@ -14,6 +14,8 @@ export interface PaletteCommand {
   shortcutKey?: string;
   /** The shortcut also needs Shift (Ctrl/Cmd+Shift+I). */
   shortcutShift?: boolean;
+  /** The key is pressed on its own, without Ctrl/Cmd (the `?` shortcuts list). */
+  shortcutBare?: boolean;
   /** Present when the command first asks for a value (e.g. a search term). */
   prompt?: { label: string; placeholder: string; optional?: boolean };
   /** Present when the command first asks you to pick one of a dynamic list (saved queries, servers). */
@@ -32,7 +34,8 @@ export type PaletteAction =
   | "show-whats-new"
   | "toggle-inspector"
   | "clear-inspector"
-  | "toggle-sidebar";
+  | "toggle-sidebar"
+  | "show-shortcuts";
 
 /** One selectable entry of a `pick` command's list. */
 export interface PaletteChoice {
@@ -182,6 +185,14 @@ export const paletteCommands: readonly PaletteCommand[] = [
     label: "Show What's New",
     keywords: ["changelog", "release notes", "news", "new features", "version"],
     action: "show-whats-new",
+  },
+  {
+    id: "app:shortcuts",
+    label: "Keyboard shortcuts",
+    keywords: ["keyboard", "shortcuts", "keys", "hotkeys", "bindings", "cheat sheet"],
+    shortcutKey: "?",
+    shortcutBare: true,
+    action: "show-shortcuts",
   },
   {
     id: "sidebar:toggle",

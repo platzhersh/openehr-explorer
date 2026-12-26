@@ -21,6 +21,11 @@ const { title, description, path, keywords } = Astro.props;
   <body>
     <slot />
     <script>
+      import { startAnalytics } from "../lib/analytics";
+
+      startAnalytics();
+    </script>
+    <script>
       // Christmas easter egg: click the hero logo to toggle snowfall.
       // In December the logo also gets a Santa hat (html.xmas).
       if (new Date().getMonth() === 11) document.documentElement.classList.add("xmas");

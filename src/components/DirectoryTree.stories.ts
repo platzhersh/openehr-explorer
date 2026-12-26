@@ -90,3 +90,39 @@ export const RowExposesExpandedState: Story = {
     await expect(row).toHaveAttribute("aria-expanded", before === "true" ? "false" : "true");
   },
 };
+
+/** Tree keyboard model: one Tab stop, arrows move between folders and composition items. */
+export const ArrowKeyNavigation: Story = {
+  args: NestedFolders.args,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const records = await canvas.findByRole("button", { name: /patient records/i });
+    const year = canvas.getByRole("button", { name: /2026/ });
+    const august = canvas.getByRole("button", { name: /august/i });
+    const composition = canvasElement.querySelector<HTMLElement>(
+      '[data-tooltip="Open composition"]',
+    )!;
+
+    const rows = [records, year, august, composition];
+    await expect(rows.filter((r) => r.tabIndex === 0)).toEqual([records]);
+
+    records.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(year).toHaveFocus();
+    // Open folder: → steps into the first child (August).
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(august).toHaveFocus();
+    // Collapsed folder: → expands it, ← collapses it again, ← again goes to the parent.
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(august).toHaveAttribute("aria-expanded", "true");
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(august).toHaveAttribute("aria-expanded", "false");
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(year).toHaveFocus();
+
+    await userEvent.keyboard("{End}");
+    await expect(composition).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    await expect(records).toHaveFocus();
+  },
+};

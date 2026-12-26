@@ -281,7 +281,8 @@ function doClear() {
         <button
           type="button"
           class="tour-trigger-btn"
-          title="Take a tour of the Request Inspector"
+          aria-label="Take a tour of the Request Inspector"
+          data-tooltip="Take a tour of the Request Inspector"
           @click="replayTour"
         >
           <CompassIcon />
@@ -290,6 +291,9 @@ function doClear() {
           v-if="store.entries.length > 0"
           type="button"
           class="btn btn-sm clear-btn"
+          data-tooltip="Clear request history"
+          data-tooltip-desc="Remove all logged requests from the inspector (asks first)"
+          data-tooltip-placement="top"
           @click="confirmClear"
         >
           <TrashIcon />
@@ -318,7 +322,8 @@ function doClear() {
             type="button"
             class="state-btn"
             :class="{ active: drawerState === option.state }"
-            :title="option.label"
+            :aria-label="option.label"
+            :data-tooltip="option.label"
             :aria-pressed="drawerState === option.state"
             @click="setDrawerState(option.state)"
           >
@@ -350,12 +355,12 @@ function doClear() {
             <span :class="['method-badge', methodClass(entry.method)]">
               {{ entry.method }}
             </span>
-            <span class="entry-path" :title="entry.url">
+            <span class="entry-path" :data-tooltip="entry.url">
               {{ extractPath(entry.url) }}
             </span>
             <span
               :class="['entry-status', entryStatusClass(entry)]"
-              :title="entry.error ?? entryStatusLabel(entry)"
+              :data-tooltip="entry.error ?? entryStatusLabel(entry)"
             >
               {{ entryStatusLabel(entry) }}
             </span>

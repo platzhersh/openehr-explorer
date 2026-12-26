@@ -208,7 +208,7 @@ async function useInNewComposition() {
         type="button"
         class="btn"
         :disabled="!shownOptions || preparing"
-        :title="
+        :data-tooltip="
           shownOptions && shownOptions.format !== 'FLAT'
             ? 'The composition form works on FLAT: this loads the FLAT example with the same type and detail level'
             : 'Open the composition form pre-filled with this example'

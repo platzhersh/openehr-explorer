@@ -115,3 +115,50 @@ export const ToggleIsKeyboardAccessible: Story = {
     await expect(toggle).toHaveAttribute("aria-expanded", initial === "true" ? "false" : "true");
   },
 };
+
+/** Tree keyboard model: one Tab stop for the whole tree, arrows move between rows,
+ *  → / ← expand, collapse and step to the first child / parent. */
+export const ArrowKeyNavigation: Story = {
+  args: {
+    label: "root",
+    value: { a: { b: { c: 1 } }, d: [1, 2] },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const root = await canvas.findByRole("button", { name: "Collapse root" });
+    const a = canvas.getByRole("button", { name: "Collapse a" });
+    const b = canvas.getByRole("button", { name: "Collapse b" });
+    const d = canvas.getByRole("button", { name: "Collapse d" });
+
+    // Roving tabindex: exactly one row is in the tab order.
+    const rows = [root, a, b, d];
+    await expect(rows.filter((r) => r.tabIndex === 0)).toEqual([root]);
+
+    root.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(a).toHaveFocus();
+    await expect(rows.filter((r) => r.tabIndex === 0)).toEqual([a]);
+
+    // → on an open row steps into its first child; ← on an open row collapses it.
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(b).toHaveFocus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(b).toHaveAttribute("aria-expanded", "false");
+    // ← on a collapsed row steps to the parent.
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(a).toHaveFocus();
+
+    await userEvent.keyboard("{End}");
+    await expect(d).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    await expect(root).toHaveFocus();
+
+    // → on a collapsed row expands it without moving focus.
+    d.focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect(d).toHaveAttribute("aria-expanded", "false");
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(d).toHaveAttribute("aria-expanded", "true");
+    await expect(d).toHaveFocus();
+  },
+};

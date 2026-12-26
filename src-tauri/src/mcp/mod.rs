@@ -1,4 +1,4 @@
-//! Optional local MCP server (OEH-189, ADR-0039).
+//! Optional local MCP server (OEH-189, ADR-0042).
 //!
 //! Exposes **read-only** access to the configured CDRs to MCP clients running
 //! on this machine (Claude Code, Claude Desktop, Cursor, …). It is off unless

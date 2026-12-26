@@ -30,7 +30,7 @@ Maintained by Christian Glatthard ([@platzhersh](https://github.com/platzhersh))
 - **Template Browser** — Inspect Web Template trees, view OPT XML, drag-and-drop upload
 - **AQL Query Runner** — Execute AQL queries with 3-layer autocomplete, tabular results, saved queries, CSV export
 - **Request Inspector** — View all HTTP traffic with request/response details, copy as curl, Python (oehrpy / requests) or JavaScript
-- **Keyboard Shortcuts** — Navigate with Cmd+1-6 (hold Cmd to see the keys), toggle inspector with Cmd+Shift+I, execute queries with Cmd+Enter
+- **Keyboard Shortcuts** — Navigate with Cmd+1-6 (hold Cmd to see the keys), toggle inspector with Cmd+Shift+I, execute queries with Cmd+Enter, press `?` for the full list, and use arrow keys in trees and lists
 
 ## Supported CDRs
 

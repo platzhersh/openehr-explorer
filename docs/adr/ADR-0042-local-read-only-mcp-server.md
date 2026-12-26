@@ -1,4 +1,4 @@
-# ADR-0039: Optional Local MCP Server (Read-Only)
+# ADR-0042: Optional Local MCP Server (Read-Only)
 
 **Date:** 2026-12-13
 **Status:** Accepted

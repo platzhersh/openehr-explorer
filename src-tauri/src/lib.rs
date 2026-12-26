@@ -244,7 +244,8 @@ pub fn run() {
                         .location()
                         .map(|l| crash_report::sanitize_location(l.file(), l.line()))
                         .unwrap_or_else(|| "unknown".to_string());
-                    let _ = client.track_event("panic", Some(serde_json::json!({ "location": location })));
+                    let _ = client
+                        .track_event("panic", Some(serde_json::json!({ "location": location })));
                 }))
                 .build(),
         )

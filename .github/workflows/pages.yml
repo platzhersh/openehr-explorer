@@ -42,7 +42,15 @@ jobs:
           cache-dependency-path: website/package-lock.json
 
       - run: npm ci --ignore-scripts
+      # Repository variables (ADR-0041). Without them the site builds and tracks nothing.
       - run: npm run build
+        env:
+          PUBLIC_MATOMO_HOST: ${{ vars.MATOMO_HOST }}
+          PUBLIC_MATOMO_SITE_ID: ${{ vars.MATOMO_SITE_ID }}
+
+      - name: Warn if analytics is not configured
+        if: github.ref == 'refs/heads/main' && (vars.MATOMO_HOST == '' || vars.MATOMO_SITE_ID == '')
+        run: echo "::warning::MATOMO_HOST or MATOMO_SITE_ID is not set; the deployed site tracks nothing."
 
       # Also serves the NSIS setup.exe: Edge/SmartScreen warns on the GitHub
       # redirect. The Microsoft Store rejects package URLs that redirect, and GitHub
@@ -58,7 +66,7 @@ jobs:
       # website/.store-installers, so each file is fetched once per version.
       - name: Restore Microsoft Store installers cache
         if: github.event_name != 'pull_request'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: website/.store-installers
           key: store-installers-${{ github.run_id }}
@@ -99,7 +107,7 @@ jobs:
       # newly published version be added to an existing cache.
       - name: Save Microsoft Store installers cache
         if: github.event_name != 'pull_request' && steps.store.outputs.downloaded == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: website/.store-installers
           key: store-installers-${{ github.run_id }}

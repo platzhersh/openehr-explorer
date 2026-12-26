@@ -30,8 +30,12 @@ import ToursPreferenceDialog from "./components/ToursPreferenceDialog.vue";
 import { heardAboutProps } from "./lib/attribution";
 import { useDeepLinkStore } from "./stores/deepLink";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
+import AppTooltip from "./components/AppTooltip.vue";
 import FeatureTourOverlay from "./components/FeatureTourOverlay.vue";
 import WhatsNewModal from "./components/WhatsNewModal.vue";
+import KeyboardShortcutsDialog from "./components/KeyboardShortcutsDialog.vue";
+import { useShortcutsDialog } from "./composables/useShortcutsDialog";
+import { isEditableTarget } from "./lib/shortcuts";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { reportFailure } from "./lib/failureReport";
 
@@ -42,37 +46,11 @@ const showAnalyticsConsent = ref(false);
 const showHeardAbout = ref(false);
 // Sidebar collapsed to an icon rail (Ctrl/Cmd+B, palette, or the footer toggle).
 const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
-// Tooltip for the collapsed rail: any element carrying `data-rail-tip` gets a styled
-// label to its right on hover/focus (the native `title` can't be styled or timed).
-const railTip = ref<{ text: string; x: number; y: number } | null>(null);
-function showRailTip(e: Event) {
-  const el = (e.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-rail-tip]");
-  const text = el?.dataset.railTip;
-  if (!el || !text) return hideRailTip();
-  const rect = el.getBoundingClientRect();
-  railTip.value = { text, x: rect.right + 10, y: rect.top + rect.height / 2 };
+// Delegated tooltip listeners now live in AppTooltip (ADR-0040).
+/** Skip link target: focus the main pane (an href="#…" would fight the router). */
+function focusMain() {
+  document.getElementById("main-content")?.focus();
 }
-function hideRailTip() {
-  railTip.value = null;
-}
-// Delegated listeners on the sidebar, covering both pointer and keyboard focus.
-const sidebarEl = ref<HTMLElement | null>(null);
-const RAIL_TIP_EVENTS = ["mouseover", "focusin"] as const;
-const RAIL_TIP_HIDE_EVENTS = ["mouseout", "focusout", "scroll"] as const;
-onMounted(() => {
-  const el = sidebarEl.value;
-  if (!el) return;
-  for (const name of RAIL_TIP_EVENTS) el.addEventListener(name, showRailTip);
-  for (const name of RAIL_TIP_HIDE_EVENTS) el.addEventListener(name, hideRailTip, true);
-});
-onUnmounted(() => {
-  const el = sidebarEl.value;
-  if (!el) return;
-  for (const name of RAIL_TIP_EVENTS) el.removeEventListener(name, showRailTip);
-  for (const name of RAIL_TIP_HIDE_EVENTS) el.removeEventListener(name, hideRailTip, true);
-});
-// The rail can expand while a tip is showing (the hovered element goes away).
-watch(sidebarCollapsed, hideRailTip);
 // Ctrl/Cmd+K quick-actions palette.
 const showPalette = ref(false);
 
@@ -123,8 +101,22 @@ function handlePlainShortcut(e: KeyboardEvent): boolean {
   return true;
 }
 
+const shortcutsDialog = useShortcutsDialog();
+
+// `?` opens the shortcuts list, unless it is just a character being typed or
+// another modal is already on screen.
+function handleHelpKey(e: KeyboardEvent): boolean {
+  if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (isEditableTarget(e.target as Element | null)) return false;
+  if (document.querySelector("dialog:modal")) return false;
+  e.preventDefault();
+  shortcutsDialog.show();
+  return true;
+}
+
 // Global keyboard shortcuts for navigation
 function handleKeydown(e: KeyboardEvent) {
+  if (handleHelpKey(e)) return;
   if (!e.metaKey && !e.ctrlKey) return;
   if (handlePlainShortcut(e)) return;
   // Ctrl/Cmd + Shift + D: Open Documentation
@@ -471,14 +463,18 @@ watch(
 
 <template>
   <div class="app-layout">
-    <aside ref="sidebarEl" class="app-sidebar" :class="{ collapsed: sidebarCollapsed }">
+    <a class="skip-link" href="#main-content" @click.prevent="focusMain">Skip to main content</a>
+    <aside class="app-sidebar" :class="{ collapsed: sidebarCollapsed }">
       <div class="app-logo">
         <!-- Collapsed: the logo mark is the expand button. Expanded: wordmark + collapse button. -->
         <button
           v-if="sidebarCollapsed"
           type="button"
           class="logo-toggle"
-          data-rail-tip="Expand sidebar (Ctrl/Cmd+B)"
+          data-tooltip="Expand sidebar"
+          data-tooltip-desc="Show the full navigation with labels"
+          data-tooltip-keys="Mod+B"
+          data-tooltip-placement="right"
           aria-label="Expand sidebar"
           :aria-expanded="false"
           @click="toggleSidebar"
@@ -490,7 +486,10 @@ watch(
           <button
             type="button"
             class="sidebar-toggle"
-            title="Collapse sidebar (Ctrl/Cmd+B)"
+            data-tooltip="Collapse sidebar"
+            data-tooltip-desc="Shrink the navigation to an icon rail for more room"
+            data-tooltip-keys="Mod+B"
+            data-tooltip-placement="bottom"
             aria-label="Collapse sidebar"
             :aria-expanded="true"
             @click="toggleSidebar"
@@ -514,18 +513,10 @@ watch(
       <ServerSwitcher :collapsed="sidebarCollapsed" @expand="toggleSidebar" />
       <AppSidebar :collapsed="sidebarCollapsed" />
     </aside>
-    <!-- Hover/focus label for the collapsed icon rail; fixed so the sidebar's overflow can't clip it. -->
-    <div
-      v-if="railTip"
-      class="rail-tip"
-      role="tooltip"
-      :style="{ top: railTip.y + 'px', left: railTip.x + 'px' }"
-    >
-      {{ railTip.text }}
-    </div>
+    <AppTooltip />
     <div class="app-content-area">
       <UpdateNotification />
-      <main class="app-main">
+      <main id="main-content" class="app-main" tabindex="-1">
         <router-view />
       </main>
       <RequestInspector />
@@ -541,6 +532,7 @@ watch(
       @skip="finishHeardAbout(null)"
     />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
+    <KeyboardShortcutsDialog v-if="shortcutsDialog.open.value" />
     <ToursPreferenceDialog
       v-if="tourStore.preferencePending && !deepLinkStore.pending"
       :failure="toursPreferenceFailure"
@@ -650,22 +642,6 @@ body {
   background: var(--color-surface);
 }
 
-.rail-tip {
-  position: fixed;
-  transform: translateY(-50%);
-  z-index: 1000;
-  padding: 6px 10px;
-  max-width: 260px;
-  background: var(--color-bg-tertiary);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
-  color: var(--color-text);
-  font-size: 12px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
 .app-logo-mark {
   width: 28px;
   height: 28px;
@@ -699,5 +675,32 @@ body {
   flex: 1;
   overflow: auto;
   background: var(--color-bg);
+}
+/* Programmatic focus target of the skip link: an inset ring, only for keyboard focus. */
+.app-main:focus {
+  outline: none;
+}
+.app-main:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 3000;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
 }
 </style>

@@ -16,7 +16,12 @@ defineEmits<{
 <template>
   <div class="ehr-item" :class="{ active }">
     <div class="ehr-id">
-      <button type="button" class="id-text row-action" @click="$emit('select', ehr.ehr_id)">
+      <button
+        type="button"
+        class="id-text row-action"
+        data-list-item
+        @click="$emit('select', ehr.ehr_id)"
+      >
         {{ ehr.ehr_id }}
       </button>
       <CopyButton class="row-control" :text="ehr.ehr_id" title="Copy full ID" @click.stop />

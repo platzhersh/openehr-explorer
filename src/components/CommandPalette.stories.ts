@@ -53,6 +53,16 @@ type Story = StoryObj<typeof CommandPalette>;
 
 export const Default: Story = {};
 
+/** The search input is the palette's only control: it gets no focus ring of its own. */
+export const InputHasNoFocusRing: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const input = await body.findByRole("textbox");
+    await expect(input).toHaveFocus();
+    await expect(getComputedStyle(input).outlineStyle).toBe("none");
+  },
+};
+
 export const FilterByTyping: Story = {
   play: async ({ canvasElement }) => {
     const body = within(canvasElement.ownerDocument.body);

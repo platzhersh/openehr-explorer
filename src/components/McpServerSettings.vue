@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Settings section for the optional local MCP server (OEH-189, ADR-0039).
+ * Settings section for the optional local MCP server (OEH-189, ADR-0042).
  * The toggle and port are part of the Settings form (saved with its Save
  * button); `refreshKey` is bumped by the parent after a save so the live
  * status (running / port in use) and token are re-read from the backend.

@@ -85,6 +85,12 @@ npm run build-storybook && npm run test:a11y   # axe-core color-contrast over ev
 ```
 Theme tokens live in `src/styles/tokens.css`; `src/lib/contrast.test.ts` enforces WCAG AA on them. Never dim text with `opacity` — use `--color-text-secondary`/`--color-text-muted`. See ADR-0028.
 
+### Website analytics (browser test)
+```bash
+(cd website && npm ci) && npm run test:website   # builds the site, CI gate
+```
+Nothing from a shared link may reach Matomo, and no Matomo script is loaded. The host and site id come from the `MATOMO_HOST` / `MATOMO_SITE_ID` repository variables. See ADR-0041.
+
 ### Type Checking
 ```bash
 npx tsc --runExternalCode  # Type check Vue/TypeScript (TS 7.1 + @vue/content-mapper; no vue-tsc)
@@ -172,6 +178,14 @@ Each server profile (`ServerProfile`) includes:
 - `api_path_prefix` (optional): path appended to `base_url` to reach the openEHR REST root; `None` → `/rest/openehr/v1`. Always build openEHR resource URLs from `profile.api_root()` (never hardcode `/rest/openehr/v1`); vendor-specific non-openEHR endpoints (EHRBase `/rest/admin`, `/rest/status`) still hang off `base_url`.
 
 When adding new API integrations, use the `server_type` to branch URL construction logic (see `src-tauri/src/commands/ehr.rs` for examples).
+
+### Tooltips
+Every tooltip in the app comes from the single `<AppTooltip>` (see ADR-0040). **Follow this pattern for all new features:**
+- Put `data-tooltip="Short label"` on every clickable or otherwise non-obvious UI element (icon-only buttons, tiles, nav items, badges, toggles). Add `data-tooltip-desc="…"` to say where it leads or what it does, `data-tooltip-keys="Mod+K"` for its shortcut, and `data-tooltip-placement="right|top|left|bottom"` when the default (bottom) is awkward (e.g. `right` in the sidebar).
+- Icon-only controls still need an `aria-label`; the tooltip is additive, not a replacement.
+- **Never** use the native `title` attribute on HTML elements, hand-roll a CSS/JS tooltip chip, or add overrides for positioning. `AppTooltip` is `position: fixed`, shown after a delay, flipped/clamped to the window and capped in width, so it can't cause scrollbars or get cut off. `tooltip-usage.test.ts` enforces this.
+- Components that take a `title` prop (CopyButton, RefreshButton, …) already forward it to `data-tooltip`. Dynamic text works as-is; call `showTooltipNow(el)` to skip the delay for a confirmation.
+- New stories get the tooltip automatically (global decorator).
 
 ### Expand/collapse carets
 Never draw a caret with a text glyph (`▶ ▼ ▾`). Use `src/components/CaretIcon.vue` (`direction="right"` = collapsed, `"down"` = expanded; decorative, so the toggle must expose `aria-expanded`), or `src/components/CollapsibleSection.vue` for a whole disclosure section (`v-model:open`, optional `summary`). A test (`caret-glyphs.test.ts`) enforces this.

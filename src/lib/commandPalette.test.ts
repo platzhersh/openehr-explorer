@@ -112,3 +112,14 @@ describe("commandPalette", () => {
     expect(compose.to!("Vital Signs/1")).toBe("/compose/Vital%20Signs%2F1");
   });
 });
+
+describe("keyboard shortcuts command", () => {
+  it("is found by keyboard and shortcuts, and opens the list without navigating", () => {
+    expect(ids("keyboard")[0]).toBe("app:shortcuts");
+    expect(ids("shortcuts")[0]).toBe("app:shortcuts");
+    const command = paletteCommands.find((c) => c.id === "app:shortcuts")!;
+    expect(command.action).toBe("show-shortcuts");
+    expect(command.to).toBeUndefined();
+    expect(command.shortcutBare).toBe(true);
+  });
+});
