@@ -120,16 +120,16 @@ import SimpleFooter from "../components/SimpleFooter.astro";
       <ul>
         <li>
           <strong>Recorded:</strong> the page you visit, the page you came from, campaign labels in the link, clicks on download, GitHub and "Open in
-          app" links, and copied install commands. Matomo also receives standard browser information, such as browser type, screen size and language, and, as with any internet request,
-          your IP address.
+          app" links, and copied install commands. As with any web request, Matomo also receives your IP address and what your browser sends about
+          itself, such as its type and language.
         </li>
         <li>
           <strong>Never recorded:</strong> shared queries, server addresses or anything else inside an "Open in openEHR Explorer" or shared query link.
           They are removed in your browser before anything is sent. Only the kind of link and its source label, such as <code>badge</code>, are counted.
         </li>
         <li>
-          <strong>No cookies.</strong> Matomo groups the page views of one visit with a short-lived identifier derived from browser information. It isn't
-          stored on your device.
+          <strong>No cookies, and no script from Matomo.</strong> Nothing is stored on your device to count you. Matomo groups the page views of one
+          visit by your IP address and browser details.
         </li>
       </ul>
       <p>

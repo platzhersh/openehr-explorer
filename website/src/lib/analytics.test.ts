@@ -104,6 +104,15 @@ describe("eventForCommand", () => {
     expect(
       eventForCommand("sudo apt update && sudo apt install open-ehr-explorer"),
     ).toEqual(["Install", "linux", "apt"]);
+    expect(eventForCommand("yay -S open-ehr-explorer-bin")).toEqual([
+      "Install",
+      "linux",
+      "aur",
+    ]);
+    expect(
+      eventForCommand("sudo apt install ./openEHR.Explorer_1_amd64.deb"),
+    ).toEqual(["Install", "linux", "deb"]);
     expect(eventForCommand("docker compose up -d")).toBeNull();
+    expect(eventForCommand("brew install rust")).toBeNull();
   });
 });

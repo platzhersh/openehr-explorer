@@ -3,11 +3,16 @@
 // Hard rule: shared content never reaches Matomo. `open.html` carries queries
 // and server URLs in its query string and `q.html` carries a query after `#`,
 // so URLs are rebuilt from an allowlist and events only send fixed labels,
-// never link text or link targets. That is also why this does not use Matomo
-// Tag Manager or enableLinkTracking(): both report raw URLs.
+// never link text or link targets.
+//
+// Requests go straight to Matomo's Tracking HTTP API; no Matomo script is
+// loaded. matomo.js would run with full access to pages that show the shared
+// query, and what it collects can be changed in the Matomo UI, outside this
+// repo and its tests.
 
 const HOST = "openehr-explorer.dev";
 const MATOMO_HOST = "bjjvideoanalyzerjwmyrondigitaloceanapp.matomo.cloud";
+const ENDPOINT = `https://${MATOMO_HOST}/matomo.php`;
 const SITE_ID = "2";
 const OPT_OUT_KEY = "analytics-opt-out";
 const REPO = "/platzhersh/openehr-explorer";
@@ -107,10 +112,12 @@ export function eventForLink(href: string): TrackedEvent | null {
 
 /** The event for a copied install command, or null for any other code block. */
 export function eventForCommand(text: string): TrackedEvent | null {
+  if (!/open-?ehr[.-]explorer/i.test(text)) return null;
   if (/\bbrew install\b/.test(text)) return ["Install", "macos", "homebrew"];
   if (/\bscoop install\b/.test(text)) return ["Install", "windows", "scoop"];
-  if (/\bapt(-get)? install\b.*open-?ehr[.-]explorer/i.test(text))
-    return ["Install", "linux", "apt"];
+  if (/\b(yay|paru) -S\b/.test(text)) return ["Install", "linux", "aur"];
+  if (/\bapt(-get)? install\b/.test(text))
+    return ["Install", "linux", /\.deb\b/.test(text) ? "deb" : "apt"];
   return null;
 }
 
@@ -143,25 +150,39 @@ export function startAnalytics(): void {
   if (location.hostname !== HOST || isOptedOut() || browserAsksNotToTrack())
     return;
 
-  const w = window as Window & { _paq?: unknown[][] };
-  const paq = (w._paq ??= []);
-  paq.push(
-    ["disableCookies"],
-    ["setCustomUrl", safePageUrl(location.href)],
-    ["setReferrerUrl", safeReferrer(document.referrer)],
-    ["setTrackerUrl", `https://${MATOMO_HOST}/matomo.php`],
-    ["setSiteId", SITE_ID],
-    ["trackPageView"],
-  );
-
-  const script = document.createElement("script");
-  script.async = true;
-  script.src = `https://cdn.matomo.cloud/${MATOMO_HOST}/matomo.js`;
-  document.head.appendChild(script);
+  const page = {
+    idsite: SITE_ID,
+    rec: "1",
+    apiv: "1",
+    send_image: "0",
+    url: safePageUrl(location.href),
+    urlref: safeReferrer(document.referrer),
+    // The static <title> from the HTML; link content never goes into it.
+    action_name: document.title,
+    // Ties this page's events to its page view. New on every page, not stored.
+    pv_id: crypto.randomUUID().slice(0, 6),
+  };
+  const send = (extra: Record<string, string> = {}) => {
+    // Checked every time: the visitor may have opted out on this page.
+    if (isOptedOut()) return;
+    void fetch(ENDPOINT, {
+      method: "POST",
+      body: new URLSearchParams({ ...page, ...extra }),
+      mode: "no-cors",
+      // Lets a click be recorded while the browser is leaving the page.
+      keepalive: true,
+      credentials: "omit",
+      // The Referer header would otherwise follow the browser's default.
+      referrerPolicy: "origin",
+    }).catch(() => {});
+  };
+  send();
 
   const track = (event: TrackedEvent | null) => {
-    // Checked again because the visitor may have opted out on this page.
-    if (event && !isOptedOut()) w._paq?.push(["trackEvent", ...event]);
+    if (!event) return;
+    const [e_c, e_a, e_n] = event;
+    // ca=1: not a page view.
+    send({ ca: "1", e_c, e_a, ...(e_n ? { e_n } : {}) });
   };
   const onClick = (e: MouseEvent) => {
     if (!(e.target instanceof Element) || e.button > 1) return;

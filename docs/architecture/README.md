@@ -125,6 +125,7 @@ flowchart LR
     App -->|update check| GH
     App -.->|opt-in usage events| Apt
     User -->|download, read docs| Site
+    Site -->|page views, install clicks| Matomo[Matomo Cloud<br/>website analytics]
     Site -->|links to| GH
 ```
 
@@ -135,6 +136,7 @@ flowchart LR
 | **GitHub Releases** | Serves `latest.json` updater manifest and signed installers |
 | **Aptabase** | Receives anonymous, opt-in usage events (no PII) — [ADR-0018](../adr/ADR-0018-aptabase-opt-in-usage-analytics.md) |
 | **Website** | Separate Astro + Vue static site, deployed via GitHub Pages — [ADR-0024](../adr/ADR-0024-astro-vue-marketing-site.md) |
+| **Matomo Cloud** | Receives the website's page views and install clicks; no cookies, no shared link content — [ADR-0041](../adr/ADR-0041-matomo-website-analytics.md) |
 
 ### 3.2 Technical Context
 
@@ -458,7 +460,7 @@ All decisions live in [`docs/adr/`](../adr/). Grouped by concern:
 | Governance | 0001 PRD/ADR docs, 0007 pinned versions |
 | Frontend structure | 0002 medblocks-ui forms, 0003 dialog pattern for CRUD, 0004 store per domain, 0008 CDN medblocks-ui, 0012 CodeMirror AQL editor, 0021 JSON viewer (`ADR-0021-harmonized-json-viewer-component`), 0022 XML viewer, 0023 virtualized lists, 0025 codeblock copy |
 | Backend / integration | 0005 error handling, 0006 end-to-end types, 0009 Location-header parsing, 0010 AQL-based listing, 0011 request instrumentation, 0013 OPT term-binding normalisation, 0020 contribution audit trail, 0027 EHR attribute AQL limits, 0030 vendor-specific API handling |
-| Security & privacy | 0014 XSS hardening, 0015 credential storage, 0016 CSP + SRI, 0018 opt-in analytics |
+| Security & privacy | 0014 XSS hardening, 0015 credential storage, 0016 CSP + SRI, 0018 opt-in analytics, 0041 website analytics |
 | Delivery | 0017 Tauri updater, 0019 VirusTotal, 0029 SignPath signing (rejected), 0033 Certum SimplySign signing, 0034 macOS Developer ID signing and notarization |
 | Quality tooling | 0021 Storybook (`ADR-0021-storybook-for-component-development`), 0028 contrast gate |
 | Website | 0024 Astro + Vue site, 0026 shared Storybook/website |
