@@ -44,6 +44,14 @@ fn template_id_header(server_type: &ServerType) -> &'static str {
 /// own `POST <base_url>/rest/v1/composition/validate` (per the Better CDR 5.x
 /// REST API specification; not yet verified against a live server), outside
 /// the openEHR API root. See ADR-0030.
+/// Older EHRBase (seen on 2.7.0) reads the quotes of an `If-Match` value as part
+/// of the version uid and rejects the update with this 400.
+fn rejects_quoted_if_match(server_type: &ServerType, status: u16, body: &str) -> bool {
+    matches!(server_type, ServerType::Ehrbase)
+        && status == 400
+        && body.contains("UUID string too large")
+}
+
 fn composition_validate_url(profile: &ServerProfile, template_id: &str) -> Option<String> {
     match profile.server_type {
         ServerType::BetterPlatform => Some(format!(
@@ -618,14 +626,17 @@ pub async fn update_composition(
         .next()
         .unwrap_or(&composition_uid);
 
+    // As on create, EHRBase needs `templateId` in the query for a FLAT body;
+    // with the header alone it answers 500 "Template null not found".
     let url = format!(
-        "{}/ehr/{}/composition/{}",
-        base, ehr_id, versioned_object_uid
+        "{}/ehr/{}/composition/{}?templateId={}",
+        base,
+        ehr_id,
+        versioned_object_uid,
+        urlencoding::encode(&template_id)
     );
 
-    let resp = send_instrumented(
-        &app,
-        &client,
+    let request = |if_match: String| {
         make_request(&client, reqwest::Method::PUT, &url, &profile.auth_method)
             .header(
                 "Content-Type",
@@ -639,10 +650,16 @@ pub async fn update_composition(
             // to name the preceding version being updated from (quoted, like
             // the ETag it returns on GET), and rejects the request outright
             // without it — confirmed against both EHRBase and FerroEHR.
-            .header("If-Match", format!("\"{}\"", composition_uid))
-            .json(&composition_data),
-    )
-    .await?;
+            .header("If-Match", if_match)
+            .json(&composition_data)
+    };
+
+    let mut resp =
+        send_instrumented(&app, &client, request(format!("\"{}\"", composition_uid))).await?;
+    if rejects_quoted_if_match(&profile.server_type, resp.status, &resp.body) {
+        // Nothing was written, so sending it again unquoted is safe.
+        resp = send_instrumented(&app, &client, request(composition_uid.clone())).await?;
+    }
 
     if !resp.is_success {
         return Err(format!(
@@ -720,6 +737,15 @@ pub async fn delete_composition(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_old_ehrbase_rejection_triggers_an_unquoted_retry() {
+        let body = r#"{"error":"Bad Request","message":"UUID string too large"}"#;
+        assert!(rejects_quoted_if_match(&ServerType::Ehrbase, 400, body));
+        assert!(!rejects_quoted_if_match(&ServerType::Ehrbase, 412, body));
+        assert!(!rejects_quoted_if_match(&ServerType::Ehrbase, 400, "other"));
+        assert!(!rejects_quoted_if_match(&ServerType::FerroEhr, 400, body));
+    }
     use crate::commands::server::AuthMethod;
 
     fn profile(server_type: ServerType) -> ServerProfile {
