@@ -85,6 +85,12 @@ npm run build-storybook && npm run test:a11y   # axe-core color-contrast over ev
 ```
 Theme tokens live in `src/styles/tokens.css`; `src/lib/contrast.test.ts` enforces WCAG AA on them. Never dim text with `opacity` — use `--color-text-secondary`/`--color-text-muted`. See ADR-0028.
 
+### Website analytics (browser test)
+```bash
+(cd website && npm ci) && npm run test:website   # builds the site, CI gate
+```
+Nothing from a shared link may reach Matomo, and no Matomo script is loaded. The host and site id come from the `MATOMO_HOST` / `MATOMO_SITE_ID` repository variables. See ADR-0041.
+
 ### Type Checking
 ```bash
 npx tsc --runExternalCode  # Type check Vue/TypeScript (TS 7.1 + @vue/content-mapper; no vue-tsc)
