@@ -58,7 +58,7 @@ The top quality goals, in priority order (details and scenarios in [section 10](
 
 | # | Goal | Motivation |
 |---|---|---|
-| 1 | **Security & privacy** | Tool is used near clinical data; credentials must never leak, analytics must be opt-in |
+| 1 | **Security & privacy** | Tool is used near clinical data; credentials must never leak, app analytics must be opt-in |
 | 2 | **Interoperability** | Must work across CDR vendors whose REST APIs deviate from the openEHR spec |
 | 3 | **Transparency / debuggability** | The product's value is showing exactly what goes over the wire |
 | 4 | **Usability** | Fast, keyboard-friendly, native-feeling desktop UX; large datasets stay responsive |
@@ -383,7 +383,7 @@ Details: [`RELEASING.md`](../../RELEASING.md).
 - **CSP + SRI:** CSP in `tauri.conf.json` limits script/style sources; CDN assets pinned with SRI ([ADR-0016](../adr/ADR-0016-csp-and-subresource-integrity.md)). `connect-src` permits arbitrary `http(s)` because users add arbitrary CDR URLs. CDR traffic is made from Rust, but the broad directive leaves a residual risk that compromised webview code could send requests to arbitrary destinations (see R3).
 - **Deep links:** `openehr-explorer://` links are parsed against a whitelist, never carry credentials, and apply only after the user confirms ([ADR-0036](../adr/ADR-0036-deep-link-url-scheme.md)). Shared query links keep their payload in the URL fragment and carry the query text only ([ADR-0037](../adr/ADR-0037-shareable-query-links.md)).
 - **Supply chain:** pinned dependencies + committed lockfiles, signed updater artifacts, code-signed Windows installer.
-- **Privacy:** analytics and crash reporting are opt-in, contain no PII ([ADR-0018](../adr/ADR-0018-aptabase-opt-in-usage-analytics.md)).
+- **Privacy:** the app's analytics and crash reporting are opt-in, contain no PII ([ADR-0018](../adr/ADR-0018-aptabase-opt-in-usage-analytics.md)). The website's cookieless analytics are opt-out ([ADR-0041](../adr/ADR-0041-matomo-website-analytics.md)).
 
 ### 8.2 Observability: Request Inspector
 

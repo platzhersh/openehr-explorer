@@ -162,7 +162,7 @@ import SimpleFooter from "../components/SimpleFooter.astro";
 </Layout>
 
 <script>
-  import { isOptedOut, setOptedOut } from "../lib/analytics";
+  import { browserAsksNotToTrack, isOptedOut, setOptedOut } from "../lib/analytics";
 
   const button = document.getElementById("analytics-toggle") as HTMLButtonElement;
   const status = document.getElementById("analytics-status")!;
@@ -177,7 +177,10 @@ import SimpleFooter from "../components/SimpleFooter.astro";
       return;
     }
     label();
-    status.textContent = optOut ? "Your visits are no longer counted." : "Your visits are counted from the next page on.";
+    const resumed = browserAsksNotToTrack()
+      ? "Opt-out removed. Your visits still aren't counted, because your browser asks not to be tracked."
+      : "Your visits are counted from the next page on.";
+    status.textContent = optOut ? "Your visits are no longer counted." : resumed;
   });
 </script>
 

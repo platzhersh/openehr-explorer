@@ -140,7 +140,7 @@ export function setOptedOut(optOut: boolean): boolean {
   }
 }
 
-function browserAsksNotToTrack(): boolean {
+export function browserAsksNotToTrack(): boolean {
   const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
   return nav.globalPrivacyControl === true || nav.doNotTrack === "1";
 }

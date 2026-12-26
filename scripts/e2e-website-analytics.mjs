@@ -254,13 +254,39 @@ describe("nothing is sent", () => {
   });
 });
 
+describe("the opt-out button", () => {
+  for (const [name, options, message] of [
+    ["says counting resumes", {}, /counted from the next page on/],
+    [
+      "says Do Not Track still applies",
+      { initScript: 'Object.defineProperty(navigator, "doNotTrack", { get: () => "1" })' },
+      /still aren't counted/,
+    ],
+  ]) {
+    it(name, async (t) => {
+      const v = await visitor(t, options);
+      await v.page.goto(`${SITE}/privacy.html`);
+      await v.page.getByRole("button", { name: "Don't count my visits" }).click();
+      await v.page.getByRole("button", { name: "Count my visits again" }).click();
+      assert.match(await v.page.locator("#analytics-status").innerText(), message);
+    });
+  }
+});
+
 describe("what is sent", () => {
   it("carries and sets no cookies", async (t) => {
     const v = await visitor(t);
+    // A cookie Matomo could have left behind (say, its own opt-out cookie).
+    await v.context.addCookies([
+      { name: "seeded", value: "1", domain: ".matomo.cloud", path: "/", secure: true, sameSite: "None" },
+    ]);
     await browse(v);
     await v.page.goto(`${SITE}/index.html`);
     await until(() => v.matomo.length === 3, "the requests");
-    assert.deepEqual(await v.context.cookies(), []);
+    assert.deepEqual(
+      (await v.context.cookies()).map((c) => c.name),
+      ["seeded"],
+    );
     assert.equal(await v.page.evaluate(() => document.cookie), "");
     for (const request of v.matomo) assert.equal(request.headers.cookie, undefined);
   });

@@ -1,6 +1,6 @@
 # Growth loops: monthly note
 
-Explorer has no accounts and analytics are opt-in, so true k-factor cannot be measured (OEH-173). These proxies show which loop is working. Write one short note per month, newest first, in this file.
+Explorer has no accounts and the app's analytics are opt-in (the website's are opt-out), so true k-factor cannot be measured (OEH-173). These proxies show which loop is working. Write one short note per month, newest first, in this file.
 
 ## Sources
 
