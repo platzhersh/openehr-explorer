@@ -1,0 +1,86 @@
+---
+import Layout from "../layouts/Layout.astro";
+import SiteHeader from "../components/SiteHeader.astro";
+import SimpleFooter from "../components/SimpleFooter.astro";
+import { formatDate, guidePath, publishedGuides } from "../lib/guides";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
+const guides = await publishedGuides();
+---
+
+<Layout
+  title="openEHR Guides and Tutorials | openEHR Explorer"
+  description="Practical tutorials on openEHR: querying with AQL, working with templates and compositions, and exploring a CDR with openEHR Explorer."
+  path="guides.html"
+>
+  <SiteHeader current="guides" />
+  <main class="guides">
+    <h1>Guides</h1>
+    <p class="lead">
+      Tutorials and articles on working with openEHR data. Follow them with the <a href={`${BASE}rss.xml`}>RSS feed</a>, or ask questions on{" "}
+      <a href="https://discourse.openehr.org/" target="_blank" rel="noopener noreferrer">openEHR Discourse</a>.
+    </p>
+    {guides.length === 0 && <p class="empty">No guides yet.</p>}
+    <ul>
+      {
+        guides.map((guide) => (
+          <li>
+            <h2>
+              <a href={`${BASE}${guidePath(guide)}`}>{guide.data.title}</a>
+            </h2>
+            <p class="meta">
+              <time datetime={guide.data.pubDate.toISOString().slice(0, 10)}>{formatDate(guide.data.pubDate)}</time>
+              {guide.data.tags.map((tag) => <span class="tag">{tag}</span>)}
+              {guide.data.draft && <span class="tag">Draft</span>}
+            </p>
+            <p>{guide.data.description}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </main>
+  <SimpleFooter />
+</Layout>
+
+<style>
+  .guides {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 48px 24px 64px;
+  }
+  h1 {
+    font-size: 32px;
+    margin-bottom: 12px;
+  }
+  .lead,
+  .empty {
+    color: var(--text-secondary);
+    margin-bottom: 32px;
+  }
+  ul {
+    list-style: none;
+  }
+  li {
+    border-top: 1px solid var(--border);
+    padding: 24px 0;
+  }
+  h2 {
+    font-size: 21px;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    color: var(--text-muted);
+    font-size: 14px;
+    margin: 4px 0 8px;
+  }
+  .tag {
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 0 10px;
+  }
+  li > p:last-child {
+    color: var(--text-secondary);
+  }
+</style>

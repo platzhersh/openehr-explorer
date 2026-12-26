@@ -206,7 +206,7 @@ flowchart TB
 |---|---|
 | **Frontend (webview)** | Presentation, navigation, client state; no direct CDR access |
 | **Rust core** | CDR communication, persistence, secrets, native integration, instrumentation |
-| **Website** (`website/`) | Static marketing + documentation site; shares the Storybook bundle ([ADR-0026](../adr/ADR-0026-shared-storybook-app-and-website.md)); not part of the shipped app |
+| **Website** (`website/`) | Static marketing + documentation site, with Markdown guides, sitemap and RSS generated at build ([ADR-0043](../adr/ADR-0043-website-guides.md)); shares the Storybook bundle ([ADR-0026](../adr/ADR-0026-shared-storybook-app-and-website.md)); not part of the shipped app |
 | **CI/CD & packaging** (`.github/workflows`, `packaging/`, `scripts/`) | Build, sign, publish, and update-manifest pipelines |
 
 ### 5.2 Level 2 — Rust Core

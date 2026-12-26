@@ -14,6 +14,8 @@ export default defineConfig({
   build: {
     format: "file",
   },
+  // Guide code blocks use the site's own CodeBlock styling, not a highlighter theme.
+  markdown: { syntaxHighlight: false },
   integrations: [
     // <ms-store-badge> is Microsoft's web component (loaded on demand in InstallTabs).
     vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === "ms-store-badge" } } }),

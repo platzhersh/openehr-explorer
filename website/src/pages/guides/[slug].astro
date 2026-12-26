@@ -1,0 +1,148 @@
+---
+import { render } from "astro:content";
+import Layout from "../../layouts/Layout.astro";
+import SiteHeader from "../../components/SiteHeader.astro";
+import SimpleFooter from "../../components/SimpleFooter.astro";
+import { formatDate, guidePath, publishedGuides, type Guide } from "../../lib/guides";
+
+export async function getStaticPaths() {
+  return (await publishedGuides()).map((guide) => ({ params: { slug: guide.id }, props: { guide } }));
+}
+
+interface Props {
+  guide: Guide;
+}
+
+const { guide } = Astro.props;
+const { title, description, pubDate, updatedDate, tags, image, draft } = guide.data;
+const { Content } = await render(guide);
+const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
+---
+
+<Layout
+  title={`${title} | openEHR Explorer`}
+  description={description}
+  path={guidePath(guide)}
+  article={{ headline: title, published: pubDate, updated: updatedDate, tags }}
+  image={image}
+>
+  <SiteHeader current="guides" />
+  <main class="guide">
+    <p class="back"><a href={`${BASE}guides.html`}>← All guides</a></p>
+    <h1>{title}</h1>
+    <p class="meta">
+      {draft && <strong>Draft · </strong>}
+      Published <time datetime={pubDate.toISOString().slice(0, 10)}>{formatDate(pubDate)}</time>
+      {updatedDate && (
+        <>
+          {" "}
+          · Updated <time datetime={updatedDate.toISOString().slice(0, 10)}>{formatDate(updatedDate)}</time>
+        </>
+      )}
+    </p>
+    <article class="guide-content">
+      <Content />
+    </article>
+  </main>
+  <SimpleFooter />
+</Layout>
+
+<script>
+  // Give Markdown code blocks the site's CodeBlock with its copy button.
+  // Without JavaScript the plain <pre> stays.
+  import { createApp } from "vue";
+  import CodeBlock from "../../components/vue/CodeBlock.vue";
+
+  for (const pre of document.querySelectorAll<HTMLPreElement>(".guide-content pre")) {
+    const text = (pre.textContent ?? "").replace(/\n+$/, "");
+    const language = pre.querySelector("code")?.className ?? "";
+    const props = /language-(bash|sh)\b/.test(language)
+      ? { segments: text.split("\n").filter(Boolean).map((line) => (line.startsWith("#") ? { comment: line } : { cmd: line })) }
+      : { code: text };
+    const host = document.createElement("div");
+    pre.replaceWith(host);
+    createApp(CodeBlock, props).mount(host);
+  }
+</script>
+
+<style>
+  .guide {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 32px 24px 64px;
+    overflow-wrap: break-word;
+  }
+  .back,
+  .meta {
+    color: var(--text-muted);
+    font-size: 14px;
+  }
+  h1 {
+    font-size: 30px;
+    line-height: 1.25;
+    margin: 16px 0 8px;
+  }
+  .guide-content :global(h2) {
+    font-size: 22px;
+    margin: 40px 0 12px;
+  }
+  .guide-content :global(h3) {
+    font-size: 18px;
+    margin: 28px 0 8px;
+  }
+  .guide-content :global(:is(p, ul, ol, blockquote, details)) {
+    margin: 12px 0;
+  }
+  .guide-content :global(:is(ul, ol)) {
+    padding-left: 24px;
+  }
+  .guide-content :global(img) {
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .guide-content :global(blockquote) {
+    border-left: 3px solid var(--primary-dim);
+    padding-left: 16px;
+    color: var(--text-secondary);
+  }
+  .guide-content :global(summary) {
+    cursor: pointer;
+    color: var(--primary);
+  }
+  /* Wide tables scroll on their own instead of widening the page. */
+  .guide-content :global(table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: 15px;
+  }
+  .guide-content :global(:is(th, td)) {
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .guide-content :global(th) {
+    background: var(--surface);
+  }
+  .guide-content :global(code) {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+  .guide-content :global(:not(pre) > code) {
+    background: var(--code-bg);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  .guide-content :global(pre) {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    overflow-x: auto;
+  }
+</style>

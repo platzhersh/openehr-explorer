@@ -2,7 +2,7 @@
 // `llms-full.txt` (https://llmstxt.org) so assistants can read the whole
 // documentation in one fetch. It converts the built `docs.html` (the single
 // source of truth) to Markdown with Turndown, so it never drifts from the docs.
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import TurndownService from "turndown";
 
@@ -42,6 +42,25 @@ export function htmlToLlmsFull(html, site) {
     .replaceAll('href="#', `href="${site}/docs.html#`)
     .replace(/href="(?!https?:|mailto:|\/|#)([^"]+)"/g, `href="${site}/$1"`);
 
+  return `${INTRO}\n${toMarkdown(body)}\n`;
+}
+
+/** A built guide page as Markdown, or null for a page without guide content. */
+export function guideToMarkdown(html, url) {
+  const title = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/);
+  const article = html.match(/<article class="guide-content"[^>]*>([\s\S]*?)<\/article>/);
+  const description = html.match(/<meta name="description" content="([^"]*)"/);
+  if (!title || !article) return null;
+  const text = (s) => new TurndownService().turndown(s);
+  return {
+    title: text(title[1]),
+    url,
+    description: description ? text(description[1]) : "",
+    markdown: toMarkdown(article[1].replace(/(href|src)="\/(?!\/)/g, `$1="${new URL(url).origin}/`)),
+  };
+}
+
+function toMarkdown(body) {
   const td = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-" });
 
   td.addRule("headingAnchor", {
@@ -102,7 +121,26 @@ export function htmlToLlmsFull(html, site) {
     .replace(/^( *)- {3}/gm, "$1- ") // Turndown pads bullets to 4 columns
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  return `${INTRO}\n${md}\n`;
+  return md;
+}
+
+async function readGuides(dir, site) {
+  const folder = new URL("guides/", dir);
+  let files;
+  try {
+    files = await readdir(fileURLToPath(folder));
+  } catch (error) {
+    if (error.code === "ENOENT") return []; // no published guide yet
+    throw error;
+  }
+  const pages = files.filter((f) => f.endsWith(".html")).sort();
+  return Promise.all(
+    pages.map(async (file) => {
+      const guide = guideToMarkdown(await readFile(fileURLToPath(new URL(file, folder)), "utf8"), `${site}/guides/${file}`);
+      if (!guide) throw new Error(`llms-full: no guide content found in guides/${file}`);
+      return guide;
+    }),
+  );
 }
 
 export default function llmsFull() {
@@ -112,7 +150,16 @@ export default function llmsFull() {
       "astro:build:done": async ({ dir, logger }) => {
         const site = "https://openehr-explorer.dev";
         const html = await readFile(fileURLToPath(new URL("docs.html", dir)), "utf8");
-        const out = htmlToLlmsFull(html, site);
+        const guides = await readGuides(dir, site);
+        const out =
+          htmlToLlmsFull(html, site) +
+          guides.map((g) => `\n---\n\n# ${g.title}\n\nSource: ${g.url}\n\n${g.markdown}\n`).join("");
+        if (guides.length > 0) {
+          const index = new URL("llms.txt", dir);
+          const list = guides.map((g) => `- [${g.title}](${g.url}): ${g.description}`).join("\n");
+          const current = await readFile(fileURLToPath(index), "utf8");
+          await writeFile(fileURLToPath(index), `${current.trimEnd()}\n\n## Guides\n\n${list}\n`);
+        }
         await writeFile(fileURLToPath(new URL("llms-full.txt", dir)), out);
         logger.info(`wrote llms-full.txt (${out.length} bytes)`);
       },

@@ -8,14 +8,16 @@ interface Props {
   description: string;
   path: string;
   keywords?: string;
+  article?: { headline: string; published: Date; updated?: Date; tags: string[] };
+  image?: string;
 }
 
-const { title, description, path, keywords } = Astro.props;
+const { title, description, path, keywords, article, image } = Astro.props;
 ---
 
 <html lang="en">
   <head>
-    <SEO title={title} description={description} path={path} keywords={keywords} />
+    <SEO title={title} description={description} path={path} keywords={keywords} article={article} image={image} />
     <slot name="head" />
   </head>
   <body>
