@@ -17,6 +17,30 @@ pub struct AqlLint {
     pub warnings: Vec<String>,
 }
 
+/// If a comment starts at `i`, append its blanked text (line breaks kept) to
+/// `out` and return the index just after it.
+fn blank_comment(chars: &[char], i: usize, out: &mut String) -> Option<usize> {
+    let blank = |c: char| if c == '\n' { '\n' } else { ' ' };
+    match (chars[i], chars.get(i + 1)) {
+        ('-', Some('-')) => {
+            let end = chars[i..]
+                .iter()
+                .position(|&c| c == '\n')
+                .map_or(chars.len(), |p| i + p);
+            out.extend(chars[i..end].iter().map(|_| ' '));
+            Some(end)
+        }
+        ('/', Some('*')) => {
+            let close = (i + 2..chars.len().saturating_sub(1))
+                .find(|&k| chars[k] == '*' && chars[k + 1] == '/');
+            let end = close.map_or(chars.len(), |k| k + 2);
+            out.extend(chars[i..end].iter().map(|&c| blank(c)));
+            Some(end)
+        }
+        _ => None,
+    }
+}
+
 /// Blank the inside of quoted strings and all comments (`-- …` to the end of
 /// the line, `/* … */`), so keywords, quotes and brackets there are ignored.
 /// Line breaks are kept. Errors on an unterminated string.
@@ -28,47 +52,21 @@ fn mask_strings(query: &str) -> Result<String, String> {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
-        match quote {
-            Some(q) => {
-                if escaped {
-                    escaped = false;
-                    out.push(' ');
-                } else if c == '\\' {
-                    escaped = true;
-                    out.push(' ');
-                } else if c == q {
-                    quote = None;
-                    out.push(c);
-                } else {
-                    out.push(' ');
-                }
+        if let Some(q) = quote {
+            let closes = !escaped && c == q;
+            out.push(if closes { c } else { ' ' });
+            escaped = !escaped && c == '\\';
+            if closes {
+                quote = None;
             }
-            None => {
-                if c == '\'' || c == '"' {
-                    quote = Some(c);
-                    out.push(c);
-                } else if c == '-' && chars.get(i + 1) == Some(&'-') {
-                    while i < chars.len() && chars[i] != '\n' {
-                        out.push(' ');
-                        i += 1;
-                    }
-                    continue;
-                } else if c == '/' && chars.get(i + 1) == Some(&'*') {
-                    out.push_str("  ");
-                    i += 2;
-                    while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
-                        out.push(if chars[i] == '\n' { '\n' } else { ' ' });
-                        i += 1;
-                    }
-                    if i < chars.len() {
-                        out.push_str("  ");
-                        i += 2;
-                    }
-                    continue;
-                } else {
-                    out.push(c);
-                }
+        } else if let Some(next) = blank_comment(&chars, i, &mut out) {
+            i = next;
+            continue;
+        } else {
+            if c == '\'' || c == '"' {
+                quote = Some(c);
             }
+            out.push(c);
         }
         i += 1;
     }
