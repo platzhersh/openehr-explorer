@@ -1,19 +1,23 @@
 // Browser test for the website's analytics (OEH-200, ADR-0041). The hard rule:
 // nothing from a shared link reaches Matomo.
 //
-// Usage: (cd website && npm run build) && npm run test:website
+// Usage: npm run test:website   (needs `npm ci` here and in website/)
 //
+// Builds the site with a made-up Matomo host and site id first.
 // The built site is served from website/dist under its real hostname, because
 // tracking only runs there. No request leaves the machine: DNS is disabled in
 // the browser, and every request (Matomo's included) is answered here.
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { execSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { chromium } from "playwright";
 
-const DIST = join(import.meta.dirname, "../website/dist");
+const WEBSITE = join(import.meta.dirname, "../website");
+const DIST = join(WEBSITE, "dist");
+const MATOMO = { PUBLIC_MATOMO_HOST: "matomo.test", PUBLIC_MATOMO_SITE_ID: "7" };
 const SITE = "https://openehr-explorer.dev";
 const TYPES = {
   ".html": "text/html",
@@ -37,6 +41,7 @@ const BADGE_STUB = `customElements.define("ms-store-badge", class extends HTMLEl
 
 let browser;
 before(async () => {
+  execSync("npm run build", { cwd: WEBSITE, env: { ...process.env, ...MATOMO }, stdio: "pipe" });
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
     args: ["--host-resolver-rules=MAP * ~NOTFOUND"],
@@ -186,6 +191,8 @@ describe("shared content never reaches Matomo", () => {
       assert.equal(referrer, SITE + link.path.split("#")[0], "the test needs a referrer worth cleaning");
 
       assert.deepEqual(events(matomo), [link.event]);
+      for (const request of matomo) assert.equal(request.url, "https://matomo.test/matomo.php");
+      for (const hit of hits(matomo)) assert.equal(hit.idsite, "7");
       assert.deepEqual(
         pageViews(matomo).map((h) => [h.url, h.urlref]),
         [
@@ -278,7 +285,7 @@ describe("what is sent", () => {
     const v = await visitor(t);
     // A cookie Matomo could have left behind (say, its own opt-out cookie).
     await v.context.addCookies([
-      { name: "seeded", value: "1", domain: ".matomo.cloud", path: "/", secure: true, sameSite: "None" },
+      { name: "seeded", value: "1", domain: ".matomo.test", path: "/", secure: true, sameSite: "None" },
     ]);
     await browse(v);
     await v.page.goto(`${SITE}/index.html`);

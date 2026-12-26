@@ -87,9 +87,9 @@ Theme tokens live in `src/styles/tokens.css`; `src/lib/contrast.test.ts` enforce
 
 ### Website analytics (browser test)
 ```bash
-(cd website && npm ci && npm run build) && npm run test:website   # CI gate
+(cd website && npm ci) && npm run test:website   # builds the site, CI gate
 ```
-Nothing from a shared link may reach Matomo, and no Matomo script is loaded. See ADR-0041.
+Nothing from a shared link may reach Matomo, and no Matomo script is loaded. The host and site id come from the `MATOMO_HOST` / `MATOMO_SITE_ID` repository variables. See ADR-0041.
 
 ### Type Checking
 ```bash

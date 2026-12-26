@@ -13,11 +13,12 @@ The website also handles shared content. `open.html` receives queries and server
 
 ## Decision
 
-1. **Matomo Cloud, site 2,** in the account that already serves bjj-video-analyzer.com. Aptabase stays for the app.
+1. **Matomo Cloud,** as a second site in the account that already serves bjj-video-analyzer.com. Aptabase stays for the app.
 2. **Shared content never reaches Matomo.** Page URLs are rebuilt from an allowlist (path, `src`, campaign labels), referrers lose their query, and events send fixed labels only. The rules live in `website/src/lib/analytics.ts`, are unit tested, and are checked in a real browser by `scripts/e2e-website-analytics.mjs`.
 3. **No Matomo script.** `analytics.ts` posts page views and events to the [Tracking HTTP API](https://developer.matomo.org/api-reference/tracking-api) itself, so every field sent is listed in this repo.
 4. **No cookies.** Do Not Track, Global Privacy Control and an opt-out button on the privacy page are respected. The opt-out also excludes maintainers' own visits.
 5. **Live host only.** Local, preview and fork builds send nothing.
+6. **Host and site id are build-time config,** from the repository variables `MATOMO_HOST` and `MATOMO_SITE_ID`. They are not secrets, because every visitor's browser sends them, and the tracking API needs no token. A build without them tracks nothing.
 
 ## Alternatives Considered
 

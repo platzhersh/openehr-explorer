@@ -11,9 +11,10 @@
 // repo and its tests.
 
 const HOST = "openehr-explorer.dev";
-const MATOMO_HOST = "bjjvideoanalyzerjwmyrondigitaloceanapp.matomo.cloud";
-const ENDPOINT = `https://${MATOMO_HOST}/matomo.php`;
-const SITE_ID = "2";
+// Set at build time (see pages.yml). Not secrets, since every visitor's browser
+// sends them. A build without them doesn't track.
+const MATOMO_HOST = import.meta.env.PUBLIC_MATOMO_HOST;
+const SITE_ID = import.meta.env.PUBLIC_MATOMO_SITE_ID;
 const OPT_OUT_KEY = "analytics-opt-out";
 const REPO = "/platzhersh/openehr-explorer";
 
@@ -146,6 +147,7 @@ export function browserAsksNotToTrack(): boolean {
 }
 
 export function startAnalytics(): void {
+  if (!MATOMO_HOST || !SITE_ID) return;
   // Only the live site: no local, preview or fork traffic.
   if (location.hostname !== HOST || isOptedOut() || browserAsksNotToTrack())
     return;
@@ -165,7 +167,7 @@ export function startAnalytics(): void {
   const send = (extra: Record<string, string> = {}) => {
     // Checked every time: the visitor may have opted out on this page.
     if (isOptedOut()) return;
-    void fetch(ENDPOINT, {
+    void fetch(`https://${MATOMO_HOST}/matomo.php`, {
       method: "POST",
       body: new URLSearchParams({ ...page, ...extra }),
       mode: "no-cors",

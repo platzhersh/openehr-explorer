@@ -68,8 +68,6 @@ jobs:
 
       # Nothing from a shared link may reach the website's analytics (ADR-0041).
       # Runs the built site in Chromium; no request leaves the runner.
-      - run: npm run build
-        working-directory: website
       - run: npm run test:website
 
       # Every story as a real-browser test, including play functions (ADR-0035). Needs the
