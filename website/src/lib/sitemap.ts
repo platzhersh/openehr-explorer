@@ -30,7 +30,8 @@ export function sitemapXml(site: string, entries: SitemapEntry[]): string {
       e.changefreq && `<changefreq>${e.changefreq}</changefreq>`,
       e.priority && `<priority>${e.priority}</priority>`,
     ].filter(Boolean);
-    return `  <url>\n${fields.map((f) => `    ${f}`).join("\n")}\n  </url>`;
+    const body = fields.map((f) => "    " + f).join("\n");
+    return `  <url>\n${body}\n  </url>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
 }
