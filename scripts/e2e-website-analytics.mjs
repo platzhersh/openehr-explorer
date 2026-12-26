@@ -139,24 +139,24 @@ const AQL = `SELECT c FROM EHR e CONTAINS COMPOSITION c WHERE c/name/value = '${
 const TITLE = `${MARK}title ward 7`;
 const TEMPLATE = `${MARK}template.v1`;
 const PAYLOAD = `z.${deflateRawSync(JSON.stringify({ q: AQL, n: TITLE, t: TEMPLATE })).toString("base64url")}`;
-const query = (params) => new URLSearchParams(params).toString();
+const openPage = (params) => `/open.html?${new URLSearchParams(params)}`;
 
 const SHARED_LINKS = [
   {
     name: "open.html with a query",
-    path: `/open.html?${query({ action: "open-query", aql: AQL, title: TITLE, template: TEMPLATE, src: "badge" })}`,
+    path: openPage({ action: "open-query", aql: AQL, title: TITLE, template: TEMPLATE, src: "badge" }),
     tracked: `${SITE}/open.html?src=badge`,
     event: ["Open in app", "open-query", "badge"],
   },
   {
     name: "open.html with a server URL",
-    path: `/open.html?${query({ action: "add-server", url: `https://${MARK}host.example/ehrbase`, name: TITLE })}`,
+    path: openPage({ action: "add-server", url: `https://${MARK}host.example/ehrbase`, name: TITLE }),
     tracked: `${SITE}/open.html`,
     event: ["Open in app", "add-server"],
   },
   {
     name: "open.html with a query collection",
-    path: `/open.html?${query({ action: "open-collection", url: `https://example.org/${MARK}.json` })}`,
+    path: openPage({ action: "open-collection", url: `https://example.org/${MARK}.json` }),
     tracked: `${SITE}/open.html`,
     event: ["Open in app", "open-collection"],
   },

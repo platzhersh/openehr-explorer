@@ -11,6 +11,9 @@ export default defineConfig({
     projects: [
       {
         // Fast unit tests (default `npm run test`).
+        // website/tsconfig.json extends a package that only website/ installs, so don't
+        // look up tsconfig files when transforming: tests must run with root deps alone.
+        oxc: { tsconfig: false },
         test: {
           name: "unit",
           environment: "node",
