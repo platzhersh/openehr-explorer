@@ -9,7 +9,7 @@
 // the browser, and every request (Matomo's included) is answered here.
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { deflateRawSync } from "node:zlib";
@@ -41,7 +41,9 @@ const BADGE_STUB = `customElements.define("ms-store-badge", class extends HTMLEl
 
 let browser;
 before(async () => {
-  execSync("npm run build", { cwd: WEBSITE, env: { ...process.env, ...MATOMO }, stdio: "pipe" });
+  // Full paths, so nothing is looked up in PATH.
+  const astro = join(WEBSITE, "node_modules/astro/bin/astro.mjs");
+  execFileSync(process.execPath, [astro, "build"], { cwd: WEBSITE, env: { ...process.env, ...MATOMO }, stdio: "pipe" });
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
     args: ["--host-resolver-rules=MAP * ~NOTFOUND"],
