@@ -11,7 +11,8 @@ Explorer has no accounts and analytics are opt-in, so true k-factor cannot be me
 | Deep-link opens by `src` | Aptabase, event `deep_link_opened`, group by `src` | Opt-in users only, so read it as a ratio between loops, not a count. |
 | Link confirm rate | Aptabase, `deep_link_applied` and `deep_link_dismissed` vs `deep_link_opened`, group by `src` | Shows which loop sends people who follow through. `deep_link_failed` counts broken links. |
 | "How did you hear about us?" | Aptabase, event `heard_about_us`, group by `channel` | Asked once, only after consent. `other` holds a few typed words. |
-| Web viewer visits and Install clicks | Not measured yet | The website has no analytics provider. Add a privacy-friendly counter (or use GitHub Pages/CDN logs) before relying on this one. |
+| Website visits, referrers and campaigns | Matomo, site 2 (openEHR Explorer) | Cookieless; visitors who opt out or block trackers are missing. |
+| Install, GitHub and "Open in app" clicks | Matomo, events `Install`, `GitHub`, `Open in app` | Install names the platform and channel. Clicks, not completed installs. |
 
 ## Template
 

@@ -17,7 +17,7 @@ export default defineConfig({
           // contrast.test.ts reads src/styles/{tokens,medblocks-overrides}.css as text; by default
           // Vitest stubs CSS imports to an empty string.
           css: { include: [/tokens\.css/, /medblocks-overrides\.css/] },
-          include: ["src/**/*.test.ts"],
+          include: ["src/**/*.test.ts", "website/src/**/*.test.ts"],
         },
       },
       {

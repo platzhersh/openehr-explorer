@@ -14,7 +14,7 @@ import SimpleFooter from "../components/SimpleFooter.astro";
   <div class="container">
     <div class="page-title">
       <h1>Privacy Policy</h1>
-      <p>Last updated: 11 October 2026</p>
+      <p>Last updated: 26 December 2026</p>
     </div>
 
     <section>
@@ -110,6 +110,38 @@ import SimpleFooter from "../components/SimpleFooter.astro";
       </p>
     </section>
 
+    <section id="website">
+      <h2>This website</h2>
+      <p>
+        The sections above are about the app. This website, openehr-explorer.dev, counts visits with{" "}
+        <a href="https://matomo.org" target="_blank" rel="noopener noreferrer">Matomo</a>, to learn which pages help people and which links lead to an
+        install. The data is stored by Matomo Cloud in Frankfurt, Germany.
+      </p>
+      <ul>
+        <li>
+          <strong>Recorded:</strong> the page you visit, the page you came from, campaign labels in the link, clicks on download, GitHub and "Open in
+          app" links, and copied install commands. Matomo also receives standard browser information, such as browser type, screen size and language, and, as with any internet request,
+          your IP address.
+        </li>
+        <li>
+          <strong>Never recorded:</strong> shared queries, server addresses or anything else inside an "Open in openEHR Explorer" or shared query link.
+          They are removed in your browser before anything is sent. Only the kind of link and its source label, such as <code>badge</code>, are counted.
+        </li>
+        <li>
+          <strong>No cookies.</strong> Matomo groups the page views of one visit with a short-lived identifier derived from browser information. It isn't
+          stored on your device.
+        </li>
+      </ul>
+      <p>
+        Nothing is sent if your browser asks not to be tracked (Do Not Track or Global Privacy Control). You can also turn counting off here; the choice
+        is saved in this browser only.
+      </p>
+      <p>
+        <button type="button" id="analytics-toggle" class="toggle" hidden></button>
+        <span id="analytics-status" role="status"></span>
+      </p>
+    </section>
+
     <section>
       <h2>Code signing</h2>
       <p>
@@ -129,7 +161,40 @@ import SimpleFooter from "../components/SimpleFooter.astro";
   <SimpleFooter />
 </Layout>
 
+<script>
+  import { isOptedOut, setOptedOut } from "../lib/analytics";
+
+  const button = document.getElementById("analytics-toggle") as HTMLButtonElement;
+  const status = document.getElementById("analytics-status")!;
+  const label = () => (button.textContent = isOptedOut() ? "Count my visits again" : "Don't count my visits");
+
+  label();
+  button.hidden = false;
+  button.addEventListener("click", () => {
+    const optOut = !isOptedOut();
+    if (!setOptedOut(optOut)) {
+      status.textContent = "Your browser blocked saving this choice.";
+      return;
+    }
+    label();
+    status.textContent = optOut ? "Your visits are no longer counted." : "Your visits are counted from the next page on.";
+  });
+</script>
+
 <style>
+  #website ul {
+    margin-bottom: 16px;
+  }
+  .toggle {
+    margin-right: 12px;
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
   .container {
     max-width: 800px;
     margin: 0 auto;
