@@ -53,15 +53,13 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
   import { createApp } from "vue";
   import CodeBlock from "../../components/vue/CodeBlock.vue";
 
+  // Every block is copied exactly as written: splitting shell fences into
+  // command lines would change the content of heredocs.
   for (const pre of document.querySelectorAll<HTMLPreElement>(".guide-content pre")) {
-    const text = (pre.textContent ?? "").replace(/\n+$/, "");
-    const language = pre.querySelector("code")?.className ?? "";
-    const props = /language-(bash|sh)\b/.test(language)
-      ? { segments: text.split("\n").filter(Boolean).map((line) => (line.startsWith("#") ? { comment: line } : { cmd: line })) }
-      : { code: text };
+    const code = (pre.textContent ?? "").replace(/\n+$/, "");
     const host = document.createElement("div");
     pre.replaceWith(host);
-    createApp(CodeBlock, props).mount(host);
+    createApp(CodeBlock, { code }).mount(host);
   }
 </script>
 

@@ -56,8 +56,16 @@ export function guideToMarkdown(html, url) {
     title: text(title[1]),
     url,
     description: description ? text(description[1]) : "",
-    markdown: toMarkdown(article[1].replace(/(href|src)="\/(?!\/)/g, `$1="${new URL(url).origin}/`)),
+    markdown: toMarkdown(absoluteLinks(article[1], url)),
   };
+}
+
+/** Resolve the links and images in `html` against the page they came from. */
+function absoluteLinks(html, pageUrl) {
+  // Only inside real tags: code samples have their `<` escaped.
+  return html.replace(/<(?:a|img)\b[^>]*>/g, (tag) =>
+    tag.replace(/\s(href|src)="([^"]*)"/g, (_m, name, value) => ` ${name}="${new URL(value, pageUrl).href}"`),
+  );
 }
 
 function toMarkdown(body) {
