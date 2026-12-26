@@ -42,6 +42,7 @@ pub const MCP_PATH: &str = "/mcp";
 struct Running {
     port: u16,
     cancel: CancellationToken,
+    task: tokio::task::JoinHandle<()>,
 }
 
 /// Tauri-managed state of the MCP server.
@@ -148,9 +149,18 @@ where
         .layer(middleware::from_fn_with_state(token, require_token))
 }
 
-fn stop(state: &McpState) {
-    if let Some(running) = state.running.lock().unwrap().take() {
+/// Stop the server and wait until its listener is released, so the port can
+/// be bound again at once. Open connections can delay a graceful shutdown, so
+/// the wait is bounded; after that the task is aborted, which drops the socket.
+async fn stop(state: &McpState) {
+    let running = state.running.lock().unwrap().take();
+    if let Some(mut running) = running {
         running.cancel.cancel();
+        let wait = std::time::Duration::from_secs(2);
+        if tokio::time::timeout(wait, &mut running.task).await.is_err() {
+            running.task.abort();
+            let _ = running.task.await;
+        }
     }
 }
 
@@ -175,21 +185,21 @@ async fn start(app: &tauri::AppHandle, port: u16) -> Result<(), String> {
     );
 
     let shutdown = cancel.clone();
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         let _ = axum::serve(listener, router)
             .with_graceful_shutdown(async move { shutdown.cancelled_owned().await })
             .await;
     });
 
-    *state.running.lock().unwrap() = Some(Running { port, cancel });
+    *state.running.lock().unwrap() = Some(Running { port, cancel, task });
     Ok(())
 }
 
-/// Bring the server in line with the settings: start, stop or rebind.
-/// Errors are recorded for [`get_mcp_status`]; they are not returned.
 /// Lowest port the server accepts (the privileged range is refused).
 pub const MIN_MCP_PORT: u16 = 1024;
 
+/// Bring the server in line with the settings: start, stop or rebind.
+/// Errors are recorded for [`get_mcp_status`]; they are not returned.
 pub async fn apply(app: &tauri::AppHandle, enabled: bool, port: u16) {
     let state = app.state::<McpState>();
     let _guard = state.lifecycle.lock().await;
@@ -198,7 +208,7 @@ pub async fn apply(app: &tauri::AppHandle, enabled: bool, port: u16) {
     if enabled && running_port == Some(port) {
         return;
     }
-    stop(&state);
+    stop(&state).await;
     *state.last_error.lock().unwrap() = None;
     if !enabled {
         return;
@@ -235,6 +245,9 @@ pub async fn get_mcp_token() -> Result<String, String> {
 /// Replace the access token. Clients using the old one are rejected at once.
 #[tauri::command]
 pub async fn regenerate_mcp_token(state: tauri::State<'_, McpState>) -> Result<String, String> {
+    // Rotation and rebind must not interleave: a rebind that loaded the old
+    // token earlier could otherwise publish it after the rotation.
+    let _guard = state.lifecycle.lock().await;
     let token = generate_token();
     credential_manager().store_secret(
         TOKEN_OWNER,

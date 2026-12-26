@@ -17,13 +17,17 @@ pub struct AqlLint {
     pub warnings: Vec<String>,
 }
 
-/// Blank the inside of quoted strings so keywords and brackets in literals are
-/// ignored. Errors on an unterminated string.
+/// Blank the inside of quoted strings and all comments (`-- …` to the end of
+/// the line, `/* … */`), so keywords, quotes and brackets there are ignored.
+/// Line breaks are kept. Errors on an unterminated string.
 fn mask_strings(query: &str) -> Result<String, String> {
+    let chars: Vec<char> = query.chars().collect();
     let mut out = String::with_capacity(query.len());
     let mut quote: Option<char> = None;
     let mut escaped = false;
-    for c in query.chars() {
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
         match quote {
             Some(q) => {
                 if escaped {
@@ -42,10 +46,31 @@ fn mask_strings(query: &str) -> Result<String, String> {
             None => {
                 if c == '\'' || c == '"' {
                     quote = Some(c);
+                    out.push(c);
+                } else if c == '-' && chars.get(i + 1) == Some(&'-') {
+                    while i < chars.len() && chars[i] != '\n' {
+                        out.push(' ');
+                        i += 1;
+                    }
+                    continue;
+                } else if c == '/' && chars.get(i + 1) == Some(&'*') {
+                    out.push_str("  ");
+                    i += 2;
+                    while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
+                        out.push(if chars[i] == '\n' { '\n' } else { ' ' });
+                        i += 1;
+                    }
+                    if i < chars.len() {
+                        out.push_str("  ");
+                        i += 2;
+                    }
+                    continue;
+                } else {
+                    out.push(c);
                 }
-                out.push(c);
             }
         }
+        i += 1;
     }
     match quote {
         Some(q) => Err(format!("Unterminated string literal (missing closing {q})")),
@@ -236,12 +261,7 @@ pub fn bounded_query(query: &str, rows: usize) -> (String, bool) {
     // is a bound too, and AQL forbids combining it with LIMIT.
     let bounded = mask_strings(trimmed)
         .map(|m| {
-            let code = m
-                .lines()
-                .map(|l| l.split("--").next().unwrap_or(""))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let up = blank_predicates(&collapse_ws(&code).to_uppercase());
+            let up = blank_predicates(&collapse_ws(&m).to_uppercase());
             find_word(&up, "LIMIT", 0).is_some() || find_word(&up, "TOP", 0).is_some()
         })
         .unwrap_or(true);
@@ -363,7 +383,17 @@ pub fn value_attributes(rm_type: &str) -> Vec<&'static str> {
         ],
         "DV_ORDINAL" => vec!["value", "symbol/value", "symbol/defining_code/code_string"],
         "DV_IDENTIFIER" => vec!["id"],
-        _ => vec!["value"],
+        "DV_TEXT" | "DV_DATE" | "DV_DATE_TIME" | "DV_TIME" | "DV_BOOLEAN" | "DV_DURATION"
+        | "DV_URI" | "DV_EHR_URI" => vec!["value"],
+        "DV_PARSABLE" => vec!["value", "formalism"],
+        "DV_MULTIMEDIA" => vec![
+            "alternate_text",
+            "uri/value",
+            "media_type/code_string",
+            "size",
+        ],
+        // DV_INTERVAL, DV_STATE and other types have no single scalar to select.
+        _ => Vec::new(),
     }
 }
 
@@ -477,7 +507,9 @@ WHERE c/archetype_details/template_id/value = 'vital_signs.v1'
 
 ## Value attributes by data type (append to the element's `.../value`)
 DV_QUANTITY: magnitude, units. DV_COUNT: magnitude. DV_TEXT, DV_DATE, DV_DATE_TIME,
-DV_TIME, DV_BOOLEAN, DV_DURATION: value. DV_CODED_TEXT: value, defining_code/code_string,
+DV_TIME, DV_BOOLEAN, DV_DURATION, DV_URI: value. DV_PARSABLE: value, formalism.
+DV_MULTIMEDIA: alternate_text, uri/value, media_type/code_string, size. Other types (for example
+DV_INTERVAL) have no single scalar: use their parts. DV_CODED_TEXT: value, defining_code/code_string,
 defining_code/terminology_id/value. DV_ORDINAL: value, symbol/value. DV_IDENTIFIER: id.
 `get_aql_paths` lists these per element.
 
@@ -554,6 +586,26 @@ mod tests {
         assert_eq!(path("start_time"), "/context/start_time");
         assert_eq!(path("setting"), "/context/setting");
         assert_eq!(path("e"), "/content[x]/items[at0004]/value");
+    }
+
+    #[test]
+    fn comments_are_ignored_by_the_lint() {
+        ok("SELECT e/ehr_id/value FROM EHR e -- patient's ids, UPDATE (\nLIMIT 5");
+        ok("SELECT e/ehr_id/value /* DROP [ */ FROM EHR e LIMIT 5");
+        // `--` inside a string is data, not a comment.
+        ok("SELECT c/uid/value FROM EHR e CONTAINS COMPOSITION c WHERE c/name/value = 'a--b' LIMIT 5");
+        errs("SELECT e/ehr_id/value FROM EHR e -- ok\n; DROP TABLE x");
+        // Appended LIMIT keeps the line break after a trailing comment.
+        let (q, added) = bounded_query("SELECT e/ehr_id/value FROM EHR e -- patient's ids", 10);
+        assert!(added && q.ends_with("\nLIMIT 11"));
+    }
+
+    #[test]
+    fn types_without_a_scalar_advertise_none() {
+        assert_eq!(value_attributes("DV_DATE_TIME"), vec!["value"]);
+        assert!(value_attributes("DV_INTERVAL").is_empty());
+        assert!(value_attributes("DV_MULTIMEDIA").contains(&"uri/value"));
+        assert!(!value_attributes("DV_MULTIMEDIA").contains(&"value"));
     }
 
     #[test]

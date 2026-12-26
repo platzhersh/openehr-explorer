@@ -39,11 +39,18 @@ const showConnection = computed(() => status.value?.running === true && token.va
 const livePort = computed(() => status.value?.port ?? port.value);
 const maskedToken = computed(() => (tokenVisible.value ? token.value : "•".repeat(24)));
 
+// Bumped whenever the token changes. A slower earlier read must not overwrite
+// a token that was regenerated while it was in flight.
+let tokenEpoch = 0;
+
 async function refresh() {
   error.value = null;
+  const epoch = tokenEpoch;
   try {
-    status.value = await invoke<McpStatus>("get_mcp_status");
-    token.value = status.value.running ? await invoke<string>("get_mcp_token") : null;
+    const next = await invoke<McpStatus>("get_mcp_status");
+    const nextToken = next.running ? await invoke<string>("get_mcp_token") : null;
+    status.value = next;
+    if (epoch === tokenEpoch) token.value = nextToken;
   } catch (e) {
     error.value = String(e);
   }
@@ -52,8 +59,10 @@ async function refresh() {
 async function regenerate() {
   regenerating.value = true;
   error.value = null;
+  tokenEpoch++;
   try {
     token.value = await invoke<string>("regenerate_mcp_token");
+    tokenEpoch++;
   } catch (e) {
     error.value = String(e);
   } finally {
