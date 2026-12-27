@@ -52,9 +52,8 @@ function toggle() {
 }
 
 function itemLabel(objectRef: ObjectRef): string {
-  const id = objectRef.id?.value;
-  if (!id) return "(unknown)";
-  return id.length > 12 ? `${id.substring(0, 8)}...` : id;
+  // A version UID is `object::system::version`; the object part identifies the row.
+  return objectRef.id?.value?.split("::")[0] ?? "(unknown)";
 }
 
 function isCompositionRef(objectRef: ObjectRef): boolean {
@@ -103,7 +102,8 @@ function onItemClick(objectRef: ObjectRef) {
         "
         class="dir-item"
         :class="{ clickable: isCompositionRef(item) }"
-        :data-tooltip="isCompositionRef(item) ? 'Open composition' : undefined"
+        :data-tooltip="isCompositionRef(item) ? 'Open composition' : item.id?.value"
+        :data-tooltip-desc="isCompositionRef(item) ? item.id?.value : undefined"
         @click.stop="onItemClick(item)"
       >
         <DocumentIcon class="item-icon" />
@@ -199,6 +199,10 @@ function onItemClick(objectRef: ObjectRef) {
 }
 
 .item-id.mono {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 12px;
 }
