@@ -25,6 +25,8 @@ pub struct EhrDetail {
     pub is_queryable: Option<bool>,
     pub subject_id: Option<String>,
     pub subject_namespace: Option<String>,
+    /// The full EHR_STATUS as the CDR returned it, including `other_details`.
+    pub ehr_status: Option<Value>,
     pub compositions: Vec<CompositionSummary>,
 }
 
@@ -241,6 +243,14 @@ pub async fn list_ehrs(
     })
 }
 
+/// The EHR_STATUS embedded in an EHR resource, if the CDR inlined it. The
+/// openEHR REST API only promises an OBJECT_REF there (EHRBase sends one), in
+/// which case the status has to be fetched from `/ehr/{ehr_id}/ehr_status`.
+fn inline_ehr_status(ehr: &Value) -> Option<&Value> {
+    ehr.get("ehr_status")
+        .filter(|status| status.get("is_modifiable").is_some())
+}
+
 #[tauri::command]
 pub async fn get_ehr_detail(
     app: tauri::AppHandle,
@@ -285,34 +295,34 @@ pub async fn get_ehr_detail(
         .and_then(|v| v.as_str())
         .map(String::from);
 
-    let is_modifiable = ehr_json
-        .get("ehr_status")
-        .and_then(|s| s.get("is_modifiable"))
-        .and_then(|v| v.as_bool());
+    let ehr_status = match inline_ehr_status(&ehr_json) {
+        Some(status) => Some(status.clone()),
+        None if ehr_resp.is_success => {
+            let url = build_ehr_status_url(base, &ehr_id, None, None);
+            // A failed status fetch leaves the flags unknown rather than
+            // hiding the rest of the EHR.
+            fetch_ehr_status(&app, &client, &url, &profile.auth_method)
+                .await
+                .unwrap_or_default()
+        }
+        None => None,
+    };
 
-    let is_queryable = ehr_json
-        .get("ehr_status")
-        .and_then(|s| s.get("is_queryable"))
-        .and_then(|v| v.as_bool());
+    let status_bool = |key: &str| ehr_status.as_ref()?.get(key)?.as_bool();
+    let is_modifiable = status_bool("is_modifiable");
+    let is_queryable = status_bool("is_queryable");
 
     // Extract subject identity from EHR status
-    let subject_id = ehr_json
-        .get("ehr_status")
-        .and_then(|s| s.get("subject"))
-        .and_then(|s| s.get("external_ref"))
-        .and_then(|r| r.get("id"))
-        .and_then(|id| id.get("value"))
-        .and_then(|v| v.as_str())
-        .map(String::from);
-
-    let subject_namespace = ehr_json
-        .get("ehr_status")
-        .and_then(|s| s.get("subject"))
-        .and_then(|s| s.get("external_ref"))
-        .and_then(|r| r.get("id"))
-        .and_then(|id| id.get("scheme"))
-        .and_then(|v| v.as_str())
-        .map(String::from);
+    let subject_ref_id = |key: &str| {
+        ehr_status
+            .as_ref()?
+            .pointer("/subject/external_ref/id")?
+            .get(key)?
+            .as_str()
+            .map(String::from)
+    };
+    let subject_id = subject_ref_id("value");
+    let subject_namespace = subject_ref_id("scheme");
 
     // Fetch compositions via AQL
     let aql = format!(
@@ -369,6 +379,7 @@ pub async fn get_ehr_detail(
         is_queryable,
         subject_id,
         subject_namespace,
+        ehr_status,
         compositions,
     })
 }
@@ -1817,6 +1828,20 @@ pub async fn search_ehrs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inline_ehr_status_ignores_object_refs() {
+        let by_ref = serde_json::json!({
+            "ehr_status": { "_type": "OBJECT_REF", "type": "EHR_STATUS" }
+        });
+        assert!(inline_ehr_status(&by_ref).is_none());
+
+        let inline = serde_json::json!({ "ehr_status": { "is_modifiable": false } });
+        assert_eq!(
+            inline_ehr_status(&inline),
+            Some(&serde_json::json!({ "is_modifiable": false }))
+        );
+    }
 
     #[test]
     fn test_build_ehr_list_aql_defaults_to_time_created_desc() {
