@@ -10,8 +10,11 @@ function languageName(code: string): string {
   }
 }
 
-/** The common languages, plus the template's and the composition's own. */
-export function languageOptions(templateLanguages: string[], current: string) {
-  const codes = new Set([...COMMON, ...templateLanguages, current].filter(Boolean));
+/**
+ * The common languages and the template's, plus the selected one and the saved
+ * composition's, so that switching away from it can be undone.
+ */
+export function languageOptions(templateLanguages: string[], current: string, saved = "") {
+  const codes = new Set([...COMMON, ...templateLanguages, saved, current].filter(Boolean));
   return [...codes].map((code) => ({ code, label: languageName(code) }));
 }

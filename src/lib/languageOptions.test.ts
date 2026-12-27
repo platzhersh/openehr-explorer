@@ -11,6 +11,10 @@ describe("languageOptions", () => {
     expect(codes).toEqual(["en", "de", "fr", "es", "sv"]);
   });
 
+  it("keeps the saved language after another one is selected", () => {
+    expect(languageOptions([], "de", "fi").map((o) => o.code)).toContain("fi");
+  });
+
   it("keeps a malformed code as it is", () => {
     expect(languageOptions([], "not a code")).toContainEqual({
       code: "not a code",

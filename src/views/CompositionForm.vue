@@ -97,6 +97,7 @@ const languages = computed(() =>
   languageOptions(
     (templateStore.selectedWebTemplate?.languages as string[] | undefined) ?? [],
     language.value,
+    originalEditState.value?.language,
   ),
 );
 
