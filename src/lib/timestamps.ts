@@ -7,7 +7,7 @@ function parseDateTime(value: string): Date | null {
   if (!DATE_TIME.test(value)) return null;
   // Engines only guarantee millisecond precision and a `+hh:mm` offset.
   const normalized = value
-    .replace(/\[.*\]$/, "")
+    .replace(/\[[^[\]]*\]$/, "")
     .replace(/(\.\d{3})\d+/, "$1")
     .replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
   const date = new Date(normalized);
