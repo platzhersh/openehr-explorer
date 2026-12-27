@@ -16,6 +16,7 @@
     "check": "astro check"
   },
   "dependencies": {
+    "@astrojs/rss": "4.0.20",
     "@astrojs/vue": "7.1.7",
     "astro": "7.5.2",
     "turndown": "7.2.5",
