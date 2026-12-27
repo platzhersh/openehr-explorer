@@ -14,6 +14,7 @@ import RefreshButton from "../components/RefreshButton.vue";
 import PlusIcon from "../components/PlusIcon.vue";
 import SearchableSelect, { type SearchableSelectOption } from "../components/SearchableSelect.vue";
 import { normalizeWebTemplate } from "../lib/webtemplate";
+import { exportMbForm, MbFormError } from "../lib/mbForm";
 import CompositionValidationResult from "../components/CompositionValidationResult.vue";
 import {
   supportsCompositionValidation,
@@ -431,7 +432,9 @@ async function handleValidate() {
     if (run === validationRun) validationResult.value = result;
   } catch (e) {
     void analytics.track("composition_validated", { outcome: "error" });
-    if (run === validationRun) validationFailure.value = String(e);
+    if (run === validationRun) {
+      validationFailure.value = e instanceof MbFormError ? e.message : String(e);
+    }
   } finally {
     if (run === validationRun) validating.value = false;
   }
@@ -559,13 +562,14 @@ const previewData = computed<unknown>(() => {
   // Try to get live data from mb-auto-form if available
   if (mbFormRef.value) {
     try {
-      const rawData = (mbFormRef.value as any).export?.() || {};
-      const formData = transformMedblocksExport(rawData);
+      const formData = transformMedblocksExport(exportMbForm(mbFormRef.value));
       const isoTime = compositionTime.value
         ? new Date(compositionTime.value).toISOString()
         : new Date().toISOString();
       return withContextFields(formData, isoTime);
     } catch (e) {
+      // Don't preview a payload that would not be sent.
+      if (e instanceof MbFormError) return { error: e.message };
       console.error("Failed to export form data:", e);
     }
   }
@@ -614,13 +618,14 @@ function exportFormData(): Record<string, unknown> {
     throw new Error("Form reference not available");
   }
   try {
-    const rawData = (mbFormRef.value as any).export?.() || {};
+    const rawData = exportMbForm(mbFormRef.value);
     console.log("Raw exported data:", rawData);
     const formData = transformMedblocksExport(rawData);
     console.log("Form data (transformed):", formData);
     return formData;
   } catch (e) {
     console.error("Failed to export form data:", e);
+    if (e instanceof MbFormError) throw e;
     throw new Error(`Form export failed: ${e}`);
   }
 }
@@ -715,6 +720,7 @@ async function handleSubmit() {
 
   error.value = null;
   success.value = null;
+  clearValidation();
   loading.value = true;
 
   try {
@@ -756,6 +762,12 @@ async function handleSubmit() {
     void analytics.track(isEditMode.value ? "composition_edited" : "composition_created", {
       outcome: "error",
     });
+    // A form problem is shown next to the button that was clicked, and no
+    // request was made, so there is no response to report.
+    if (e instanceof MbFormError) {
+      validationFailure.value = e.message;
+      return;
+    }
     error.value = String(e);
     responseSummaryLine.value = `Error: ${e}`;
     responsePayload.value = null;

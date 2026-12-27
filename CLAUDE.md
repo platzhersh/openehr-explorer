@@ -85,6 +85,12 @@ npm run build-storybook && npm run test:a11y   # axe-core color-contrast over ev
 ```
 Theme tokens live in `src/styles/tokens.css`; `src/lib/contrast.test.ts` enforces WCAG AA on them. Never dim text with `opacity` — use `--color-text-secondary`/`--color-text-muted`. See ADR-0028.
 
+### Website analytics (browser test)
+```bash
+(cd website && npm ci) && npm run test:website   # builds the site, CI gate
+```
+Nothing from a shared link may reach Matomo, and no Matomo script is loaded. The host and site id come from the `MATOMO_HOST` / `MATOMO_SITE_ID` repository variables. See ADR-0041.
+
 ### Type Checking
 ```bash
 npx tsc --runExternalCode  # Type check Vue/TypeScript (TS 7.1 + @vue/content-mapper; no vue-tsc)
@@ -189,6 +195,9 @@ In `website/**/*.astro`, whitespace is dropped when a source line ends in text a
 
 ### llms.txt (website)
 `website/public/llms.txt` (see llmstxt.org) is a hand-maintained short index of the app and install methods for LLMs. It deliberately has no version number; when install commands, package managers, doc anchors or supported server types change, update it together with `docs.astro`, `InstallTabs.vue` and the README. `llms-full.txt` is **generated** at build time by `website/integrations/llms-full.mjs` (Astro `astro:build:done` hook, Turndown) from the built `docs.html` minus the changelog, so don't edit it by hand; it exists only in `dist/`.
+
+### Guides, sitemap and RSS (website)
+A guide is one Markdown file in `website/src/content/guides/` (frontmatter in its `_README.md`). The overview page, `sitemap.xml`, `rss.xml`, `llms.txt` and `llms-full.txt` pick it up at build time; `draft: true` keeps it out of all of them. A new page under `website/src/pages/` needs an entry in `website/src/lib/sitemap.ts`. See ADR-0043.
 
 ### Web Template Processing
 The app fetches "Web Templates" (openEHR operational template JSON representation) and renders them as an interactive tree in `src/components/CompositionTree.vue`. The `src/lib/webtemplate.ts` module contains utilities for traversing and extracting FLAT paths from Web Template nodes.

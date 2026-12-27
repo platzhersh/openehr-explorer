@@ -26,7 +26,8 @@
     "demo:video": "node scripts/demo-assets/record-video.js",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "test:a11y": "node scripts/a11y-storybook.mjs"
+    "test:a11y": "node scripts/a11y-storybook.mjs",
+    "test:website": "node --test scripts/e2e-website-analytics.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
@@ -34,7 +35,7 @@
     "@codemirror/lang-sql": "6.10.0",
     "@codemirror/language": "6.13.1",
     "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.44.2",
+    "@codemirror/view": "6.44.3",
     "@lezer/highlight": "1.2.5",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-deep-link": "2.6.3",
@@ -60,8 +61,8 @@
     "@vitest/browser-playwright": "5.1.2",
     "@vue/content-mapper": "4.0.0-alpha.5",
     "oxfmt": "0.77.0",
-    "oxlint": "1.97.0",
-    "playwright": "1.66.0",
+    "oxlint": "1.98.0",
+    "playwright": "1.66.1",
     "storybook": "11.0.5",
     "typescript": "7.1.0-beta",
     "vite": "8.4.1",

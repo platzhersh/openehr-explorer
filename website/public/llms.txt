@@ -48,4 +48,5 @@ Building from source needs Rust (stable), Node.js 18+ and the Tauri platform pre
 ## Optional
 
 - [Brand kit](https://openehr-explorer.dev/brand-kit.html): logos and colors
+- [Guides](https://openehr-explorer.dev/guides.html): tutorials on working with openEHR data ([RSS](https://openehr-explorer.dev/rss.xml))
 - [Releases](https://github.com/platzhersh/openehr-explorer/releases): all versions and release notes

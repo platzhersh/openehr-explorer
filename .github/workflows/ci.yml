@@ -56,7 +56,7 @@ jobs:
       - run: npm run test
       - run: npm run build
 
-      # The standalone editor package (ADR-0041): build it and check what would be published.
+      # The standalone editor package (ADR-0044): build it and check what would be published.
       - run: npm run build:aql-editor
       - run: npm pack --dry-run
         working-directory: packages/aql-editor
@@ -70,6 +70,10 @@ jobs:
       # shared Storybook build actually uses it.
       - run: npm ci --ignore-scripts
         working-directory: website
+
+      # Nothing from a shared link may reach the website's analytics (ADR-0044).
+      # Runs the built site in Chromium; no request leaves the runner.
+      - run: npm run test:website
 
       # Every story as a real-browser test, including play functions (ADR-0035). Needs the
       # website deps above (some stories live in website/) and network access for the
