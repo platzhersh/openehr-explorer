@@ -13,7 +13,7 @@ By the end you will have uploaded a template, recorded an order and a review, ch
 
 You need:
 
-- **openEHR Explorer** for macOS, Windows or Linux: [installation instructions](https://openehr-explorer.dev/docs.html#installation).
+- **openEHR Explorer** newer than version 0.15.1, for macOS, Windows or Linux (earlier versions cannot complete every step): [installation instructions](https://openehr-explorer.dev/docs.html#installation).
 - **The guide’s example files**: [download the zip](https://github.com/martinkochdesign/a-total-beginners-guide-to-openehr-clinical-knowledge-modelling/raw/main/docs/A_total_beginners_guide_Example_files.zip) and unpack it. You will use the `.opt` files.
 - **A test server**, set up in step 1.
 
