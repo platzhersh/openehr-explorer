@@ -1147,7 +1147,7 @@ const WtTreeNode: ReturnType<typeof defineComponent> = defineComponent({
       }
 
       headerChildren.push(h("span", { class: "wt-name" }, node.name || node.id));
-      headerChildren.push(h("span", { class: "badge rm-type" }, node.rmType));
+      headerChildren.push(h("span", { class: "rm-type" }, node.rmType));
 
       // Terminology badge
       if (node.terminologyType) {
@@ -1268,7 +1268,7 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
           highlightMatch(node.name || node.id, props.searchQuery),
         ),
       );
-      headerChildren.push(h("span", { class: "badge rm-type" }, node.rmType));
+      headerChildren.push(h("span", { class: "rm-type" }, node.rmType));
 
       // Terminology badge
       if (node.terminologyType) {
@@ -1591,6 +1591,7 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   font-weight: 500;
 }
 :deep(.rm-type) {
+  color: var(--color-text-muted);
   font-size: 10px;
 }
 :deep(.aql-path) {
