@@ -19,6 +19,7 @@ import * as drafts from "../lib/compositionDraft";
 import { adaptForMedblocks, fromFormKey, toFormData } from "../lib/mbTemplate";
 import { cycleBoolean } from "../lib/mbCheckbox";
 import { precedingVersionUid } from "../lib/versionUid";
+import { languageOptions } from "../lib/languageOptions";
 import CompositionValidationResult from "../components/CompositionValidationResult.vue";
 import {
   supportsCompositionValidation,
@@ -91,6 +92,13 @@ const originalEditState = ref<{
   flatData: Record<string, unknown>;
   compositionTime: string;
 } | null>(null);
+
+const languages = computed(() =>
+  languageOptions(
+    (templateStore.selectedWebTemplate?.languages as string[] | undefined) ?? [],
+    language.value,
+  ),
+);
 
 const feedbackRef = ref<HTMLElement | null>(null);
 
@@ -1097,10 +1105,9 @@ watch(
             <div class="form-field">
               <label>Language</label>
               <select v-model="language" class="input">
-                <option value="en">English</option>
-                <option value="de">German</option>
-                <option value="fr">French</option>
-                <option value="es">Spanish</option>
+                <option v-for="option in languages" :key="option.code" :value="option.code">
+                  {{ option.label }}
+                </option>
               </select>
             </div>
             <div class="form-field">
