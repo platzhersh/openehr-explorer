@@ -837,6 +837,17 @@ const navGroups = [
       <section id="changelog">
         <h2><a class="heading-anchor" href="#changelog">Changelog</a></h2>
 
+        <h3 id="v0-16-1"><a class="heading-anchor" href="#v0-16-1">v0.16.1 &mdash; EHR Details &amp; Search</a></h3>
+        <ul>
+          <li><strong>EHR Browser:</strong> Modifiable and Queryable show their values on EHRBase instead of &ldquo;unknown&rdquo;, and the Detail tab lists the EHR status&rsquo;s <code>other_details</code></li>
+          <li><strong>EHR Browser:</strong> The JSON tab can be searched with <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> and includes the full EHR status</li>
+          <li><strong>EHR search:</strong> Searching by subject ID works on EHRBase, values with an apostrophe no longer break the search, and searching by the start of an EHR ID is no longer limited to the first 2000 EHRs</li>
+          <li><strong>Subject namespace:</strong> New and updated EHRs store your namespace in <code>external_ref.namespace</code>. Values EHRBase refuses there, such as ones with a dot, are still stored as <code>external</code></li>
+          <li><strong>Templates:</strong> A click anywhere on a list entry selects the template</li>
+          <li><strong>Composition form:</strong> Create or Update, Validate and Cancel stay in view on long forms, the FLAT preview has a close button, and the Language field is no longer blank for other languages</li>
+          <li><strong>Fixes:</strong> The JSON viewer no longer shows a comma after an opening bracket, and date picker icons are visible on the dark theme</li>
+        </ul>
+
         <h3 id="v0-16-0"><a class="heading-anchor" href="#v0-16-0">v0.16.0 &mdash; Composition Form Fixes &amp; Cleaner Screens</a></h3>
         <ul>
           <li><strong>Composition form:</strong> A form with an invalid field is no longer saved as an empty composition. The message names the fields to check</li>
