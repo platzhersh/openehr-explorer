@@ -122,8 +122,17 @@ function handleKeydown(e: KeyboardEvent) {
   // Ctrl/Cmd + Shift + D: Open Documentation
   if (e.shiftKey && e.key.toLowerCase() === "d") {
     e.preventDefault();
+    if (e.repeat) return; // holding the keys would open a tab per repeat
     openUrl("https://openehr-explorer.dev/docs.html");
     void analytics.track("documentation_opened");
+    return;
+  }
+  // Ctrl/Cmd + Shift + G: Open Guides
+  if (e.shiftKey && e.key.toLowerCase() === "g") {
+    e.preventDefault();
+    if (e.repeat) return; // holding the keys would open a tab per repeat
+    openUrl("https://openehr-explorer.dev/guides.html");
+    void analytics.track("guides_opened");
     return;
   }
   // Ctrl/Cmd + 1..N: jump to the Nth sidebar tab; Ctrl/Cmd + ,: Settings

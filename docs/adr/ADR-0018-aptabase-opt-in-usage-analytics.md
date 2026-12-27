@@ -245,6 +245,7 @@ gated; see the **Session-counter carveout** section above.
 | `app_updated` | yes | `from_version`, `to_version` (version strings) | Update funnel: first launch after a version change; not sent on fresh install or same-version relaunch |
 | `tour_started` | yes | `tour_id` | Tour completion-rate denominator |
 | `documentation_opened` | yes | — | Docs engagement (shortcut + sidebar + Settings terminology link) |
+| `guides_opened` | yes | — | Guides engagement (shortcut + sidebar + command palette) |
 | `inspector_toggled` | yes | `state` (`collapsed`/`half`/`expanded`) | Request-inspector usage |
 | `sandbox_preset_used` | yes | `preset`: fixed preset id; `via`: `link`/`menu`/`welcome` | Which sandboxes get used, and whether people arrive by a deep link, the Add Server menu or the empty-state card (OEH-175) |
 | `inspector_snippet_copied` | yes | `language`: curl \| oehrpy \| requests \| fetch | "Copy as code" usage |

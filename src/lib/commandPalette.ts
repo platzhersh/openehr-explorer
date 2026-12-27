@@ -31,6 +31,7 @@ export interface PaletteCommand {
 /** Side effects the palette can trigger directly. */
 export type PaletteAction =
   | "open-docs"
+  | "open-guides"
   | "show-whats-new"
   | "toggle-inspector"
   | "clear-inspector"
@@ -172,6 +173,14 @@ export const paletteCommands: readonly PaletteCommand[] = [
     shortcutKey: "D",
     shortcutShift: true,
     action: "open-docs",
+  },
+  {
+    id: "app:guides",
+    label: "Open guides",
+    keywords: ["guide", "tutorial", "article", "learn", "help", "example"],
+    shortcutKey: "G",
+    shortcutShift: true,
+    action: "open-guides",
   },
   {
     id: "app:update",
