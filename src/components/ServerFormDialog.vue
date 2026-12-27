@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, nextTick } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -11,7 +11,7 @@ import {
 import { useSettingsStore } from "../stores/settings";
 import { useAnalytics } from "../composables/useAnalytics";
 import { classifyConnectionError } from "../lib/analyticsProps";
-import ServerTypeBadge from "./ServerTypeBadge.vue";
+import { AUTH_TYPE_LABELS, SERVER_TYPE_LABELS } from "../lib/serverLabels";
 import SearchableSelect, { type SearchableSelectOption } from "./SearchableSelect.vue";
 import LockIcon from "./LockIcon.vue";
 import SparkleIcon from "./SparkleIcon.vue";
@@ -289,13 +289,22 @@ function validateBaseUrl(url: string): boolean {
   return true;
 }
 
+async function revealError(selector: string) {
+  await nextTick();
+  const message = dialogOverlayEl.value?.querySelector(selector);
+  // The whole field, so the input comes into view along with its message.
+  (message?.closest(".form-group") ?? message)?.scrollIntoView({ block: "nearest" });
+}
+
 async function save() {
   if (!validateBaseUrl(form.value.base_url)) {
+    void revealError(".validation-message.error");
     return;
   }
   const serverType = form.value.server_type;
   if (!serverType) {
     serverTypeError.value = "Select a server type, or use Auto-detect.";
+    void revealError('[data-testid="server-type-error"]');
     return;
   }
   // Snapshot before save — editingExistingId is null when creating a brand
@@ -373,17 +382,14 @@ async function testConnection() {
  * OS-drawn chevron) in the middle of the app's dark chrome, and looks
  * foreign next to the `.input` fields above and below it.
  */
-const SERVER_TYPE_OPTIONS: SearchableSelectOption[] = [
-  { value: "ehrbase", label: "EHRBase" },
-  { value: "better_platform", label: "Better Platform" },
-  { value: "ferro_ehr", label: "FerroEHR" },
-  { value: "generic", label: "Generic openEHR REST" },
-];
+const SERVER_TYPE_OPTIONS: SearchableSelectOption[] = Object.entries(SERVER_TYPE_LABELS).map(
+  ([value, label]) => ({ value, label }),
+);
 
 const AUTH_TYPE_OPTIONS: SearchableSelectOption[] = [
   { value: "none", label: "None" },
-  { value: "basic", label: "Basic Auth" },
-  { value: "bearer", label: "Bearer Token" },
+  { value: "basic", label: AUTH_TYPE_LABELS.basic! },
+  { value: "bearer", label: AUTH_TYPE_LABELS.bearer! },
 ];
 
 const ADMIN_AUTH_TYPE_OPTIONS: SearchableSelectOption[] = [
@@ -623,16 +629,7 @@ useFocusTrap(dialogOverlayEl);
               @update:model-value="setServerType"
             >
               <template #option="{ option }">
-                <span class="type-option">
-                  <span class="type-option-label">{{ option.label }}</span>
-                  <ServerTypeBadge v-if="option.value" :server-type="option.value" />
-                </span>
-              </template>
-              <template #selected="{ option }">
-                <span class="type-option">
-                  <span class="type-option-label">{{ option.label }}</span>
-                  <ServerTypeBadge v-if="option.value" :server-type="option.value" />
-                </span>
+                <span class="type-option-label">{{ option.label }}</span>
               </template>
             </SearchableSelect>
             <p
@@ -819,26 +816,28 @@ useFocusTrap(dialogOverlayEl);
             </p>
           </div>
 
-          <div v-if="testResult" class="test-result success">{{ testResult }}</div>
-          <div v-if="testError" class="test-result error">{{ testError }}</div>
-          <div v-if="saveFailureDir" class="test-result hint" data-testid="save-failure-hint">
-            <p>
-              The profile couldn't be saved to the app's data folder. Create this folder yourself in
-              File Explorer (or check that antivirus or folder permissions aren't blocking it), then
-              press Save again:
-            </p>
-            <p class="hint-path">
-              <code>{{ saveFailureDir }}</code>
-              <CopyButton :text="saveFailureDir" title="Copy folder path" />
-            </p>
-          </div>
+          <div class="dialog-footer">
+            <div v-if="testResult" class="test-result success">{{ testResult }}</div>
+            <div v-if="testError" class="test-result error">{{ testError }}</div>
+            <div v-if="saveFailureDir" class="test-result hint" data-testid="save-failure-hint">
+              <p>
+                The profile couldn't be saved to the app's data folder. Create this folder yourself
+                in File Explorer (or check that antivirus or folder permissions aren't blocking it),
+                then press Save again:
+              </p>
+              <p class="hint-path">
+                <code>{{ saveFailureDir }}</code>
+                <CopyButton :text="saveFailureDir" title="Copy folder path" />
+              </p>
+            </div>
 
-          <div class="dialog-actions">
-            <button type="button" class="btn" @click="testConnection">Test Connection</button>
-            <button type="button" class="btn btn-secondary" @click="handleClose">Cancel</button>
-            <button type="submit" class="btn btn-primary" :disabled="saving">
-              {{ saving ? "Saving..." : "Save" }}
-            </button>
+            <div class="dialog-actions">
+              <button type="button" class="btn" @click="testConnection">Test Connection</button>
+              <button type="button" class="btn btn-secondary" @click="handleClose">Cancel</button>
+              <button type="submit" class="btn btn-primary" :disabled="saving">
+                {{ saving ? "Saving..." : "Save" }}
+              </button>
+            </div>
           </div>
         </form>
       </div>
@@ -847,12 +846,6 @@ useFocusTrap(dialogOverlayEl);
 </template>
 
 <style scoped>
-.type-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 .type-option-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -878,6 +871,8 @@ useFocusTrap(dialogOverlayEl);
   max-width: 600px;
   max-height: 90vh;
   overflow: auto;
+  /* Keeps a focused or scrolled-to field clear of the pinned footer. */
+  scroll-padding-bottom: 96px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
 }
 
@@ -973,7 +968,6 @@ useFocusTrap(dialogOverlayEl);
   padding: 12px 16px;
   background: rgba(100, 149, 237, 0.08);
   border: 1px solid rgba(100, 149, 237, 0.2);
-  border-left: 3px solid rgba(100, 149, 237, 0.6);
   border-radius: var(--radius);
   font-size: 13px;
   line-height: 1.5;
@@ -1122,6 +1116,16 @@ useFocusTrap(dialogOverlayEl);
   display: flex;
   justify-content: flex-end;
   gap: 12px;
-  margin-top: 24px;
+  margin-top: 12px;
+}
+
+/* Stays at the bottom of the scrolling dialog; negative margins cover .dialog-body's padding. */
+.dialog-footer {
+  position: sticky;
+  bottom: 0;
+  margin: 24px -24px -24px;
+  padding: 0 24px 16px;
+  background: var(--color-bg);
+  border-top: 1px solid var(--color-border);
 }
 </style>

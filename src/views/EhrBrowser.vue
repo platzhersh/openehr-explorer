@@ -41,6 +41,8 @@ import {
   toWireFolder,
   type EditableFolder,
 } from "../lib/directoryEdit";
+import ReadableTime from "../components/ReadableTime.vue";
+import { localDay, readableTimestamp } from "../lib/timestamps";
 
 const route = useRoute();
 const router = useRouter();
@@ -607,14 +609,14 @@ function viewContributionForRow(row: ContributionRow) {
   });
 }
 
-/** Rows bucketed by calendar day (UTC date portion of the ISO timestamp) for
+/** Rows bucketed by calendar day (in the viewer's time zone) for
  *  the lightweight activity chart — a simple count-per-day view of when
  *  contributions landed, not a replacement for the table above. */
 const activityByDay = computed(() => {
   const counts = new Map<string, number>();
   for (const row of contributionRows.value) {
     if (!row.time_committed) continue;
-    const day = row.time_committed.slice(0, 10);
+    const day = localDay(row.time_committed);
     counts.set(day, (counts.get(day) ?? 0) + 1);
   }
   const days = [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
@@ -657,10 +659,10 @@ function clearCompositionFilters() {
 }
 
 // Filtered compositions, grouped by template_id — the Compositions tab's
-// list. Date filtering compares just the YYYY-MM-DD portion of
+// list. Date filtering compares the local day of
 // time_committed against the (inclusive) from/to bounds, so a composition
 // committed at any time during the "to" day is still included.
-/** Whether `timeCommitted`'s date portion falls within the inclusive
+/** Whether `timeCommitted`'s local day falls within the inclusive
  *  [from, to] bound — either side empty means unbounded on that side. A
  *  composition with no time_committed can never match a non-empty range. */
 function compositionMatchesDateRange(
@@ -669,7 +671,7 @@ function compositionMatchesDateRange(
   to: string,
 ): boolean {
   if (!from && !to) return true;
-  const day = timeCommitted?.slice(0, 10);
+  const day = timeCommitted ? localDay(timeCommitted) : null;
   if (!day) return false;
   if (from && day < from) return false;
   return !(to && day > to);
@@ -1588,6 +1590,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
             type="button"
             class="btn btn-primary"
             data-tour="ehr-create"
+            :disabled="!serverStore.activeServerId"
             @click="showCreateDialog = true"
           >
             <PlusIcon />
@@ -1706,7 +1709,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
       </DismissibleError>
       <div v-else-if="!serverStore.activeServerId" class="empty-state">
         <h3>No server selected</h3>
-        <p>Configure a server in the Servers tab.</p>
+        <p><router-link to="/servers">Add or select a server</router-link> to see its EHRs.</p>
       </div>
 
       <!-- Search results -->
@@ -1868,7 +1871,9 @@ useFocusTrap(deleteDirectoryOverlayEl);
           </div>
           <div class="detail-row" v-if="ehrStore.selectedEhr.time_created">
             <span class="detail-label">Created</span>
-            <span class="detail-value">{{ ehrStore.selectedEhr.time_created }}</span>
+            <span class="detail-value"
+              ><ReadableTime :value="ehrStore.selectedEhr.time_created"
+            /></span>
           </div>
           <div class="detail-row" v-if="ehrStore.selectedEhr.system_id">
             <span class="detail-label">System ID</span>
@@ -2033,7 +2038,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
                       <span v-if="rev.commit_audit?.committer_name">{{
                         rev.commit_audit.committer_name
                       }}</span>
-                      <span v-if="rev.time_committed">{{ rev.time_committed }}</span>
+                      <ReadableTime v-if="rev.time_committed" :value="rev.time_committed" />
                     </div>
                   </div>
                   <button type="button" class="btn btn-sm" @click="previewDirectoryRevision(rev)">
@@ -2177,7 +2182,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
                   <span v-if="v.commit_audit?.committer_name">{{
                     v.commit_audit.committer_name
                   }}</span>
-                  <span v-if="v.time_committed">{{ v.time_committed }}</span>
+                  <ReadableTime v-if="v.time_committed" :value="v.time_committed" />
                 </div>
               </div>
               <div class="version-row-actions">
@@ -2240,9 +2245,9 @@ useFocusTrap(deleteDirectoryOverlayEl);
                   :key="bucket.day"
                   type="button"
                   class="activity-bar"
-                  :aria-label="`${bucket.day}: ${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
+                  :aria-label="`${readableTimestamp(bucket.day)}: ${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
                   :data-tooltip="`${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
-                  :data-tooltip-desc="bucket.day"
+                  :data-tooltip-desc="readableTimestamp(bucket.day)"
                   data-tooltip-placement="top"
                 >
                   <div class="activity-bar-fill" :style="{ height: bucket.pct + '%' }"></div>
@@ -2271,7 +2276,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
                     <div class="version-row-meta">
                       <span v-if="row.change_type" class="badge">{{ row.change_type }}</span>
                       <span v-if="row.committer_name">{{ row.committer_name }}</span>
-                      <span v-if="row.time_committed">{{ row.time_committed }}</span>
+                      <ReadableTime v-if="row.time_committed" :value="row.time_committed" />
                     </div>
                   </div>
                   <button
@@ -2347,15 +2352,19 @@ useFocusTrap(deleteDirectoryOverlayEl);
               autocorrect="off"
               spellcheck="false"
             />
-            <label for="comp-filter-from" class="visually-hidden">From date</label>
-            <input
-              id="comp-filter-from"
-              type="date"
-              class="input"
-              v-model="compositionFilterFrom"
-            />
-            <label for="comp-filter-to" class="visually-hidden">To date</label>
-            <input id="comp-filter-to" type="date" class="input" v-model="compositionFilterTo" />
+            <label for="comp-filter-from" class="date-filter">
+              <span>From<span class="visually-hidden"> date</span></span>
+              <input
+                id="comp-filter-from"
+                type="date"
+                class="input"
+                v-model="compositionFilterFrom"
+              />
+            </label>
+            <label for="comp-filter-to" class="date-filter">
+              <span>To<span class="visually-hidden"> date</span></span>
+              <input id="comp-filter-to" type="date" class="input" v-model="compositionFilterTo" />
+            </label>
             <button
               type="button"
               class="btn btn-sm"
@@ -2384,7 +2393,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
               <div class="comp-name">{{ comp.name ?? comp.uid.substring(0, 8) }}</div>
               <div class="comp-meta">
                 <span v-if="comp.composer">{{ comp.composer }}</span>
-                <span v-if="comp.time_committed">{{ comp.time_committed }}</span>
+                <ReadableTime v-if="comp.time_committed" :value="comp.time_committed" />
               </div>
             </div>
           </div>
@@ -2401,7 +2410,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
         </div>
       </template>
 
-      <div v-else class="empty-state">
+      <div v-else-if="serverStore.activeServerId" class="empty-state">
         <h3>Select an EHR</h3>
         <p>Click on an EHR from the list to view its details and compositions.</p>
       </div>
@@ -2539,8 +2548,8 @@ useFocusTrap(deleteDirectoryOverlayEl);
 }
 
 .panel-left {
-  width: 380px;
-  min-width: 380px;
+  width: clamp(360px, 30vw, 380px);
+  min-width: clamp(360px, 30vw, 380px);
   border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
@@ -2579,7 +2588,14 @@ useFocusTrap(deleteDirectoryOverlayEl);
   z-index: 1;
 }
 .panel-right .panel-header {
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 16px 0;
+}
+.panel-right .header-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
 }
 .panel-header h2 {
   font-size: 16px;
@@ -2594,11 +2610,16 @@ useFocusTrap(deleteDirectoryOverlayEl);
 
 .tab-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--color-border);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   overflow: hidden;
 }
 .tab {
+  flex: 1 0 auto;
+  white-space: nowrap;
   padding: 4px 12px;
   background: var(--color-surface);
   color: var(--color-text-secondary);
@@ -2607,12 +2628,33 @@ useFocusTrap(deleteDirectoryOverlayEl);
   cursor: pointer;
   transition: all 0.15s;
 }
-.tab:not(:last-child) {
-  border-right: 1px solid var(--color-border);
-}
 .tab.active {
   background: var(--color-primary-dim);
   color: #fff;
+}
+
+/* Tighter tabs keep the header on one line at the default window size. */
+@container (max-width: 640px) {
+  .tab {
+    padding: 4px 8px;
+  }
+}
+
+/* Narrower still: Delete stays beside the title and the tabs take their own row. */
+@container (max-width: 540px) {
+  .panel-right .header-actions {
+    display: contents;
+  }
+  .panel-right .delete-ehr-btn {
+    margin-left: auto;
+  }
+  .panel-right .tab-bar {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .tab {
+    padding: 4px 6px;
+  }
 }
 
 .json-view,
@@ -3242,15 +3284,23 @@ useFocusTrap(deleteDirectoryOverlayEl);
 
 .composition-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 16px;
 }
-.composition-filters .input {
+.composition-filters > .input {
   flex: 1;
-  min-width: 0;
+  min-width: 80px;
 }
-.composition-filters input[type="date"] {
-  flex: 0 1 160px;
+.date-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.date-filter .input {
+  width: 132px;
 }
 
 .template-group {
@@ -3275,7 +3325,6 @@ useFocusTrap(deleteDirectoryOverlayEl);
 }
 .composition-item:hover {
   background: var(--color-surface);
-  border-left-color: var(--color-primary);
 }
 
 .comp-name {

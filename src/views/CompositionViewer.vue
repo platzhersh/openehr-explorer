@@ -23,6 +23,7 @@ import { useFocusTrap } from "../composables/useFocusTrap";
 import CompositionStateBanner, {
   type CompositionState,
 } from "../components/CompositionStateBanner.vue";
+import ReadableTime from "../components/ReadableTime.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -648,7 +649,7 @@ useFocusTrap(dialogOverlayEl);
                   <span v-if="v.commit_audit?.committer_name">{{
                     v.commit_audit.committer_name
                   }}</span>
-                  <span v-if="v.time_committed">{{ v.time_committed }}</span>
+                  <ReadableTime v-if="v.time_committed" :value="v.time_committed" />
                 </div>
                 <div v-if="v.commit_audit?.description" class="version-row-description">
                   {{ v.commit_audit.description }}
@@ -734,7 +735,8 @@ useFocusTrap(dialogOverlayEl);
 .viewer-header {
   display: flex;
   align-items: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
   padding: 12px 24px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-bg);
@@ -749,17 +751,24 @@ useFocusTrap(dialogOverlayEl);
 .header-actions {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
 }
 
 .tab-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--color-border);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   overflow: hidden;
 }
 .tab {
+  flex: 1 0 auto;
+  white-space: nowrap;
   padding: 4px 12px;
   background: var(--color-surface);
   color: var(--color-text-secondary);
@@ -767,9 +776,6 @@ useFocusTrap(dialogOverlayEl);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.15s;
-}
-.tab:not(:last-child) {
-  border-right: 1px solid var(--color-border);
 }
 .tab.active {
   background: var(--color-primary-dim);

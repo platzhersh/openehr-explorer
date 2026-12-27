@@ -23,6 +23,7 @@ import DeleteButton from "../components/DeleteButton.vue";
 import LockIcon from "../components/LockIcon.vue";
 import KeyIcon from "../components/KeyIcon.vue";
 import ServerTypeBadge from "../components/ServerTypeBadge.vue";
+import { AUTH_TYPE_LABELS } from "../lib/serverLabels";
 import PlugIcon from "../components/PlugIcon.vue";
 import CheckIcon from "../components/CheckIcon.vue";
 import StarIcon from "../components/StarIcon.vue";
@@ -340,7 +341,7 @@ async function openApiRoot(profile: ServerProfile) {
               <ServerTypeBadge :server-type="profile.server_type" />
               <span class="badge auth-badge" :data-tooltip="authTooltip(profile)">
                 <KeyIcon />
-                {{ profile.auth_method.type }}
+                {{ AUTH_TYPE_LABELS[profile.auth_method.type] }}
               </span>
               <a
                 v-if="customApiPrefixLabel(profile.api_path_prefix)"

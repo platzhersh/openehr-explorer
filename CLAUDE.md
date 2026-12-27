@@ -187,6 +187,9 @@ Every tooltip in the app comes from the single `<AppTooltip>` (see ADR-0040). **
 - Components that take a `title` prop (CopyButton, RefreshButton, …) already forward it to `data-tooltip`. Dynamic text works as-is; call `showTooltipNow(el)` to skip the delay for a confirmation.
 - New stories get the tooltip automatically (global decorator).
 
+### UI cleanup
+The `deslop-ui` skill applies, with one exception: the `SparkleIcon` on the server form's Auto-detect button is intentional and stays.
+
 ### Expand/collapse carets
 Never draw a caret with a text glyph (`▶ ▼ ▾`). Use `src/components/CaretIcon.vue` (`direction="right"` = collapsed, `"down"` = expanded; decorative, so the toggle must expose `aria-expanded`), or `src/components/CollapsibleSection.vue` for a whole disclosure section (`v-model:open`, optional `summary`). A test (`caret-glyphs.test.ts`) enforces this.
 

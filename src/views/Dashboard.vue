@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ServerTypeBadge from "../components/ServerTypeBadge.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useServerStore } from "../stores/server";
@@ -175,7 +176,7 @@ watch(
 
           <dt>Type</dt>
           <dd>
-            <span class="badge">{{ serverStore.activeServer.server_type }}</span>
+            <ServerTypeBadge :server-type="serverStore.activeServer.server_type" />
           </dd>
 
           <dt>Status</dt>
