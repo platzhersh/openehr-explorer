@@ -109,13 +109,10 @@ onMounted(async () => {
         {{ collapsed ? appVersion : `v${appVersion}` }}
       </button>
       <div class="nav-divider"></div>
-      <a
+      <button
+        type="button"
         @click="openDocumentation"
-        @keydown.enter="openDocumentation"
-        @keydown.space.prevent="openDocumentation"
         class="nav-item external-link"
-        role="button"
-        tabindex="0"
         data-tour="nav-docs"
         data-tooltip="Documentation"
         data-tooltip-desc="Open the docs in your browser"
@@ -161,14 +158,11 @@ onMounted(async () => {
             stroke-linecap="round"
           />
         </svg>
-      </a>
-      <a
+      </button>
+      <button
+        type="button"
         @click="openGuides"
-        @keydown.enter="openGuides"
-        @keydown.space.prevent="openGuides"
         class="nav-item external-link"
-        role="button"
-        tabindex="0"
         data-tooltip="Guides"
         data-tooltip-desc="Open tutorials and articles in your browser"
         data-tooltip-keys="Mod+Shift+G"
@@ -193,7 +187,7 @@ onMounted(async () => {
             stroke-linecap="round"
           />
         </svg>
-      </a>
+      </button>
       <router-link
         to="/settings"
         class="nav-item"
@@ -304,6 +298,11 @@ onMounted(async () => {
 }
 
 .external-link {
+  width: 100%;
+  background: none;
+  border: none;
+  font-family: inherit;
+  text-align: left;
   cursor: pointer;
   position: relative;
 }
