@@ -2096,6 +2096,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
                 <DirectoryTree
                   :folder="ehrStore.directoryVersionPreview"
                   :depth="0"
+                  :compositions="ehrStore.selectedEhr?.compositions"
                   @open-item="openCompositionRef"
                 />
               </template>
@@ -2121,6 +2122,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
                 <DirectoryTree
                   :folder="ehrStore.directory"
                   :depth="0"
+                  :compositions="ehrStore.selectedEhr?.compositions"
                   @open-item="openCompositionRef"
                 />
               </template>
