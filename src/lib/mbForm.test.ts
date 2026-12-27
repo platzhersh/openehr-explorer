@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportMbForm, MbFormError } from "./mbForm";
+import { exportMbForm, keepRecordedContext, MbFormError } from "./mbForm";
 
 const field = (valid: boolean, label?: string, path?: string) => ({
   label,
@@ -37,5 +37,58 @@ describe("exportMbForm", () => {
 
   it("refuses a form that never loaded", () => {
     expect(() => exportMbForm({})).toThrow("did not load");
+  });
+});
+
+describe("context values (OEH-206)", () => {
+  const formWith = (elements: Record<string, { autocontext?: boolean }>) => {
+    const inner: { ctx?: unknown; mbElements: typeof elements } = { mbElements: elements };
+    return { shadowRoot: { querySelector: () => inner }, inner };
+  };
+
+  it("gives the time to the form before exporting", () => {
+    const { shadowRoot, inner } = formWith({});
+    let seen: unknown;
+    const form = {
+      shadowRoot,
+      export: () => {
+        seen = inner.ctx;
+        return {};
+      },
+    };
+    exportMbForm(form, { time: "2020-03-04T05:06:07.000Z" });
+    expect(seen).toEqual({ time: "2020-03-04T05:06:07.000Z" });
+  });
+
+  it("keeps recorded context values, but not the start time", () => {
+    const form = formWith({
+      "t/context/start_time": { autocontext: true },
+      "t/context/end_time": { autocontext: true },
+      "t/context/setting": { autocontext: true },
+      "t/obs/event:0/time": { autocontext: true },
+      "t/obs/event:0/date": {},
+    });
+    const exported = {
+      "t/context/start_time": "new",
+      "t/context/setting|code": "238",
+      "t/context/setting|value": "other care",
+      "t/obs/event:0/time": "new",
+      "t/obs/event:0/date": "edited",
+    };
+    const recorded = {
+      "t/context/start_time": "old",
+      "t/context/end_time": "old-end",
+      "t/context/setting|code": "225",
+      "t/obs/event:0/time": "old-event",
+      "t/obs/event:0/date": "recorded",
+      "t/obs/event:1/time": "deleted event",
+    };
+    expect(keepRecordedContext(form, exported, recorded)).toEqual({
+      "t/context/start_time": "new",
+      "t/context/end_time": "old-end",
+      "t/context/setting|code": "225",
+      "t/obs/event:0/time": "old-event",
+      "t/obs/event:0/date": "edited",
+    });
   });
 });

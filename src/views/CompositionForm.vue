@@ -14,7 +14,7 @@ import RefreshButton from "../components/RefreshButton.vue";
 import PlusIcon from "../components/PlusIcon.vue";
 import SearchableSelect, { type SearchableSelectOption } from "../components/SearchableSelect.vue";
 import { normalizeWebTemplate } from "../lib/webtemplate";
-import { exportMbForm, MbFormError } from "../lib/mbForm";
+import { exportMbForm, keepRecordedContext, MbFormError } from "../lib/mbForm";
 import { adaptForMedblocks, fromFormKey, toFormData } from "../lib/mbTemplate";
 import CompositionValidationResult from "../components/CompositionValidationResult.vue";
 import {
@@ -515,6 +515,22 @@ function transformMedblocksExport(rawData: Record<string, unknown>): Record<stri
   return formData;
 }
 
+// The instant in the Time field.
+function compositionIsoTime(): string {
+  return compositionTime.value
+    ? new Date(compositionTime.value).toISOString()
+    : new Date().toISOString();
+}
+
+// The form's data as a FLAT payload, without the ctx/* shortcuts.
+function readMbForm(isoTime: string): Record<string, unknown> {
+  let data = exportMbForm(mbFormRef.value, { time: isoTime });
+  if (isEditMode.value && originalEditState.value) {
+    data = keepRecordedContext(mbFormRef.value, data, originalEditState.value.flatData);
+  }
+  return transformMedblocksExport(data);
+}
+
 // Converts an absolute instant to the value format <input type="datetime-local">
 // expects: a timezone-naive "YYYY-MM-DDTHH:mm:ss.sss" string read as the
 // *local* timezone (the input's step="0.001" — see the template — is what
@@ -569,11 +585,8 @@ const previewData = computed<unknown>(() => {
   // Try to get live data from mb-auto-form if available
   if (mbFormRef.value) {
     try {
-      const formData = transformMedblocksExport(exportMbForm(mbFormRef.value));
-      const isoTime = compositionTime.value
-        ? new Date(compositionTime.value).toISOString()
-        : new Date().toISOString();
-      return withContextFields(formData, isoTime);
+      const isoTime = compositionIsoTime();
+      return withContextFields(readMbForm(isoTime), isoTime);
     } catch (e) {
       // Don't preview a payload that would not be sent.
       if (e instanceof MbFormError) return { error: e.message };
@@ -619,16 +632,14 @@ function validateSubmission(): string | null {
 // Reads the mb-auto-form's current data via its export() method. medblocks-ui
 // paths follow the pattern "template_short/archetype:0/path/to/field" and
 // need transforming to EHRBase FLAT format — see transformMedblocksExport.
-function exportFormData(): Record<string, unknown> {
+function exportFormData(isoTime: string): Record<string, unknown> {
   if (!mbFormRef.value) {
     console.error("mbFormRef is null");
     throw new Error("Form reference not available");
   }
   try {
-    const rawData = exportMbForm(mbFormRef.value);
-    console.log("Raw exported data:", rawData);
-    const formData = transformMedblocksExport(rawData);
-    console.log("Form data (transformed):", formData);
+    const formData = readMbForm(isoTime);
+    console.log("Form data:", formData);
     return formData;
   } catch (e) {
     console.error("Failed to export form data:", e);
@@ -708,12 +719,9 @@ async function submitCompositionPayload(
 // The FLAT payload for the form as it stands. Shared by validate and submit, so
 // what is validated is what would be saved.
 function buildSubmitPayload(): Record<string, unknown> {
-  const formData = exportFormData();
+  const isoTime = compositionIsoTime();
   // Build payload following EHRBase 2.x actual format
-  const isoTime = compositionTime.value
-    ? new Date(compositionTime.value).toISOString()
-    : new Date().toISOString();
-  return withContextFields(formData, isoTime);
+  return withContextFields(exportFormData(isoTime), isoTime);
 }
 
 async function handleSubmit() {
