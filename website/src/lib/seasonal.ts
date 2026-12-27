@@ -25,7 +25,8 @@ function seasonFor(date: Date): Season {
 function snow(): Effect {
   const flakes = Array.from({ length: 140 }, () => ({
     x: Math.random() * innerWidth,
-    y: Math.random() * innerHeight,
+    // Above the window, so the snow falls in from the top instead of appearing all at once.
+    y: -5 - Math.random() * innerHeight,
     r: 1 + Math.random() * 3,
     v: 0.5 + Math.random() * 1.5,
     p: Math.random() * Math.PI * 2,
@@ -168,6 +169,11 @@ export function startSeason() {
   const effect = season === "newyear" ? fireworks : snow;
   const label = season === "newyear" ? "Toggle fireworks" : "Toggle snowfall";
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  // Without motion the click does nothing, so those visitors only get the greeting.
+  const [greeting, invitation] =
+    season === "newyear"
+      ? ["Happy new year! 🎆", "Happy new year! Click for fireworks 🎆"]
+      : ["Merry Christmas! 🎄", "Merry Christmas! Click for snow ❄️"];
   let stop: (() => void) | null = null;
   let showTimer: number | undefined;
 
@@ -188,7 +194,7 @@ export function startSeason() {
     t.setAttribute("tabindex", "0");
     t.setAttribute("aria-label", label);
     t.setAttribute("aria-pressed", "false");
-    if (season === "newyear") t.dataset.tooltip = reducedMotion.matches ? "Happy new year! 🎆" : "Happy new year! Click for fireworks 🎆";
+    t.dataset.tooltip = reducedMotion.matches ? greeting : invitation;
     t.addEventListener("click", toggle);
     t.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
