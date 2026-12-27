@@ -1,10 +1,10 @@
 /**
  * Seasonal easter eggs on the landing page, based on the visitor's local date.
- * Click the hero logo to toggle the effect.
+ * In season, clicking the hero logo toggles the effect.
  *
  * - 31 December to 15 January: New Year. Party hat and fireworks, with a short show on page load.
  * - 1 to 30 December: Christmas. Santa hat and snowfall.
- * - Otherwise: snowfall only.
+ * - Otherwise: nothing, and the logo is not a button.
  */
 
 type Season = "newyear" | "xmas" | null;
@@ -159,7 +159,8 @@ function play(effect: Effect): () => void {
 
 export function startSeason() {
   const season = seasonFor(new Date());
-  if (season) document.documentElement.classList.add(season);
+  if (!season) return;
+  document.documentElement.classList.add(season);
 
   const toggles = document.querySelectorAll<HTMLElement>("[data-effect-toggle]");
   if (toggles.length === 0) return;
@@ -183,7 +184,10 @@ export function startSeason() {
   }
 
   toggles.forEach((t) => {
+    t.setAttribute("role", "button");
+    t.setAttribute("tabindex", "0");
     t.setAttribute("aria-label", label);
+    t.setAttribute("aria-pressed", "false");
     t.addEventListener("click", toggle);
     t.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {

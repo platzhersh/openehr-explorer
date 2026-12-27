@@ -159,7 +159,7 @@ const screenshots = [
 
   <main>
     <section class="hero">
-      <div class="hero-logo" data-effect-toggle role="button" tabindex="0" aria-label="Toggle snowfall" aria-pressed="false">
+      <div class="hero-logo" data-effect-toggle>
         <Logo size={80} />
         <svg class="santa-hat" viewBox="0 0 64 40" width="44" height="28" aria-hidden="true">
           <path d="M6 36 C10 10 30 2 50 12 C44 14 40 22 40 36 Z" fill="#e53935"></path>
@@ -280,6 +280,9 @@ const screenshots = [
     margin-bottom: 32px;
     position: relative;
     display: inline-block;
+  }
+  /* lib/seasonal.ts makes the logo a button, in season only. */
+  .hero-logo:global([role="button"]) {
     cursor: pointer;
   }
   .hero-logo:focus-visible {
