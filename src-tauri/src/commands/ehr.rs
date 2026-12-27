@@ -313,16 +313,18 @@ pub async fn get_ehr_detail(
     let is_queryable = status_bool("is_queryable");
 
     // Extract subject identity from EHR status
-    let subject_ref_id = |key: &str| {
+    let subject_str = |pointer: &str| {
         ehr_status
             .as_ref()?
-            .pointer("/subject/external_ref/id")?
-            .get(key)?
+            .pointer(pointer)?
             .as_str()
             .map(String::from)
     };
-    let subject_id = subject_ref_id("value");
-    let subject_namespace = subject_ref_id("scheme");
+    let subject_id = subject_str("/subject/external_ref/id/value");
+    let subject_namespace = resolve_subject_namespace(
+        subject_str("/subject/external_ref/namespace"),
+        subject_str("/subject/external_ref/id/scheme"),
+    );
 
     // Fetch compositions via AQL
     let aql = format!(
@@ -400,6 +402,37 @@ pub struct CreateEhrResponse {
     pub time_created: Option<String>,
 }
 
+/// What releases up to 0.16.0 wrote into `external_ref.namespace`, keeping
+/// the namespace the user typed only in `external_ref.id.scheme`.
+const LEGACY_SUBJECT_NAMESPACE: &str = "external";
+
+/// The subject namespace of an EHR: `external_ref.namespace`, except for
+/// subjects written by older releases, where it is the id's scheme.
+fn resolve_subject_namespace(namespace: Option<String>, scheme: Option<String>) -> Option<String> {
+    match namespace.as_deref() {
+        Some(LEGACY_SUBJECT_NAMESPACE) => scheme.or(namespace),
+        _ => namespace,
+    }
+}
+
+/// The EHR_STATUS `subject` for an external identity. CDRs look subjects up
+/// by `external_ref.namespace`, so that is where the namespace goes.
+fn build_subject_json(subject_id: &str, subject_namespace: &str) -> Value {
+    serde_json::json!({
+        "_type": "PARTY_SELF",
+        "external_ref": {
+            "_type": "PARTY_REF",
+            "id": {
+                "_type": "GENERIC_ID",
+                "value": subject_id,
+                "scheme": subject_namespace
+            },
+            "namespace": subject_namespace,
+            "type": "PERSON"
+        }
+    })
+}
+
 /// Builds the EHR_STATUS JSON object for an EHR creation request.
 ///
 /// `archetype_details` is technically mandatory on any LOCATABLE that is an
@@ -435,19 +468,7 @@ fn build_ehr_status_json(request: &CreateEhrRequest) -> serde_json::Value {
     if let (Some(subject_id), Some(subject_namespace)) =
         (&request.subject_id, &request.subject_namespace)
     {
-        ehr_status["subject"] = serde_json::json!({
-            "_type": "PARTY_SELF",
-            "external_ref": {
-                "_type": "PARTY_REF",
-                "id": {
-                    "_type": "GENERIC_ID",
-                    "value": subject_id,
-                    "scheme": subject_namespace
-                },
-                "namespace": "external",
-                "type": "PERSON"
-            }
-        });
+        ehr_status["subject"] = build_subject_json(subject_id, subject_namespace);
     }
 
     ehr_status
@@ -580,17 +601,7 @@ pub async fn update_ehr_status(
     if let (Some(subject_id), Some(subject_namespace)) =
         (request.subject_id, request.subject_namespace)
     {
-        updated_status["subject"] = serde_json::json!({
-            "_type": "PARTY_SELF",
-            "external_ref": {
-                "id": {
-                    "_type": "GENERIC_ID",
-                    "value": subject_id,
-                    "scheme": subject_namespace
-                },
-                "namespace": "external"
-            }
-        });
+        updated_status["subject"] = build_subject_json(&subject_id, &subject_namespace);
     }
 
     // PUT request with If-Match header
@@ -1385,7 +1396,8 @@ e/ehr_status/subject/external_ref/id/value AS subject_id, \
 e/ehr_status/subject/external_ref/namespace AS subject_namespace, \
 e/ehr_status/is_modifiable AS modifiable, \
 e/ehr_status/is_queryable AS queryable, \
-e/system_id/value AS system_id \
+e/system_id/value AS system_id, \
+e/ehr_status/subject/external_ref/id/scheme AS subject_scheme \
 FROM EHR e CONTAINS COMPOSITION c"
     } else {
         // Standard query without composition requirement
@@ -1397,7 +1409,8 @@ s/subject/external_ref/id/value AS subject_id, \
 s/subject/external_ref/namespace AS subject_namespace, \
 s/is_modifiable AS modifiable, \
 s/is_queryable AS queryable, \
-e/system_id/value AS system_id \
+e/system_id/value AS system_id, \
+s/subject/external_ref/id/scheme AS subject_scheme \
 FROM EHR e CONTAINS EHR_STATUS s"
     };
 
@@ -1432,10 +1445,12 @@ FROM EHR e CONTAINS EHR_STATUS s"
     }
 
     if let Some(ref ns) = criteria.subject_namespace {
+        let subject_ref = format!("{}/subject/external_ref", status_prefix);
+        let ns = escape_aql_string(ns);
+        // The second branch finds subjects written by older releases.
         predicates.push(format!(
-            "{}/subject/external_ref/namespace = '{}'",
-            status_prefix,
-            escape_aql_string(ns)
+            "({subject_ref}/namespace = '{ns}' OR ({subject_ref}/namespace = \
+             '{LEGACY_SUBJECT_NAMESPACE}' AND {subject_ref}/id/scheme = '{ns}'))"
         ));
     }
 
@@ -1592,7 +1607,10 @@ fn parse_ehr_search_rows(rows: &[Value]) -> Vec<EhrSearchResult> {
                 ehr_id: arr.first()?.as_str()?.to_string(),
                 time_created: arr.get(1).and_then(|v| v.as_str()).map(String::from),
                 subject_id: arr.get(2).and_then(|v| v.as_str()).map(String::from),
-                subject_namespace: arr.get(3).and_then(|v| v.as_str()).map(String::from),
+                subject_namespace: resolve_subject_namespace(
+                    arr.get(3).and_then(|v| v.as_str()).map(String::from),
+                    arr.get(7).and_then(|v| v.as_str()).map(String::from),
+                ),
                 is_modifiable: arr.get(4).and_then(|v| v.as_bool()),
                 is_queryable: arr.get(5).and_then(|v| v.as_bool()),
                 system_id: arr.get(6).and_then(|v| v.as_str()).map(String::from),
@@ -2595,6 +2613,17 @@ mod tests {
         let external_ref = &status["subject"]["external_ref"];
         assert_eq!(external_ref["id"]["value"], "Testtest");
         assert_eq!(external_ref["id"]["scheme"], "ch.ahv");
+        assert_eq!(external_ref["namespace"], "ch.ahv");
+    }
+
+    #[test]
+    fn subject_namespace_falls_back_to_scheme_only_for_legacy_subjects() {
+        let resolve = |ns: &str, scheme: &str| {
+            resolve_subject_namespace(Some(ns.to_string()), Some(scheme.to_string()))
+        };
+        assert_eq!(resolve("external", "ch.ahv").as_deref(), Some("ch.ahv"));
+        assert_eq!(resolve("patients", "ch.ahv").as_deref(), Some("patients"));
+        assert_eq!(resolve_subject_namespace(None, Some("x".to_string())), None);
     }
 
     // --- EHR_STATUS version fetch / at-time (OEH-47) ---
