@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SERVER_TYPE_LABELS } from "../lib/serverLabels";
+import ServerTypeBadge from "../components/ServerTypeBadge.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { requestNewComposition } from "../composables/useNewComposition";
 import { useRouter } from "vue-router";
@@ -199,10 +199,7 @@ watch(
 
           <dt>Type</dt>
           <dd>
-            {{
-              SERVER_TYPE_LABELS[serverStore.activeServer.server_type] ??
-              serverStore.activeServer.server_type
-            }}
+            <ServerTypeBadge :server-type="serverStore.activeServer.server_type" />
           </dd>
 
           <template v-if="serverStore.versionInfo[serverStore.activeServer.id]?.server_version">

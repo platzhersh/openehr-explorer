@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ServerTypeBadge from "../components/ServerTypeBadge.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { apiRoot, customApiPrefixLabel } from "../lib/apiPath";
@@ -24,7 +25,7 @@ import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
 import LockIcon from "../components/LockIcon.vue";
 import KeyIcon from "../components/KeyIcon.vue";
-import { AUTH_TYPE_LABELS, serverTypeLabel } from "../lib/serverLabels";
+import { AUTH_TYPE_LABELS } from "../lib/serverLabels";
 import PlugIcon from "../components/PlugIcon.vue";
 import CheckIcon from "../components/CheckIcon.vue";
 import StarIcon from "../components/StarIcon.vue";
@@ -344,7 +345,7 @@ async function openApiRoot(profile: ServerProfile) {
             <div class="profile-name">{{ profile.name }}</div>
             <div class="profile-url">{{ profile.base_url }}</div>
             <div class="profile-meta">
-              <span class="meta-item">{{ serverTypeLabel(profile.server_type) }}</span>
+              <ServerTypeBadge :server-type="profile.server_type" />
               <span class="meta-item" :data-tooltip="authTooltip(profile)">
                 <KeyIcon />
                 {{ AUTH_TYPE_LABELS[profile.auth_method.type] }}

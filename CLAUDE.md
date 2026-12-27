@@ -191,7 +191,7 @@ Every tooltip in the app comes from the single `<AppTooltip>` (see ADR-0040). **
 Use `src/components/EmptyState.vue` (see ADR-0044) and pick by cause: nothing created yet → title, one line on what you get, the create button; setup missing → the button that fixes it (`NoServerState.vue` for "no server"); search/filter without match → Clear button; nothing selected or nothing to report → `quiet`, no button. A failed load is an error (`.error-msg`/`DismissibleError` with Retry), never an empty state. One filled primary button per view. A server without data shows `FirstSteps.vue`.
 
 ### UI cleanup
-The `deslop-ui` skill applies, with one exception: the `SparkleIcon` on the server form's Auto-detect button is intentional and stays.
+The `deslop-ui` skill applies, with exceptions: the `SparkleIcon` on the server form's Auto-detect button is intentional and stays, and so are the vendor colours of `ServerTypeBadge`.
 
 ### Expand/collapse carets
 Never draw a caret with a text glyph (`▶ ▼ ▾`). Use `src/components/CaretIcon.vue` (`direction="right"` = collapsed, `"down"` = expanded; decorative, so the toggle must expose `aria-expanded`), or `src/components/CollapsibleSection.vue` for a whole disclosure section (`v-model:open`, optional `summary`). A test (`caret-glyphs.test.ts`) enforces this.
