@@ -60,6 +60,8 @@ const isEditMode = ref(false);
 // can't silently submit a blank/partial form over the real composition (see
 // loadCompositionForEdit).
 const editLoadFailed = ref(false);
+// medblocks-ui logs and swallows its own generation errors, leaving no fields.
+const formGenerationFailed = ref(false);
 const loading = ref(false);
 const error = ref<string | null>(null);
 // Errors from the last Create/Update, shown next to that button.
@@ -346,13 +348,18 @@ async function hydrateMbForm(attempt = 0) {
 
   const formEl = mbFormRef.value as any;
   const normalized = normalizeWebTemplate(templateStore.selectedWebTemplate);
+  formGenerationFailed.value = false;
   formEl.webTemplate = adaptForMedblocks(normalized);
   console.log("Web Template loaded (normalized):", normalized);
+  await formEl.updateComplete;
+  await settle();
+  if (hasNoFields(formEl)) {
+    formGenerationFailed.value = true;
+    templateStore.pendingExample = null;
+    return;
+  }
 
   if (isEditMode.value && Object.keys(flatData.value).length > 0) {
-    if (typeof formEl.updateComplete?.then === "function") {
-      await formEl.updateComplete;
-    }
     if (typeof formEl.import === "function") {
       importIntoForm(formEl, flatData.value);
     } else {
@@ -365,6 +372,11 @@ async function hydrateMbForm(attempt = 0) {
   const prefilled = await loadExample(formEl);
   if (!isEditMode.value) await startDrafts(formEl, prefilled);
   refreshPreview();
+}
+
+function hasNoFields(formEl: any): boolean {
+  const container = formEl.shadowRoot?.querySelector("#autoForm");
+  return container?.childElementCount === 0;
 }
 
 // import() and clear() rebuild the fields after a short delay.
@@ -747,6 +759,9 @@ function validateSubmission(): string | null {
   // loading (or failed to load), so a click during that window can never
   // fall through to the create path or overwrite the composition with
   // incomplete form data.
+  if (formGenerationFailed.value) {
+    return "The form for this template could not be generated, so nothing was sent";
+  }
   if (isEditMode.value && editLoadFailed.value) {
     return "Could not load the composition to edit — reload the page to try again";
   }
@@ -1100,7 +1115,12 @@ watch(
       <!-- medblocks-ui Form -->
       <div v-if="isReady" class="form-section">
         <h3>Composition Data</h3>
+        <div v-if="formGenerationFailed" class="error-banner" role="alert">
+          The form for this template could not be generated, so there are no fields to fill in.
+          Nothing has been changed on the server.
+        </div>
         <mb-auto-form
+          v-show="!formGenerationFailed"
           ref="mbFormRef"
           @mb-submit="handleMbSubmit"
           @input="handleFormEdited"
@@ -1133,7 +1153,13 @@ watch(
           v-if="canValidate"
           type="button"
           class="btn"
-          :disabled="!isReady || validating || loading || (isEditMode && editLoadFailed)"
+          :disabled="
+            !isReady ||
+            formGenerationFailed ||
+            validating ||
+            loading ||
+            (isEditMode && editLoadFailed)
+          "
           data-tooltip="Check this composition on the server without saving it"
           @click="handleValidate"
         >
@@ -1146,6 +1172,7 @@ watch(
             !selectedEhrId ||
             !composerName.trim() ||
             !isReady ||
+            formGenerationFailed ||
             loading ||
             (isEditMode && editLoadFailed)
           "

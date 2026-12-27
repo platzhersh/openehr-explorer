@@ -6,6 +6,7 @@ import { useSettingsStore } from "../stores/settings";
 import { useTourStore } from "../stores/tour";
 import { useAnalytics } from "../composables/useAnalytics";
 import CopyButton from "../components/CopyButton.vue";
+import InfoTip from "../components/InfoTip.vue";
 import EmptyState from "../components/EmptyState.vue";
 import NoServerState from "../components/NoServerState.vue";
 import TerminologySystemSelect from "../components/TerminologySystemSelect.vue";
@@ -411,14 +412,15 @@ function useConceptInLookup(concept: TerminologyConcept) {
         </button>
       </div>
 
-      <div class="tab-blurb">
-        <p>
-          <span class="operation-name">{{ activeTabInfo.operation }}</span> —
-          {{ activeTabInfo.blurb }}
-          <a :href="activeTabInfo.docUrl" target="_blank" rel="noopener" class="doc-link"
-            >FHIR spec ↗</a
-          >
-        </p>
+      <div class="tab-help">
+        <InfoTip
+          :label="activeTabInfo.operation"
+          :text="activeTabInfo.blurb"
+          data-testid="tab-help"
+        />
+        <a :href="activeTabInfo.docUrl" target="_blank" rel="noopener" class="doc-link"
+          >FHIR spec ↗</a
+        >
       </div>
 
       <!-- Describe a Code -->
@@ -711,18 +713,14 @@ function useConceptInLookup(concept: TerminologyConcept) {
   color: #fff;
 }
 
-.tab-blurb {
-  margin-bottom: 20px;
+.tab-help {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
   font-size: 12px;
-  color: var(--color-text-secondary);
-  line-height: 1.5;
-}
-.operation-name {
-  font-family: var(--font-mono);
-  color: var(--color-primary);
 }
 .doc-link {
-  margin-left: 4px;
   color: var(--color-primary);
   text-decoration: none;
   white-space: nowrap;

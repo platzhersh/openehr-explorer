@@ -333,7 +333,7 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
       headerChildren.push(h("span", { class: "node-label" }, highlightText(node.label)));
 
       if (node.rmType) {
-        headerChildren.push(h("span", { class: "badge rm-type" }, node.rmType));
+        headerChildren.push(h("span", { class: "rm-type" }, node.rmType));
       }
 
       if (node.terminologyBadge) {
@@ -474,6 +474,7 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
 }
 
 :deep(.rm-type) {
+  color: var(--color-text-muted);
   font-size: 10px;
 }
 :deep(.archetype-id) {
