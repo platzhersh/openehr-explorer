@@ -25,6 +25,7 @@ import { useTourStore } from "../stores/tour";
 import { TOURS } from "../lib/tours";
 import { useInspectorStore } from "../stores/inspector";
 import { useWhatsNewStore } from "../stores/whatsNew";
+import { newCompositionRequest } from "../composables/useNewComposition";
 import { useShortcutsDialog } from "../composables/useShortcutsDialog";
 import { contextCommands } from "../composables/usePaletteCommands";
 import { useSidebarCollapsed } from "../composables/useSidebarCollapsed";
@@ -176,7 +177,18 @@ watch(
   },
 );
 
-onMounted(() => input.value?.focus());
+// Set when a view opened the palette to create a composition in a given EHR.
+let composeEhrId: string | undefined;
+
+onMounted(() => {
+  input.value?.focus();
+  const request = newCompositionRequest.value;
+  const command = paletteCommands.find((c) => c.id === "composition:new");
+  if (!request || !command) return;
+  newCompositionRequest.value = null;
+  composeEhrId = request.ehrId;
+  void choose(command);
+});
 
 // The fixed command id only — never the typed value or the picked query/server.
 function trackRun(command: PaletteCommand) {
@@ -246,7 +258,12 @@ async function runChoice(command: PaletteCommand, choice: PaletteChoice) {
     return;
   }
   if (command.id === "composition:new") {
-    if (command.to) await router.push(command.to(choice.id));
+    if (composeEhrId) {
+      await router.push({
+        name: "compose-for-ehr",
+        params: { templateId: choice.id, ehrId: composeEhrId },
+      });
+    } else if (command.to) await router.push(command.to(choice.id));
     return;
   }
   const saved = queryStore.savedQueries.find((q) => q.id === choice.id);

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ServerTypeBadge from "../components/ServerTypeBadge.vue";
 import { computed, onMounted, ref, watch } from "vue";
+import { requestNewComposition } from "../composables/useNewComposition";
 import { useRouter } from "vue-router";
 import { useServerStore } from "../stores/server";
 import { useDashboardStore } from "../stores/dashboard";
@@ -11,6 +12,9 @@ import DatabaseIcon from "../components/DatabaseIcon.vue";
 import DismissibleError from "../components/DismissibleError.vue";
 import DocumentIcon from "../components/DocumentIcon.vue";
 import TemplateIcon from "../components/TemplateIcon.vue";
+import FirstSteps from "../components/FirstSteps.vue";
+import EhrCreateDialog from "../components/EhrCreateDialog.vue";
+import TemplateUploadModal from "../components/TemplateUploadModal.vue";
 
 const router = useRouter();
 const serverStore = useServerStore();
@@ -59,6 +63,20 @@ async function loadAll(serverId: string) {
     serverStore.fetchServerVersion(serverId),
   ]);
   if (!dashboardStore.error) lastUpdated.value = new Date();
+}
+
+const showCreateDialog = ref(false);
+const showUploadModal = ref(false);
+
+function handleEhrCreated() {
+  showCreateDialog.value = false;
+  void analytics.track("ehr_created", { outcome: "success" });
+  if (serverStore.activeServerId) void loadAll(serverStore.activeServerId);
+}
+
+function closeUploadModal() {
+  showUploadModal.value = false;
+  if (serverStore.activeServerId) void loadAll(serverStore.activeServerId);
 }
 
 async function refresh() {
@@ -136,6 +154,17 @@ watch(
         Failed to load counts: {{ dashboardStore.error }}
       </DismissibleError>
 
+      <FirstSteps
+        v-if="dashboardStore.counts && dashboardStore.counts.composition_count === 0"
+        class="dashboard-first-steps"
+        :server-name="serverStore.activeServer.name"
+        :ehr-count="dashboardStore.counts.ehr_count"
+        :template-count="dashboardStore.counts.template_count"
+        @create-ehr="showCreateDialog = true"
+        @upload-template="showUploadModal = true"
+        @new-composition="requestNewComposition()"
+      />
+
       <div class="stat-grid" data-tour="dashboard-stats">
         <router-link
           v-for="card in statCards"
@@ -197,10 +226,20 @@ watch(
         </dl>
       </router-link>
     </template>
+
+    <EhrCreateDialog
+      :open="showCreateDialog"
+      @close="showCreateDialog = false"
+      @created="handleEhrCreated"
+    />
+    <TemplateUploadModal :open="showUploadModal" @close="closeUploadModal" />
   </div>
 </template>
 
 <style scoped>
+.dashboard-first-steps {
+  margin-bottom: 24px;
+}
 .dashboard {
   padding: 24px;
 }

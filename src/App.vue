@@ -24,6 +24,7 @@ import UpdateNotification from "./components/UpdateNotification.vue";
 import AnalyticsConsentDialog from "./components/AnalyticsConsentDialog.vue";
 import CommandPaletteButton from "./components/CommandPaletteButton.vue";
 import CommandPalette from "./components/CommandPalette.vue";
+import { newCompositionRequest } from "./composables/useNewComposition";
 import DeepLinkDialog from "./components/DeepLinkDialog.vue";
 import HeardAboutDialog from "./components/HeardAboutDialog.vue";
 import ToursPreferenceDialog from "./components/ToursPreferenceDialog.vue";
@@ -59,6 +60,11 @@ function openPalette(source: "shortcut" | "sidebar") {
   // Which entry point only — never anything typed into the palette.
   void analytics.track("command_palette_opened", { source });
 }
+
+// A view asked for a new composition: the palette opens on its template picker.
+watch(newCompositionRequest, (request) => {
+  if (request) showPalette.value = true;
+});
 
 // App version, fetched once on launch — feeds both the What's New gate and
 // the modal's "dismiss up to this version" call.
@@ -559,7 +565,7 @@ watch(
 </template>
 
 <style>
-/* .btn, .badge, .input, .error-msg, .empty-state, etc. — a separate
+/* .btn, .badge, .input, .error-msg, etc. — a separate
    stylesheet (rather than inline here) so .storybook/preview.css can
    import the exact same file instead of duplicating it. */
 @import "./styles/tokens.css";

@@ -435,6 +435,10 @@ modals, tree and list arrow keys and the `?` shortcuts list per
 tooltip (`AppTooltip.vue`, `data-tooltip*` attributes) per
 [ADR-0040](../adr/ADR-0040-app-wide-tooltip.md).
 
+Empty views use one `EmptyState.vue`, chosen by why the view is empty; a server
+without data gets the `FirstSteps.vue` path on the Overview and EHR Browser
+([ADR-0044](../adr/ADR-0044-empty-states.md)).
+
 ### 8.9 Testing
 
 | Level | Tooling |

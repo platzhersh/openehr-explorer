@@ -28,6 +28,8 @@ import DeleteButton from "../components/DeleteButton.vue";
 import XmlViewer from "../components/XmlViewer.vue";
 import TemplateExampleTab from "../components/TemplateExampleTab.vue";
 import TemplateUploadModal from "../components/TemplateUploadModal.vue";
+import EmptyState from "../components/EmptyState.vue";
+import NoServerState from "../components/NoServerState.vue";
 import TerminologyDescribeModal from "../components/TerminologyDescribeModal.vue";
 import TemplateUploadZone from "../components/TemplateUploadZone.vue";
 import TemplateDeleteConfirmDialog from "../components/TemplateDeleteConfirmDialog.vue";
@@ -642,9 +644,14 @@ usePaletteCommands(() => {
         @apply="templateTags.applyFilter"
         @clear="templateTags.clearFilter"
       />
-      <p v-if="templateTags.matchingIds.value && filteredTemplates.length === 0" class="loading">
-        No templates match these filters.
-      </p>
+      <EmptyState
+        v-if="templateTags.matchingIds.value && filteredTemplates.length === 0"
+        title="No templates match these filters"
+      >
+        <template #actions>
+          <button type="button" class="btn" @click="templateTags.clearFilter">Clear filters</button>
+        </template>
+      </EmptyState>
 
       <div v-if="templateStore.loading && !selectedTemplateId" class="loading">Loading...</div>
       <DismissibleError v-else-if="templateStore.error" @dismiss="templateStore.error = null">
@@ -684,24 +691,29 @@ usePaletteCommands(() => {
         <!-- Inline drop zone for the empty-server case — with no templates
              to scroll past, this stays visible without needing the header
              button, which is the only entry point once the list fills up. -->
-        <div v-if="templateStore.templates.length === 0" class="empty-upload-state">
-          <p class="empty-upload-hint">No templates on this server yet.</p>
-          <TemplateUploadZone
-            :drag-over="inlineUpload.dragOver.value"
-            :uploading="inlineUpload.uploading.value"
-            :upload-status="inlineUpload.uploadStatus.value"
-            :upload-error="inlineUpload.uploadError.value"
-            :can-overwrite="inlineUpload.pendingOverwrite.value !== null"
-            :overwrite-template-id="inlineUpload.pendingTemplateId.value"
-            :overwrite-server-name="inlineUpload.pendingServerName.value"
-            @overwrite="inlineUpload.confirmOverwrite"
-            @cancel-overwrite="inlineUpload.cancelOverwrite"
-            @dragover="inlineUpload.dragOver.value = true"
-            @dragleave="inlineUpload.dragOver.value = false"
-            @drop="inlineUpload.handleDrop"
-            @choose-file="inlineUpload.handleFileSelect"
-          />
-        </div>
+        <EmptyState
+          v-if="templateStore.templates.length === 0 && serverStore.activeServerId"
+          title="No templates yet"
+          description="A template defines what a composition contains."
+        >
+          <template #extra>
+            <TemplateUploadZone
+              :drag-over="inlineUpload.dragOver.value"
+              :uploading="inlineUpload.uploading.value"
+              :upload-status="inlineUpload.uploadStatus.value"
+              :upload-error="inlineUpload.uploadError.value"
+              :can-overwrite="inlineUpload.pendingOverwrite.value !== null"
+              :overwrite-template-id="inlineUpload.pendingTemplateId.value"
+              :overwrite-server-name="inlineUpload.pendingServerName.value"
+              @overwrite="inlineUpload.confirmOverwrite"
+              @cancel-overwrite="inlineUpload.cancelOverwrite"
+              @dragover="inlineUpload.dragOver.value = true"
+              @dragleave="inlineUpload.dragOver.value = false"
+              @drop="inlineUpload.handleDrop"
+              @choose-file="inlineUpload.handleFileSelect"
+            />
+          </template>
+        </EmptyState>
       </div>
     </div>
 
@@ -1015,10 +1027,8 @@ usePaletteCommands(() => {
         />
       </template>
 
-      <div v-else class="empty-state">
-        <h3>Select a template</h3>
-        <p>Click on a template to view its structure and FLAT paths.</p>
-      </div>
+      <NoServerState v-else-if="!serverStore.activeServerId" purpose="to see its templates." />
+      <EmptyState v-else-if="templateStore.templates.length > 0" quiet title="Select a template" />
     </div>
 
     <TemplateUploadModal :open="showUploadModal" @close="showUploadModal = false" />
@@ -1489,17 +1499,6 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   font-size: 11px;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
-}
-
-.empty-upload-state {
-  padding: 0 16px 16px;
-}
-
-.empty-upload-hint {
-  margin: 16px 0 12px;
-  font-size: 13px;
-  color: var(--color-text-muted);
-  text-align: center;
 }
 
 .panel-header-actions {

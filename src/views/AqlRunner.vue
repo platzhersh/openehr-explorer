@@ -5,7 +5,12 @@ import { ref, computed, watch, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import { useServerStore } from "../stores/server";
-import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stores/query";
+import {
+  DEFAULT_AQL_QUERY,
+  useQueryStore,
+  type SavedQuery,
+  type StoredQuerySummary,
+} from "../stores/query";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
 import { usePaletteCommands } from "../composables/usePaletteCommands";
@@ -28,6 +33,8 @@ import type { AqlPathEntry } from "../lib/aql/aqlPathIndex";
 import DismissibleError from "../components/DismissibleError.vue";
 import CopyButton from "../components/CopyButton.vue";
 import DownloadToast from "../components/DownloadToast.vue";
+import EmptyState from "../components/EmptyState.vue";
+import NoServerState from "../components/NoServerState.vue";
 import DownloadIcon from "../components/DownloadIcon.vue";
 import { useFileDownload } from "../composables/useFileDownload";
 
@@ -263,6 +270,10 @@ async function saveCurrentQuery() {
   void analytics.track("aql_query_saved");
 }
 
+function loadExampleQuery() {
+  queryText.value = DEFAULT_AQL_QUERY;
+}
+
 function loadQuery(query: SavedQuery) {
   queryText.value = query.query;
   void analytics.track("aql_query_loaded");
@@ -491,21 +502,37 @@ usePaletteCommands(() => [
               />
             </div>
           </div>
-          <div v-if="queryStore.savedQueries.length === 0" class="empty-state">
-            <p>No saved queries yet.</p>
-          </div>
+          <EmptyState
+            v-if="queryStore.savedQueries.length === 0"
+            title="No saved queries yet"
+            description="Saved queries stay on this computer."
+          >
+            <template #actions>
+              <button
+                v-if="queryText.trim()"
+                type="button"
+                class="btn btn-sm"
+                @click="showSaveDialog = true"
+              >
+                Save current query
+              </button>
+              <button v-else type="button" class="btn btn-sm" @click="loadExampleQuery">
+                Load example query
+              </button>
+            </template>
+          </EmptyState>
         </div>
 
         <div class="panel-header" data-tour="aql-stored-queries">
           <h3>Stored Queries <span class="panel-header-qualifier">(server)</span></h3>
         </div>
         <div ref="storedListEl" v-list-keyboard class="saved-list" @scroll="onStoredScroll">
-          <div v-if="queryStore.storedQueriesLoading" class="empty-state">
-            <p>Loading…</p>
-          </div>
-          <div v-else-if="queryStore.storedQueriesError" class="empty-state">
-            <p>Not available on this server.</p>
-          </div>
+          <EmptyState v-if="queryStore.storedQueriesLoading" quiet title="Loading…" />
+          <EmptyState
+            v-else-if="queryStore.storedQueriesError"
+            quiet
+            title="Not available on this server."
+          />
           <template v-else>
             <div
               class="saved-list-inner"
@@ -536,9 +563,11 @@ usePaletteCommands(() => [
                 </button>
               </div>
             </div>
-            <div v-if="queryStore.storedQueries.length === 0" class="empty-state">
-              <p>No stored queries on this server.</p>
-            </div>
+            <EmptyState
+              v-if="queryStore.storedQueries.length === 0"
+              quiet
+              title="No stored queries on this server."
+            />
           </template>
         </div>
       </div>
@@ -755,10 +784,21 @@ usePaletteCommands(() => [
             </div>
           </div>
 
-          <div v-else class="empty-state">
-            <h3>Run a query</h3>
-            <p>Write an AQL query above and press {{ runShortcut }} to execute.</p>
-          </div>
+          <NoServerState v-else-if="!serverStore.activeServerId" purpose="to run queries on it." />
+          <EmptyState
+            v-else
+            title="No results yet"
+            :description="`Run the query to see its rows here (${runShortcut}).`"
+          >
+            <template #actions>
+              <button v-if="queryText.trim()" type="button" class="btn" @click="runQuery">
+                Run query
+              </button>
+              <button v-else type="button" class="btn" @click="loadExampleQuery">
+                Load example query
+              </button>
+            </template>
+          </EmptyState>
         </div>
       </div>
     </div>

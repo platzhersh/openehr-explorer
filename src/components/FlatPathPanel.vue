@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from "./EmptyState.vue";
 import { ref, computed } from "vue";
 import CopyButton from "./CopyButton.vue";
 
@@ -52,9 +53,7 @@ const filteredPaths = computed(() => {
         </div>
       </div>
 
-      <div v-if="filteredPaths.length === 0" class="empty-state">
-        <p>No paths available.</p>
-      </div>
+      <EmptyState v-if="filteredPaths.length === 0" quiet title="No paths available." />
     </div>
   </div>
 </template>

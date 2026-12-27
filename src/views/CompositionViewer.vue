@@ -8,6 +8,7 @@ import { useAnalytics } from "../composables/useAnalytics";
 import type { PaletteCommand } from "../lib/commandPalette";
 import { usePaletteCommands } from "../composables/usePaletteCommands";
 import CompositionTree from "../components/CompositionTree.vue";
+import EmptyState from "../components/EmptyState.vue";
 import FlatPathPanel from "../components/FlatPathPanel.vue";
 import { aqlPathsForFlatPaths } from "../lib/aql/aqlPathIndex";
 import { precedingVersionUid } from "../lib/versionUid";
@@ -632,9 +633,11 @@ useFocusTrap(dialogOverlayEl);
         <div v-if="activeTab === 'versions'" class="versions-view">
           <div v-if="versionsLoading" class="loading">Loading version history...</div>
           <div v-else-if="versionsError" class="error-msg">{{ versionsError }}</div>
-          <div v-else-if="versions.length === 0" class="empty-versions">
-            No version history available for this composition.
-          </div>
+          <EmptyState
+            v-else-if="versions.length === 0"
+            quiet
+            title="This composition has no version history."
+          />
           <template v-else>
             <div v-if="contributionLookupError" class="contribution-lookup-error">
               {{ contributionLookupError }}
@@ -828,11 +831,6 @@ useFocusTrap(dialogOverlayEl);
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.empty-versions {
-  padding: 16px 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
 }
 .contribution-lookup-error {
   padding: 8px 12px;
