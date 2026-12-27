@@ -3,7 +3,6 @@ import { computed, ref } from "vue";
 import { resolveNodeLabel } from "../lib/webtemplate";
 import CaretIcon from "./CaretIcon.vue";
 import { useTreeKeyboard } from "../composables/useTreeKeyboard";
-import { readableTimestamp } from "../lib/timestamps";
 
 interface Props {
   data: Record<string, unknown>;
@@ -176,6 +175,7 @@ function filterTreeNode(node: TreeNode, query: string): FilteredTreeNode | null 
     (node.rmType && node.rmType.toLowerCase().includes(lowerQuery)) ||
     (node.archetypeId && node.archetypeId.toLowerCase().includes(lowerQuery)) ||
     (node.value && String(node.value).toLowerCase().includes(lowerQuery)) ||
+    readableValue(node)?.toLowerCase().includes(lowerQuery) ||
     node.path.toLowerCase().includes(lowerQuery);
 
   const filteredChildren = node.children
@@ -223,8 +223,15 @@ const filteredTree = computed(() => {
 </template>
 
 <script lang="ts">
+import { readableTimestamp } from "../lib/timestamps";
 import { defineComponent, h, ref as vueRef, type PropType, type VNode } from "vue";
 import { lookupCode as lookupCodeFn } from "../lib/terminology";
+
+/** The displayed form of a date or date-time node, `null` for other nodes. */
+function readableValue(node: { rmType: string | null; value: unknown }): string | null {
+  if (node.rmType !== "DV_DATE_TIME" && node.rmType !== "DV_DATE") return null;
+  return readableTimestamp(String(node.value), { seconds: true });
+}
 
 interface TreeNodeType {
   key: string;
@@ -364,13 +371,14 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
           );
         } else {
           const raw = String(node.value);
-          const readable =
-            node.rmType === "DV_DATE_TIME" || node.rmType === "DV_DATE"
-              ? readableTimestamp(raw, { seconds: true })
-              : null;
+          const readable = readableValue(node);
           headerChildren.push(
             readable
-              ? h("time", { class: "node-value", datetime: raw, "data-tooltip": raw }, readable)
+              ? h(
+                  "time",
+                  { class: "node-value", tabindex: 0, datetime: raw, "data-tooltip": raw },
+                  readable,
+                )
               : h("span", { class: "node-value" }, raw),
           );
         }

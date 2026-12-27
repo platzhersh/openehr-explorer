@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { showTooltipNow } from "../lib/tooltipControl";
+
 /**
  * InfoTip — a "?" button whose tooltip holds an explanation that doesn't need
  * to sit on the page. The tooltip itself is AppTooltip's (ADR-0040).
@@ -18,6 +20,7 @@ defineProps<{
     :aria-label="label"
     :data-tooltip="label"
     :data-tooltip-desc="text"
+    @click="showTooltipNow($event.currentTarget as HTMLElement)"
   >
     ?
   </button>

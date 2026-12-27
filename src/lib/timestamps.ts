@@ -1,10 +1,17 @@
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
+/** False for a `YYYY-MM-DD` such as 30 February, which `Date` would silently
+ *  roll over into the next month. */
+function isCalendarDay(day: string): boolean {
+  const date = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+}
+
 /** Parses a full ISO 8601 date-time; `null` for anything else (including
  *  openEHR partial dates), which callers then show unchanged. */
 function parseDateTime(value: string): Date | null {
-  if (!DATE_TIME.test(value)) return null;
+  if (!DATE_TIME.test(value) || !isCalendarDay(value.slice(0, 10))) return null;
   // Engines only guarantee millisecond precision and a `+hh:mm` offset.
   const normalized = value
     .replace(/\[[^[\]]*\]$/, "")
@@ -21,8 +28,8 @@ export function readableTimestamp(
   { seconds = false, locale }: { seconds?: boolean; locale?: string } = {},
 ): string | null {
   if (DATE_ONLY.test(value)) {
+    if (!isCalendarDay(value)) return null;
     const date = new Date(`${value}T00:00:00Z`);
-    if (Number.isNaN(date.getTime())) return null;
     // A date has no time zone; formatting in UTC keeps the day from shifting.
     return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(date);
   }

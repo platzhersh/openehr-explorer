@@ -25,7 +25,15 @@ describe("readableTimestamp", () => {
   });
 
   it("leaves partial and unknown values alone", () => {
-    for (const value of ["2026-03", "2026", "yesterday", "", "2026-13-45T99:99:00Z"]) {
+    for (const value of [
+      "2026-03",
+      "2026",
+      "yesterday",
+      "",
+      "2026-13-45T99:99:00Z",
+      "2026-02-30",
+      "2026-02-30T10:00:00Z",
+    ]) {
       expect(readableTimestamp(value)).toBeNull();
     }
   });

@@ -291,7 +291,9 @@ function validateBaseUrl(url: string): boolean {
 
 async function revealError(selector: string) {
   await nextTick();
-  dialogOverlayEl.value?.querySelector(selector)?.scrollIntoView({ block: "nearest" });
+  const message = dialogOverlayEl.value?.querySelector(selector);
+  // The whole field, so the input comes into view along with its message.
+  (message?.closest(".form-group") ?? message)?.scrollIntoView({ block: "nearest" });
 }
 
 async function save() {

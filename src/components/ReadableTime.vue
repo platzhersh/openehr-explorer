@@ -12,6 +12,7 @@ const readable = computed(() => readableTimestamp(props.value, { seconds: props.
 </script>
 
 <template>
-  <time v-if="readable" :datetime="value" :data-tooltip="value">{{ readable }}</time>
+  <!-- Focusable so the full value is reachable from the keyboard too. -->
+  <time v-if="readable" tabindex="0" :datetime="value" :data-tooltip="value">{{ readable }}</time>
   <span v-else>{{ value }}</span>
 </template>
