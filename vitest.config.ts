@@ -11,13 +11,16 @@ export default defineConfig({
     projects: [
       {
         // Fast unit tests (default `npm run test`).
+        // website/tsconfig.json extends a package that only website/ installs, so don't
+        // look up tsconfig files when transforming: tests must run with root deps alone.
+        oxc: { tsconfig: false },
         test: {
           name: "unit",
           environment: "node",
           // contrast.test.ts reads src/styles/{tokens,medblocks-overrides}.css as text; by default
           // Vitest stubs CSS imports to an empty string.
           css: { include: [/tokens\.css/, /medblocks-overrides\.css/] },
-          include: ["src/**/*.test.ts"],
+          include: ["src/**/*.test.ts", "website/src/**/*.test.ts"],
         },
       },
       {
@@ -45,7 +48,6 @@ export default defineConfig({
             }),
             instances: [{ browser: "chromium" }],
           },
-          setupFiles: [".storybook/vitest.setup.ts"],
         },
       },
     ],

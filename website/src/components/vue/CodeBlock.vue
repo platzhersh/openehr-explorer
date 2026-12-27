@@ -13,7 +13,9 @@ import { ref } from "vue";
 
 type Segment = { comment: string } | { cmd: string };
 
-const props = defineProps<{ segments: Segment[] }>();
+// `segments` renders shell commands with a "$ " prompt; `code` renders anything
+// else (AQL, JSON) as written.
+const props = defineProps<{ segments?: Segment[]; code?: string }>();
 
 // Groups (comment + its command lines) are joined with a blank line;
 // lines within a group are adjacent. Matches the exact `data-copy`
@@ -59,7 +61,7 @@ function copyToClipboard(text: string): Promise<void> {
 }
 
 function handleCopy() {
-  copyToClipboard(buildCopyText(props.segments))
+  copyToClipboard(props.code ?? buildCopyText(props.segments ?? []))
     .then(() => {
       copied.value = true;
       clearTimeout(copyTimer);
@@ -78,6 +80,7 @@ function handleCopy() {
 
 <template>
   <div class="code-block">
+    <span v-if="code !== undefined" class="code-plain">{{ code }}</span>
     <template v-for="(seg, i) in segments" :key="i">
       <span v-if="'comment' in seg" class="code-comment">{{ seg.comment }}</span>
       <span v-else class="code-line">{{ seg.cmd }}</span>
@@ -107,6 +110,12 @@ function handleCopy() {
   color: var(--primary);
   overflow-x: auto;
   line-height: 1.6;
+}
+
+.code-plain {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .code-line {

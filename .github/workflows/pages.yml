@@ -42,7 +42,15 @@ jobs:
           cache-dependency-path: website/package-lock.json
 
       - run: npm ci --ignore-scripts
+      # Repository variables (ADR-0041). Without them the site builds and tracks nothing.
       - run: npm run build
+        env:
+          PUBLIC_MATOMO_HOST: ${{ vars.MATOMO_HOST }}
+          PUBLIC_MATOMO_SITE_ID: ${{ vars.MATOMO_SITE_ID }}
+
+      - name: Warn if analytics is not configured
+        if: github.ref == 'refs/heads/main' && (vars.MATOMO_HOST == '' || vars.MATOMO_SITE_ID == '')
+        run: echo "::warning::MATOMO_HOST or MATOMO_SITE_ID is not set; the deployed site tracks nothing."
 
       # Browser-only demo with sample data, served at /try (OEH-182, ADR-0036).
       # Built from the app's own sources with VITE_TARGET=web; static files only.

@@ -58,7 +58,7 @@ The top quality goals, in priority order (details and scenarios in [section 10](
 
 | # | Goal | Motivation |
 |---|---|---|
-| 1 | **Security & privacy** | Tool is used near clinical data; credentials must never leak, analytics must be opt-in |
+| 1 | **Security & privacy** | Tool is used near clinical data; credentials must never leak, app analytics must be opt-in |
 | 2 | **Interoperability** | Must work across CDR vendors whose REST APIs deviate from the openEHR spec |
 | 3 | **Transparency / debuggability** | The product's value is showing exactly what goes over the wire |
 | 4 | **Usability** | Fast, keyboard-friendly, native-feeling desktop UX; large datasets stay responsive |
@@ -125,6 +125,7 @@ flowchart LR
     App -->|update check| GH
     App -.->|opt-in usage events| Apt
     User -->|download, read docs| Site
+    Site -->|page views, install clicks| Matomo[Matomo Cloud<br/>website analytics]
     Site -->|links to| GH
 ```
 
@@ -135,6 +136,7 @@ flowchart LR
 | **GitHub Releases** | Serves `latest.json` updater manifest and signed installers |
 | **Aptabase** | Receives anonymous, opt-in usage events (no PII) — [ADR-0018](../adr/ADR-0018-aptabase-opt-in-usage-analytics.md) |
 | **Website** | Separate Astro + Vue static site, deployed via GitHub Pages — [ADR-0024](../adr/ADR-0024-astro-vue-marketing-site.md) |
+| **Matomo Cloud** | Receives the website's page views and install clicks; no cookies, no shared link content — [ADR-0041](../adr/ADR-0041-matomo-website-analytics.md) |
 
 ### 3.2 Technical Context
 
@@ -204,8 +206,8 @@ flowchart TB
 |---|---|
 | **Frontend (webview)** | Presentation, navigation, client state; no direct CDR access |
 | **Rust core** | CDR communication, persistence, secrets, native integration, instrumentation |
-| **Web demo** (`VITE_TARGET=web`) | The same Vue app built for the browser and served at `/try`; `src/lib/demo-ipc.ts` replaces the Tauri backend with the synthetic dataset in `src/lib/demo-fixtures.ts`, shared with Storybook ([ADR-0041](../adr/ADR-0041-browser-only-web-demo.md)) |
-| **Website** (`website/`) | Static marketing + documentation site; shares the Storybook bundle ([ADR-0026](../adr/ADR-0026-shared-storybook-app-and-website.md)); not part of the shipped app |
+| **Web demo** (`VITE_TARGET=web`) | The same Vue app built for the browser and served at `/try`; `src/lib/demo-ipc.ts` replaces the Tauri backend with the synthetic dataset in `src/lib/demo-fixtures.ts`, shared with Storybook ([ADR-0044](../adr/ADR-0044-browser-only-web-demo.md)) |
+| **Website** (`website/`) | Static marketing + documentation site, with Markdown guides, sitemap and RSS generated at build ([ADR-0043](../adr/ADR-0043-website-guides.md)); shares the Storybook bundle ([ADR-0026](../adr/ADR-0026-shared-storybook-app-and-website.md)); not part of the shipped app |
 | **CI/CD & packaging** (`.github/workflows`, `packaging/`, `scripts/`) | Build, sign, publish, and update-manifest pipelines |
 
 ### 5.2 Level 2 — Rust Core
@@ -382,7 +384,7 @@ Details: [`RELEASING.md`](../../RELEASING.md).
 - **CSP + SRI:** CSP in `tauri.conf.json` limits script/style sources; CDN assets pinned with SRI ([ADR-0016](../adr/ADR-0016-csp-and-subresource-integrity.md)). `connect-src` permits arbitrary `http(s)` because users add arbitrary CDR URLs. CDR traffic is made from Rust, but the broad directive leaves a residual risk that compromised webview code could send requests to arbitrary destinations (see R3).
 - **Deep links:** `openehr-explorer://` links are parsed against a whitelist, never carry credentials, and apply only after the user confirms ([ADR-0036](../adr/ADR-0036-deep-link-url-scheme.md)). Shared query links keep their payload in the URL fragment and carry the query text only ([ADR-0037](../adr/ADR-0037-shareable-query-links.md)).
 - **Supply chain:** pinned dependencies + committed lockfiles, signed updater artifacts, code-signed Windows installer.
-- **Privacy:** analytics and crash reporting are opt-in, contain no PII ([ADR-0018](../adr/ADR-0018-aptabase-opt-in-usage-analytics.md)).
+- **Privacy:** the app's analytics and crash reporting are opt-in, contain no PII ([ADR-0018](../adr/ADR-0018-aptabase-opt-in-usage-analytics.md)). The website's cookieless analytics are opt-out ([ADR-0041](../adr/ADR-0041-matomo-website-analytics.md)).
 
 ### 8.2 Observability: Request Inspector
 
@@ -459,7 +461,7 @@ All decisions live in [`docs/adr/`](../adr/). Grouped by concern:
 | Governance | 0001 PRD/ADR docs, 0007 pinned versions |
 | Frontend structure | 0002 medblocks-ui forms, 0003 dialog pattern for CRUD, 0004 store per domain, 0008 CDN medblocks-ui, 0012 CodeMirror AQL editor, 0021 JSON viewer (`ADR-0021-harmonized-json-viewer-component`), 0022 XML viewer, 0023 virtualized lists, 0025 codeblock copy |
 | Backend / integration | 0005 error handling, 0006 end-to-end types, 0009 Location-header parsing, 0010 AQL-based listing, 0011 request instrumentation, 0013 OPT term-binding normalisation, 0020 contribution audit trail, 0027 EHR attribute AQL limits, 0030 vendor-specific API handling |
-| Security & privacy | 0014 XSS hardening, 0015 credential storage, 0016 CSP + SRI, 0018 opt-in analytics |
+| Security & privacy | 0014 XSS hardening, 0015 credential storage, 0016 CSP + SRI, 0018 opt-in analytics, 0041 website analytics |
 | Delivery | 0017 Tauri updater, 0019 VirusTotal, 0029 SignPath signing (rejected), 0033 Certum SimplySign signing, 0034 macOS Developer ID signing and notarization |
 | Quality tooling | 0021 Storybook (`ADR-0021-storybook-for-component-development`), 0028 contrast gate |
 | Website | 0024 Astro + Vue site, 0026 shared Storybook/website |

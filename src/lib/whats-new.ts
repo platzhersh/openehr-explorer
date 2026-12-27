@@ -27,6 +27,27 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.15.1",
+    date: "2026-12-19",
+    highlights: [
+      {
+        title: "Keyboard navigation",
+        description:
+          "A clear focus ring, a skip-to-content link and arrow-key navigation in trees and lists let you work without a mouse. Dialogs keep focus inside them.",
+      },
+      {
+        title: "Shortcuts list",
+        description:
+          "Press ? at any time to see every keyboard shortcut, or open the list from the command palette.",
+      },
+      {
+        title: "Consistent tooltips",
+        description:
+          "Tooltips now look and behave the same everywhere: they appear after a short delay, stay inside the window and show the shortcut where there is one.",
+      },
+    ],
+  },
+  {
     version: "0.15.0",
     date: "2026-12-14",
     highlights: [
