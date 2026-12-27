@@ -94,6 +94,12 @@ const originalEditState = ref<{
 
 const feedbackRef = ref<HTMLElement | null>(null);
 
+// Results render at the end of the form, which may be far from the action bar.
+async function revealFeedback() {
+  await nextTick();
+  feedbackRef.value?.scrollIntoView({ block: "nearest" });
+}
+
 // medblocks-ui comes from a CDN (ADR-0008); without it <mb-auto-form> stays empty.
 const formLibraryMissing = !window.customElements?.get("mb-auto-form");
 function reloadApp() {
@@ -587,7 +593,10 @@ async function handleValidate() {
       validationFailure.value = e instanceof MbFormError ? e.message : String(e);
     }
   } finally {
-    if (run === validationRun) validating.value = false;
+    if (run === validationRun) {
+      validating.value = false;
+      void revealFeedback();
+    }
   }
 }
 
@@ -929,8 +938,7 @@ async function handleSubmit() {
   } finally {
     loading.value = false;
     console.log("handleSubmit completed");
-    await nextTick();
-    feedbackRef.value?.scrollIntoView({ block: "nearest" });
+    await revealFeedback();
   }
 }
 
@@ -1033,115 +1041,142 @@ watch(
 
 <template>
   <div class="composition-form">
-    <div class="form-container">
-      <div class="form-header">
-        <h1>{{ isEditMode ? "Edit" : "New" }} Composition</h1>
-        <div class="header-actions">
-          <button class="btn btn-sm" @click="showPreview = !showPreview">
-            {{ showPreview ? "Hide" : "Show" }} FLAT Preview
-          </button>
-          <button class="btn btn-sm" @click="requestReset">Reset</button>
+    <div class="form-column">
+      <div class="form-container">
+        <div class="form-header">
+          <h1>{{ isEditMode ? "Edit" : "New" }} Composition</h1>
+          <div class="header-actions">
+            <button class="btn btn-sm" @click="showPreview = !showPreview">
+              {{ showPreview ? "Hide" : "Show" }} FLAT Preview
+            </button>
+            <button class="btn btn-sm" @click="requestReset">Reset</button>
+          </div>
         </div>
-      </div>
 
-      <div v-if="error" class="error-banner">{{ error }}</div>
-      <output v-if="draftRestored" class="draft-notice">
-        Restored your unsaved draft.
-        <button type="button" class="btn btn-sm" @click="requestReset">Discard draft</button>
-      </output>
+        <div v-if="error" class="error-banner">{{ error }}</div>
+        <output v-if="draftRestored" class="draft-notice">
+          Restored your unsaved draft.
+          <button type="button" class="btn btn-sm" @click="requestReset">Discard draft</button>
+        </output>
 
-      <!-- EHR Selector -->
-      <div class="form-section">
-        <h3>EHR</h3>
-        <div class="ehr-selector">
-          <SearchableSelect
-            class="ehr-select"
-            aria-label="Select EHR"
-            :options="ehrOptions"
-            :model-value="selectedEhrId || null"
-            :disabled="isEditMode"
-            placeholder="Select an EHR"
-            search-placeholder="Search EHRs..."
-            @update:model-value="(id) => (selectedEhrId = id ?? '')"
+        <!-- EHR Selector -->
+        <div class="form-section">
+          <h3>EHR</h3>
+          <div class="ehr-selector">
+            <SearchableSelect
+              class="ehr-select"
+              aria-label="Select EHR"
+              :options="ehrOptions"
+              :model-value="selectedEhrId || null"
+              :disabled="isEditMode"
+              placeholder="Select an EHR"
+              search-placeholder="Search EHRs..."
+              @update:model-value="(id) => (selectedEhrId = id ?? '')"
+            />
+            <button v-if="!isEditMode" class="btn" @click="showEhrDialog = true">
+              <PlusIcon />
+              Create New EHR
+            </button>
+          </div>
+        </div>
+
+        <!-- Context Fields -->
+        <div class="form-section">
+          <h3>Context</h3>
+          <div class="context-grid">
+            <div class="form-field">
+              <label>Composer Name *</label>
+              <input
+                v-model="composerName"
+                type="text"
+                class="input"
+                placeholder="e.g., Dr. Smith"
+                required
+              />
+            </div>
+            <div class="form-field">
+              <label>Language</label>
+              <select v-model="language" class="input">
+                <option value="en">English</option>
+                <option value="de">German</option>
+                <option value="fr">French</option>
+                <option value="es">Spanish</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label>Territory</label>
+              <input v-model="territory" type="text" class="input" placeholder="e.g., US, GB, DE" />
+            </div>
+            <div class="form-field">
+              <label for="composition-time">Time</label>
+              <input
+                id="composition-time"
+                v-model="compositionTime"
+                type="datetime-local"
+                :step="timeStep"
+                class="input"
+                @input="timeEdited = true"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- medblocks-ui Form -->
+        <div v-if="isReady" class="form-section">
+          <h3>Composition Data</h3>
+          <div v-if="formGenerationFailed" class="error-banner" role="alert">
+            The form for this template could not be generated, so there are no fields to fill in.
+            Nothing has been changed on the server.
+          </div>
+          <mb-auto-form
+            v-show="!formGenerationFailed"
+            ref="mbFormRef"
+            @mb-submit="handleMbSubmit"
+            @input="handleFormEdited"
+            @mb-input="handleFormEdited"
+            @sl-change="handleFormEdited"
+            @sl-change.capture="cycleBoolean"
+            @click="scheduleSync"
+            @mb-connect="clearValidation"
           />
-          <button v-if="!isEditMode" class="btn" @click="showEhrDialog = true">
-            <PlusIcon />
-            Create New EHR
-          </button>
         </div>
-      </div>
 
-      <!-- Context Fields -->
-      <div class="form-section">
-        <h3>Context</h3>
-        <div class="context-grid">
-          <div class="form-field">
-            <label>Composer Name *</label>
-            <input
-              v-model="composerName"
-              type="text"
-              class="input"
-              placeholder="e.g., Dr. Smith"
-              required
-            />
+        <div v-else-if="formLibraryMissing" class="error-banner library-missing" role="alert">
+          The form fields could not be loaded from unpkg.com. Check your internet connection.
+          <button type="button" class="btn btn-sm" @click="reloadApp">Reload</button>
+        </div>
+
+        <div v-else class="loading">
+          <p v-if="!serverStore.activeServerId">No server selected</p>
+          <p v-else-if="!templateStore.selectedWebTemplate">Loading template...</p>
+          <p v-else-if="!selectedEhrId">Please select an EHR above</p>
+          <p v-else>Initializing form...</p>
+        </div>
+
+        <div ref="feedbackRef">
+          <div v-if="submitError" class="error-banner submit-feedback" role="alert">
+            {{ submitError }}
           </div>
-          <div class="form-field">
-            <label>Language</label>
-            <select v-model="language" class="input">
-              <option value="en">English</option>
-              <option value="de">German</option>
-              <option value="fr">French</option>
-              <option value="es">Spanish</option>
-            </select>
-          </div>
-          <div class="form-field">
-            <label>Territory</label>
-            <input v-model="territory" type="text" class="input" placeholder="e.g., US, GB, DE" />
-          </div>
-          <div class="form-field">
-            <label for="composition-time">Time</label>
-            <input
-              id="composition-time"
-              v-model="compositionTime"
-              type="datetime-local"
-              :step="timeStep"
-              class="input"
-              @input="timeEdited = true"
-            />
+          <output v-if="success" class="success-banner submit-feedback">
+            {{ success }}
+          </output>
+          <CompositionValidationResult v-if="validationResult" :result="validationResult" />
+          <div v-if="validationFailure" class="error-banner validation-failure" role="alert">
+            {{ validationFailure }}
           </div>
         </div>
-      </div>
 
-      <!-- medblocks-ui Form -->
-      <div v-if="isReady" class="form-section">
-        <h3>Composition Data</h3>
-        <div v-if="formGenerationFailed" class="error-banner" role="alert">
-          The form for this template could not be generated, so there are no fields to fill in.
-          Nothing has been changed on the server.
+        <!-- Request/Response Details -->
+        <div v-if="requestSummaryLine" class="details-section">
+          <h3>Request</h3>
+          <pre class="details-summary-line">{{ requestSummaryLine }}</pre>
+          <JsonViewer v-if="requestPayload !== null" :value="requestPayload" />
         </div>
-        <mb-auto-form
-          v-show="!formGenerationFailed"
-          ref="mbFormRef"
-          @mb-submit="handleMbSubmit"
-          @input="handleFormEdited"
-          @mb-input="handleFormEdited"
-          @sl-change="handleFormEdited"
-          @sl-change.capture="cycleBoolean"
-          @click="scheduleSync"
-          @mb-connect="clearValidation"
-        />
-      </div>
-
-      <div v-else-if="formLibraryMissing" class="error-banner library-missing" role="alert">
-        The form fields could not be loaded from unpkg.com. Check your internet connection.
-        <button type="button" class="btn btn-sm" @click="reloadApp">Reload</button>
-      </div>
-
-      <div v-else class="loading">
-        <p v-if="!serverStore.activeServerId">No server selected</p>
-        <p v-else-if="!templateStore.selectedWebTemplate">Loading template...</p>
-        <p v-else-if="!selectedEhrId">Please select an EHR above</p>
-        <p v-else>Initializing form...</p>
+        <div v-if="responseSummaryLine" class="details-section">
+          <h3>Response</h3>
+          <pre class="details-summary-line">{{ responseSummaryLine }}</pre>
+          <JsonViewer v-if="responsePayload !== null" :value="responsePayload" />
+        </div>
       </div>
 
       <!-- Submit -->
@@ -1179,32 +1214,6 @@ watch(
         >
           {{ loading ? "Submitting..." : isEditMode ? "Update Composition" : "Create Composition" }}
         </button>
-      </div>
-
-      <div ref="feedbackRef">
-        <div v-if="submitError" class="error-banner submit-feedback" role="alert">
-          {{ submitError }}
-        </div>
-        <output v-if="success" class="success-banner submit-feedback">
-          {{ success }}
-        </output>
-      </div>
-
-      <CompositionValidationResult v-if="validationResult" :result="validationResult" />
-      <div v-if="validationFailure" class="error-banner validation-failure" role="alert">
-        {{ validationFailure }}
-      </div>
-
-      <!-- Request/Response Details -->
-      <div v-if="requestSummaryLine" class="details-section">
-        <h3>Request</h3>
-        <pre class="details-summary-line">{{ requestSummaryLine }}</pre>
-        <JsonViewer v-if="requestPayload !== null" :value="requestPayload" />
-      </div>
-      <div v-if="responseSummaryLine" class="details-section">
-        <h3>Response</h3>
-        <pre class="details-summary-line">{{ responseSummaryLine }}</pre>
-        <JsonViewer v-if="responsePayload !== null" :value="responsePayload" />
       </div>
     </div>
 
@@ -1249,9 +1258,15 @@ watch(
   overflow: hidden;
 }
 
-.form-container {
+.form-column {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.form-container {
+  flex: 1;
   overflow-y: auto;
   padding: 24px;
 }
@@ -1343,10 +1358,10 @@ watch(
 
 .form-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 12px;
-  margin-top: 32px;
-  padding-top: 24px;
+  padding: 12px 24px;
   border-top: 1px solid var(--color-border);
 }
 
