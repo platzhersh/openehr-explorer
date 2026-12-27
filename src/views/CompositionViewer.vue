@@ -141,6 +141,11 @@ function versionNumber(versionUid: string): number {
   return Number.parseInt(versionUid.split("::")[2] ?? "", 10);
 }
 
+// The version displayed, which a bare route uid does not name.
+const shownVersionUid = computed(() =>
+  precedingVersionUid(compositionUid.value, composition.value),
+);
+
 // What the banner reports: the server's own answer (Better), else "an older
 // version" when the version on screen precedes the newest one listed.
 const shownState = computed<CompositionState | null>(() => {
@@ -148,7 +153,7 @@ const shownState = computed<CompositionState | null>(() => {
   const latest = latestListed.value;
   if (!latest) return null;
   // False too when the uid on screen names no version.
-  const isOlder = versionNumber(compositionUid.value) < versionNumber(latest);
+  const isOlder = versionNumber(shownVersionUid.value) < versionNumber(latest);
   if (!isOlder) return null;
   return { deleted: false, is_latest: false, latest_uid: latest };
 });
@@ -159,8 +164,7 @@ const canWrite = computed(
 );
 
 function isOnScreen(versionUid: string): boolean {
-  if (compositionUid.value.includes("::")) return versionUid === compositionUid.value;
-  return versionUid === latestListed.value;
+  return versionUid === shownVersionUid.value;
 }
 
 function viewVersion(versionUid: string) {
@@ -269,20 +273,27 @@ watch(activeTab, async (tab) => {
   if (tab !== "versions" || !serverStore.activeServerId || versions.value.length > 0) return;
   versionsLoading.value = true;
   versionsError.value = null;
+  const serverId = serverStore.activeServerId;
+  const objectUid = versionedObjectUid.value;
+  // A reply can arrive after the viewer has moved to another composition.
+  const isStale = () =>
+    serverId !== serverStore.activeServerId || objectUid !== versionedObjectUid.value;
   try {
-    versions.value = await invoke<CompositionVersion[]>("get_composition_versions", {
-      serverId: serverStore.activeServerId,
+    const listed = await invoke<CompositionVersion[]>("get_composition_versions", {
+      serverId,
       ehrId: ehrId.value,
-      versionedObjectUid: versionedObjectUid.value,
+      versionedObjectUid: objectUid,
     });
-    latestListed.value = versions.value.reduce<string | null>(
+    if (isStale()) return;
+    versions.value = listed;
+    latestListed.value = listed.reduce<string | null>(
       (latest, v) =>
         !latest || versionNumber(v.version_id) > versionNumber(latest) ? v.version_id : latest,
       null,
     );
     void analytics.track("composition_version_viewed", { mode: "list" });
   } catch (e) {
-    versionsError.value = String(e);
+    if (!isStale()) versionsError.value = String(e);
   } finally {
     versionsLoading.value = false;
   }

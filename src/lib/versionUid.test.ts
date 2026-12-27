@@ -12,6 +12,10 @@ describe("precedingVersionUid", () => {
     expect(precedingVersionUid("abc::local::1", loaded)).toBe("abc::local::1");
   });
 
+  it("ignores a composition that is not the route's", () => {
+    expect(precedingVersionUid("def", loaded)).toBe("def");
+  });
+
   it.each([null, {}, { uid: {} }])("keeps the route's id when %o names none", (composition) => {
     expect(precedingVersionUid("abc", composition)).toBe("abc");
   });
