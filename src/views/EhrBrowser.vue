@@ -51,6 +51,7 @@ import {
 } from "../lib/directoryEdit";
 import ReadableTime from "../components/ReadableTime.vue";
 import { localDay, readableTimestamp } from "../lib/timestamps";
+import { itemStructureRows } from "../lib/item-structure";
 
 const route = useRoute();
 const router = useRouter();
@@ -73,6 +74,10 @@ const showDeleteDialog = ref(false);
 const deleteConfirmText = ref("");
 const deleting = ref(false);
 const deleteError = ref<string | null>(null);
+const otherDetailsRows = computed(() =>
+  itemStructureRows(ehrStore.selectedEhr?.ehr_status?.other_details),
+);
+
 const activeTab = ref<
   "detail" | "directory" | "status" | "compositions" | "json" | "contributions"
 >("detail");
@@ -1896,6 +1901,18 @@ useFocusTrap(deleteDirectoryOverlayEl);
             <span class="detail-label">Subject Namespace</span>
             <span class="detail-value">{{ ehrStore.selectedEhr.subject_namespace }}</span>
           </div>
+          <template v-if="otherDetailsRows.length">
+            <h3 class="section-title other-details-title">Other details</h3>
+            <div
+              v-for="(row, i) in otherDetailsRows"
+              :key="i"
+              class="detail-row"
+              :style="{ paddingLeft: `${row.depth * 16}px` }"
+            >
+              <span class="detail-label">{{ row.label }}</span>
+              <span v-if="row.value !== null" class="detail-value">{{ row.value }}</span>
+            </div>
+          </template>
         </div>
 
         <!-- JSON View -->
@@ -3058,6 +3075,10 @@ useFocusTrap(deleteDirectoryOverlayEl);
   margin-bottom: 24px;
 }
 
+.other-details-title {
+  margin-top: 24px;
+}
+
 .detail-row {
   display: flex;
   padding: 8px 0;
@@ -3065,6 +3086,9 @@ useFocusTrap(deleteDirectoryOverlayEl);
 }
 .detail-label {
   width: 120px;
+  flex-shrink: 0;
+  padding-right: 8px;
+  overflow-wrap: anywhere;
   font-size: 12px;
   font-weight: 600;
   color: var(--color-text-secondary);
