@@ -18,15 +18,6 @@ const analytics = useAnalytics();
 const ehrId = computed(() => route.params.ehrId as string);
 const contributionUid = computed(() => route.params.contributionUid as string);
 
-watch(
-  [() => serverStore.activeServerId, ehrId, contributionUid],
-  ([serverId, ehr, uid]) => {
-    if (!serverId || !ehr || !uid) return;
-    void load(serverId, ehr, uid);
-  },
-  { immediate: true },
-);
-
 // Callers that navigate here pass `contributionSource` in the router's
 // history state (not the URL) so `contribution_viewed` can report which entry
 // point is used. Checked against a fixed list so only enum values ever reach
@@ -52,6 +43,15 @@ async function load(serverId: string, ehr: string, uid: string) {
     void analytics.track("contribution_viewed", { from });
   }
 }
+
+watch(
+  [() => serverStore.activeServerId, ehrId, contributionUid],
+  ([serverId, ehr, uid]) => {
+    if (!serverId || !ehr || !uid) return;
+    void load(serverId, ehr, uid);
+  },
+  { immediate: true },
+);
 
 function goBack() {
   router.push({ name: "ehr-detail", params: { ehrId: ehrId.value } });

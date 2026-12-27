@@ -185,6 +185,19 @@ export const InsecureHttpWarning: Story = {
   },
 };
 
+export const DeleteAsksFirst: Story = {
+  render: withStores({ profiles: [EHRBASE_PROFILE] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Delete server profile" }));
+    const dialog = await body.findByRole("alertdialog", { name: "Delete server profile?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await expect(body.queryByRole("alertdialog")).toBeNull();
+    await expect(canvas.getByText(EHRBASE_PROFILE.name)).toBeVisible();
+  },
+};
+
 export const TestConnectionSucceeded: Story = {
   render: withStores({ profiles: [EHRBASE_PROFILE, FERRO_PROFILE] }),
   play: async ({ canvasElement }) => {
