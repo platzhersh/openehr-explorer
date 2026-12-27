@@ -29,12 +29,9 @@ const emit = defineEmits<{
       <template v-if="serverName"> on <strong>{{ serverName }}</strong></template> will be
       <strong>permanently removed</strong>.
     </p>
-    <p class="warning">
-      This can't be undone from this app. Download the OPT first if you may need it again.
-    </p>
+    <p class="warning">Download the OPT first if you may need it again.</p>
     <p class="hint">
-      Needs the server's Admin API and admin rights. The server refuses if a composition still uses
-      the template.
+      Needs admin rights. The server refuses while a composition uses the template.
     </p>
     <p v-if="error" class="warning" role="alert">{{ error }}</p>
   </ConfirmDialog>

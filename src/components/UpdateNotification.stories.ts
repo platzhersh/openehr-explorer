@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
+import { expect, within } from "storybook/test";
 import { onUnmounted } from "vue";
 import { createPinia, setActivePinia } from "pinia";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
@@ -126,4 +127,9 @@ export const Downloading: Story = {
 
 export const DownloadFailed: Story = {
   render: withStores({ error: "Failed to download update: network error" }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Later" })).toBeVisible();
+  },
 };

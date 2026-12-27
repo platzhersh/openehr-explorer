@@ -7,6 +7,7 @@
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import ConfirmDialog from "./ConfirmDialog.vue";
+import ServerTypeBadge from "./ServerTypeBadge.vue";
 import { tokenizeCode } from "../lib/code";
 import { useDeepLinkStore } from "../stores/deepLink";
 import { resolveCollectionUrl } from "../lib/deepLink";
@@ -131,7 +132,7 @@ function closeNotice() {
         <dt>URL</dt>
         <dd class="mono">{{ store.pending.action.baseUrl }}</dd>
         <dt>Type</dt>
-        <dd>{{ store.pending.action.serverType }}</dd>
+        <dd><ServerTypeBadge :server-type="store.pending.action.serverType" /></dd>
       </dl>
       <p class="hint">No credentials are included. Add them afterwards if the server needs any.</p>
     </template>

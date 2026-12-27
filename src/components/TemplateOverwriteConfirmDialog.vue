@@ -34,13 +34,9 @@ const emit = defineEmits<{
       already exists<template v-if="serverName"> on <strong>{{ serverName }}</strong></template
       >. Overwriting <strong>replaces it with the file you uploaded</strong>.
     </p>
-    <p class="warning">
-      The existing template is lost and can't be restored from this app. Download it first if you
-      may need it.
-    </p>
+    <p class="warning">Download the existing template first if you may need it again.</p>
     <p class="hint">
-      If the server refuses a plain upload, EHRbase can only replace a template that no composition
-      uses, and needs admin rights.
+      If the server refuses, EHRBase can only replace an unused template, with admin rights.
     </p>
   </ConfirmDialog>
 </template>
