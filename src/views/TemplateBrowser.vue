@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoTip from "../components/InfoTip.vue";
 import { ref, watch, computed, onMounted, onUnmounted, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { invoke } from "@tauri-apps/api/core";
@@ -669,7 +670,7 @@ usePaletteCommands(() => {
               </div>
             </button>
             <button
-              class="btn btn-sm btn-primary new-composition-btn"
+              class="btn btn-sm new-composition-btn"
               @click.stop="createComposition(tmpl.template_id)"
               data-tooltip="Create new composition"
             >
@@ -843,27 +844,6 @@ usePaletteCommands(() => {
             :templateId="selectedTemplateId"
           />
 
-          <div class="info-banner">
-            <svg
-              class="info-icon"
-              width="20"
-              height="20"
-              viewBox="0 0 20 20"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" />
-              <path d="M10 10V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-              <circle cx="10" cy="7" r="0.75" fill="currentColor" />
-            </svg>
-            <div class="info-content">
-              <strong>About OPT Tree View:</strong> This view shows the human-readable structure
-              derived from the Web Template. Cryptic archetype node IDs (e.g., <code>at0001</code>)
-              from the raw OPT XML are automatically resolved to their meaningful labels. For the
-              unresolved XML with archetype codes, see the <strong>OPT XML</strong> tab.
-            </div>
-          </div>
-
           <!-- Term Bindings -->
           <div v-if="termBindings.length > 0" class="term-bindings-section">
             <h4>
@@ -923,6 +903,10 @@ usePaletteCommands(() => {
                  corner, which the metadata card and info banner above already
                  occupy. -->
             <div v-if="!showPanelSearch" class="panel-actions">
+              <InfoTip
+                label="About this tree"
+                text="Built from the Web Template, with archetype node IDs such as at0001 shown as their labels. The OPT XML tab shows the raw codes."
+              />
               <SearchButton title="Search tree (Ctrl+F)" @click="openPanelSearch" />
             </div>
             <WtTreeNodeFiltered
@@ -1570,44 +1554,6 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 
 .wt-tree {
   position: relative;
-}
-
-.info-banner {
-  display: flex;
-  gap: 12px;
-  padding: 12px 16px;
-  margin-bottom: 20px;
-  background: rgba(100, 149, 237, 0.08);
-  border: 1px solid rgba(100, 149, 237, 0.2);
-  border-left: 3px solid rgba(100, 149, 237, 0.6);
-  border-radius: var(--radius);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.info-icon {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  color: rgba(100, 149, 237, 0.8);
-}
-
-.info-content {
-  color: var(--color-text-secondary);
-}
-
-.info-content strong {
-  color: var(--color-text);
-  font-weight: 600;
-}
-
-.info-content code {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 2px 4px;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 3px;
-  color: rgba(100, 255, 218, 0.9);
 }
 
 :deep(.wt-node-header) {

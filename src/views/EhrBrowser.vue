@@ -1588,6 +1588,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
             type="button"
             class="btn btn-primary"
             data-tour="ehr-create"
+            :disabled="!serverStore.activeServerId"
             @click="showCreateDialog = true"
           >
             <PlusIcon />
@@ -1706,7 +1707,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
       </DismissibleError>
       <div v-else-if="!serverStore.activeServerId" class="empty-state">
         <h3>No server selected</h3>
-        <p>Configure a server in the Servers tab.</p>
+        <p><router-link to="/servers">Add or select a server</router-link> to see its EHRs.</p>
       </div>
 
       <!-- Search results -->
@@ -2405,7 +2406,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
         </div>
       </template>
 
-      <div v-else class="empty-state">
+      <div v-else-if="serverStore.activeServerId" class="empty-state">
         <h3>Select an EHR</h3>
         <p>Click on an EHR from the list to view its details and compositions.</p>
       </div>
