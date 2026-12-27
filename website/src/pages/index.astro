@@ -290,6 +290,38 @@ const screenshots = [
     outline-offset: 6px;
     border-radius: var(--radius);
   }
+  .hero-logo:global([data-tooltip])::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    padding: 8px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 0.875rem;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 0.15s,
+      visibility 0.15s;
+    z-index: 10;
+  }
+  @media (hover: hover) {
+    .hero-logo:global([data-tooltip]):hover::after {
+      visibility: visible;
+      opacity: 1;
+    }
+  }
+  .hero-logo:global([data-tooltip]):focus-visible::after {
+    visibility: visible;
+    opacity: 1;
+  }
   /* Seasonal hats, switched on by html.xmas / html.newyear (see lib/seasonal.ts). */
   .santa-hat,
   .party-hat {

@@ -188,6 +188,7 @@ export function startSeason() {
     t.setAttribute("tabindex", "0");
     t.setAttribute("aria-label", label);
     t.setAttribute("aria-pressed", "false");
+    if (season === "newyear") t.dataset.tooltip = "Happy new year! Click for fireworks 🎆";
     t.addEventListener("click", toggle);
     t.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
