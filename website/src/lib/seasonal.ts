@@ -3,7 +3,7 @@
  * In season, clicking the hero logo toggles the effect.
  *
  * - 31 December to 15 January: New Year. Party hat and fireworks, with a short show on page load.
- * - 1 to 30 December: Christmas. Santa hat and snowfall.
+ * - 1 to 30 December: Christmas. Santa hat and snowfall that piles up at the bottom of the window.
  * - Otherwise: nothing, and the logo is not a button.
  */
 
@@ -22,7 +22,43 @@ function seasonFor(date: Date): Season {
   return month === 11 ? "xmas" : null;
 }
 
+const PILE_COLUMN_PX = 6;
+/** The pile stops growing here, so that it never buries the page. */
+const PILE_MAX_PX = 60;
+
+/** Snow lying along the bottom of the window: one height per column. */
+function snowPile() {
+  const heights: number[] = [];
+
+  /** Height of the pile under `x`. */
+  const at = (x: number) => heights[Math.floor(x / PILE_COLUMN_PX)] ?? 0;
+
+  /** Adds a landed flake as a low mound, so that the surface stays smooth. */
+  const add = (x: number, r: number) => {
+    const column = Math.floor(x / PILE_COLUMN_PX);
+    for (let offset = -3; offset <= 3; offset++) {
+      const i = column + offset;
+      if (i < 0 || i * PILE_COLUMN_PX >= innerWidth) continue;
+      const rise = r * 0.8 * (1 - Math.abs(offset) / 4);
+      heights[i] = Math.min((heights[i] ?? 0) + rise, PILE_MAX_PX);
+    }
+  };
+
+  const draw = (ctx: CanvasRenderingContext2D) => {
+    ctx.beginPath();
+    ctx.moveTo(0, innerHeight);
+    for (let x = 0; x <= innerWidth + PILE_COLUMN_PX; x += PILE_COLUMN_PX) {
+      ctx.lineTo(x + PILE_COLUMN_PX / 2, innerHeight - at(x));
+    }
+    ctx.lineTo(innerWidth + PILE_COLUMN_PX, innerHeight);
+    ctx.fill();
+  };
+
+  return { at, add, draw };
+}
+
 function snow(): Effect {
+  const pile = snowPile();
   const flakes = Array.from({ length: 140 }, () => ({
     x: Math.random() * innerWidth,
     // Above the window, so the snow falls in from the top instead of appearing all at once.
@@ -38,7 +74,8 @@ function snow(): Effect {
       f.y += f.v * dt;
       f.p += 0.02 * dt;
       f.x += Math.sin(f.p) * 0.5 * dt;
-      if (f.y > innerHeight + 5) {
+      if (f.y >= innerHeight - pile.at(f.x)) {
+        pile.add(f.x, f.r);
         f.y = -5;
         f.x = Math.random() * innerWidth;
       }
@@ -46,6 +83,7 @@ function snow(): Effect {
       ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
       ctx.fill();
     }
+    pile.draw(ctx);
   };
 }
 
