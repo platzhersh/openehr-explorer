@@ -667,7 +667,7 @@ usePaletteCommands(() => {
               <div class="template-id">{{ tmpl.template_id }}</div>
               <div v-if="tmpl.concept" class="template-concept">{{ tmpl.concept }}</div>
               <div v-if="tmpl.created_timestamp" class="template-date">
-                <ReadableTime :value="tmpl.created_timestamp" />
+                <ReadableTime :value="tmpl.created_timestamp" plain />
               </div>
             </button>
             <button

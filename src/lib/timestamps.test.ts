@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { localDay, readableTimestamp } from "./timestamps";
 
 describe("readableTimestamp", () => {
@@ -35,6 +35,26 @@ describe("readableTimestamp", () => {
       "2026-02-30T10:00:00Z",
     ]) {
       expect(readableTimestamp(value)).toBeNull();
+    }
+  });
+});
+
+describe("in a fixed time zone", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("moves a late UTC time to the viewer's next day", () => {
+    vi.stubEnv("TZ", "Asia/Tokyo");
+    expect(localDay("2026-03-05T23:30:00Z")).toBe("2026-03-06");
+  });
+
+  it("applies the written offset", () => {
+    vi.stubEnv("TZ", "UTC");
+    for (const value of [
+      "2026-03-05T14:07:09.123456789+01:00",
+      "2026-03-05T14:07:09+0100",
+      "2026-03-05T14:07:09+01:00[Europe/Zurich]",
+    ]) {
+      expect(readableTimestamp(value, { locale: "en-GB" })).toBe("5 Mar 2026, 13:07");
     }
   });
 });
