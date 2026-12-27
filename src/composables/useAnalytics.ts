@@ -149,6 +149,8 @@ export type AnalyticsEvent =
   // "Open Directory" for the config folder clicked in Settings. No props.
   | "settings_config_dir_opened"
   | "documentation_opened"
+  // The website's guides were opened (sidebar, palette or shortcut). No props.
+  | "guides_opened"
   // A `openehr-explorer://` link was received (OEH-178). Props: `action`
   // (fixed enum) and `src` (a tag from the fixed `KNOWN_SOURCES` list, else "other").
   | "deep_link_opened"

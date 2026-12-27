@@ -184,12 +184,17 @@ function trackRun(command: PaletteCommand) {
 }
 
 const DOCS_URL = "https://openehr-explorer.dev/docs.html";
+const GUIDES_URL = "https://openehr-explorer.dev/guides.html";
 
 async function perform(action: PaletteAction) {
   switch (action) {
     case "open-docs":
       await openUrl(DOCS_URL);
       void analytics.track("documentation_opened");
+      break;
+    case "open-guides":
+      await openUrl(GUIDES_URL);
+      void analytics.track("guides_opened");
       break;
     case "show-whats-new":
       whatsNewStore.showLatest();

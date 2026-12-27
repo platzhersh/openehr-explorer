@@ -41,6 +41,7 @@ clears on key release and window blur. The Request Inspector header also shows i
 |----------|--------|---------|
 | `Ctrl/Cmd + Shift + I` | Toggle Request Inspector | Global |
 | `Ctrl/Cmd + Shift + D` | Open Documentation | Global |
+| `Ctrl/Cmd + Shift + G` | Open Guides | Global |
 | `Ctrl/Cmd + Enter` | Execute AQL query | AQL Runner |
 | `?` | Show the keyboard shortcuts list | Global (outside text fields) |
 | `Escape` | Close dialog / panel | Global |
@@ -74,6 +75,10 @@ Industry standard across VS Code, Slack, Chrome, Figma, and most desktop applica
 - **D** = Documentation (mnemonic)
 - Shift modifier prevents conflict with text input fields
 - Opens external documentation in user's default browser
+
+### Why `Ctrl/Cmd + Shift + G` for Guides?
+- **G** = Guides (mnemonic), and consistent with the documentation shortcut
+- Opens the website's guides in the user's default browser
 
 ### Why Number Keys (1-4)?
 - Common pattern in developer tools (VS Code, terminals, browsers)

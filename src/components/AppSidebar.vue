@@ -6,6 +6,7 @@ import DatabaseIcon from "./DatabaseIcon.vue";
 import TemplateIcon from "./TemplateIcon.vue";
 import QueryIcon from "./QueryIcon.vue";
 import BookIcon from "./BookIcon.vue";
+import GuideIcon from "./GuideIcon.vue";
 import ServerIcon from "./ServerIcon.vue";
 import { ref, onMounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -48,6 +49,11 @@ function isActive(path: string): boolean {
 async function openDocumentation() {
   await openUrl("https://openehr-explorer.dev/docs.html");
   void analytics.track("documentation_opened");
+}
+
+async function openGuides() {
+  await openUrl("https://openehr-explorer.dev/guides.html");
+  void analytics.track("guides_opened");
 }
 
 function openWhatsNew() {
@@ -105,12 +111,15 @@ onMounted(async () => {
       <div class="nav-divider"></div>
       <a
         @click="openDocumentation"
+        @keydown.enter="openDocumentation"
+        @keydown.space.prevent="openDocumentation"
         class="nav-item external-link"
         role="button"
         tabindex="0"
         data-tour="nav-docs"
         data-tooltip="Documentation"
         data-tooltip-desc="Open the docs in your browser"
+        data-tooltip-keys="Mod+Shift+D"
         data-tooltip-placement="right"
         aria-label="Documentation"
       >
@@ -136,6 +145,38 @@ onMounted(async () => {
           </svg>
         </span>
         <span v-if="!collapsed" class="nav-label">Documentation</span>
+        <svg
+          v-if="!collapsed"
+          class="external-icon"
+          aria-hidden="true"
+          width="10"
+          height="10"
+          viewBox="0 0 12 12"
+          fill="none"
+        >
+          <path
+            d="M3 1h8v8M11 1L1 11"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
+        </svg>
+      </a>
+      <a
+        @click="openGuides"
+        @keydown.enter="openGuides"
+        @keydown.space.prevent="openGuides"
+        class="nav-item external-link"
+        role="button"
+        tabindex="0"
+        data-tooltip="Guides"
+        data-tooltip-desc="Open tutorials and articles in your browser"
+        data-tooltip-keys="Mod+Shift+G"
+        data-tooltip-placement="right"
+        aria-label="Guides"
+      >
+        <span class="nav-icon doc-icon"><GuideIcon /></span>
+        <span v-if="!collapsed" class="nav-label">Guides</span>
         <svg
           v-if="!collapsed"
           class="external-icon"

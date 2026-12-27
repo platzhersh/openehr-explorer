@@ -70,6 +70,7 @@ describe("commandPalette", () => {
 
   it("finds the app and inspector commands", () => {
     expect(ids("docs")[0]).toBe("app:docs");
+    expect(ids("guides")[0]).toBe("app:guides");
     expect(ids("update")[0]).toBe("app:update");
     expect(ids("what")[0]).toBe("app:whats-new");
     expect(ids("changelog")[0]).toBe("app:whats-new");
