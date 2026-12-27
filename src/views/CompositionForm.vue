@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, computed, nextTick, onMounted, onBeforeUnmount } from "vue";
+import { ref, shallowRef, watch, computed, nextTick, onMounted, onBeforeUnmount } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useServerStore } from "../stores/server";
 import { apiRoot } from "../lib/apiPath";
@@ -107,8 +107,12 @@ let draftTimer: ReturnType<typeof setTimeout> | undefined;
 const draftRestored = ref(false);
 const timeEdited = ref(false);
 const showResetConfirm = ref(false);
-// Bumped on every form edit, so the FLAT preview reads the fields again.
-const formRevision = ref(0);
+// The fields as last read for the FLAT preview: the form element isn't reactive,
+// so this is re-read after every edit.
+const previewFields = shallowRef<Record<string, unknown> | null>(null);
+function refreshPreview() {
+  previewFields.value = mbFormRef.value ? peekForm(compositionIsoTime()) : null;
+}
 
 // medblocks-ui form ref
 const mbFormRef = ref<HTMLElement | null>(null);
@@ -360,7 +364,7 @@ async function hydrateMbForm(attempt = 0) {
   blankForm = formSnapshot();
   const prefilled = await loadExample(formEl);
   if (!isEditMode.value) await startDrafts(formEl, prefilled);
-  formRevision.value++;
+  refreshPreview();
 }
 
 // import() and clear() rebuild the fields after a short delay.
@@ -450,7 +454,7 @@ function handleFormEdited() {
 function scheduleSync() {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => {
-    formRevision.value++;
+    refreshPreview();
     saveDraft();
   }, 200);
 }
@@ -716,13 +720,11 @@ function flatCompositionContentType(): string {
     : "application/openehr.wt.flat.schema+json";
 }
 
-const previewData = computed<unknown>(() => {
-  // Field values aren't reactive; this is what re-reads them.
-  void formRevision.value;
-  const isoTime = compositionIsoTime();
-  const fields = mbFormRef.value ? peekForm(isoTime) : null;
-  return fields ? withContextFields(fields, isoTime) : buildFlatPayload();
-});
+const previewData = computed<unknown>(() =>
+  previewFields.value
+    ? withContextFields(previewFields.value, compositionIsoTime())
+    : buildFlatPayload(),
+);
 
 // The following handleSubmit helpers are split out of it purely to keep its
 // cognitive complexity manageable — each one is an independent concern
@@ -953,7 +955,7 @@ async function handleReset() {
   submitError.value = null;
   success.value = null;
   await settle();
-  formRevision.value++;
+  refreshPreview();
 }
 
 function handleEhrCreated(newEhrId: string) {
@@ -965,9 +967,7 @@ function handleEhrCreated(newEhrId: string) {
   }
 }
 
-watch([selectedEhrId, composerName, language, territory, compositionTime], () => {
-  if (draftsActive) scheduleSync();
-});
+watch([selectedEhrId, composerName, language, territory, compositionTime], scheduleSync);
 
 onBeforeUnmount(saveDraft);
 
