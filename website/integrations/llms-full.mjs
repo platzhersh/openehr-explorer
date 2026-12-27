@@ -124,12 +124,23 @@ function toMarkdown(body) {
     replacement: (content) => `\n\n${content.trim()}\n\n`,
   });
 
-  const md = td
-    .turndown(body)
-    .replace(/^( *)- {3}/gm, "$1- ") // Turndown pads bullets to 4 columns
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  return md;
+  return tidyOutsideCode(td.turndown(body)).trim();
+}
+
+/** Tidy Turndown's spacing, leaving fenced code blocks exactly as written. */
+function tidyOutsideCode(markdown) {
+  // The capture group makes split() keep the fences, at the odd indexes. A fence
+  // may be indented inside a list item.
+  return markdown
+    .split(/(^[ \t]*(`{3,})[^\n]*\n[\s\S]*?^[ \t]*\2`*$)/m)
+    .map((part, i) => {
+      if (i % 3 === 1) return part; // a whole fenced block
+      if (i % 3 === 2) return ""; // its opening backticks, already part of the block
+      return part
+        .replace(/^( *)- {3}/gm, "$1- ") // Turndown pads bullets to 4 columns
+        .replace(/\n{3,}/g, "\n\n");
+    })
+    .join("");
 }
 
 async function readGuides(dir, site) {
