@@ -126,11 +126,9 @@ dialog.dialog:not(:modal) {
 }
 
 /* Native <select> on Linux (WebKitGTK) ignores background/color and draws a
-   white GTK widget. Drop the native chrome, draw our own chevron, and tell the
-   browser the popup list is dark. */
+   white GTK widget. Drop the native chrome and draw our own chevron. */
 select.input {
   cursor: pointer;
-  color-scheme: dark;
   -webkit-appearance: none;
   appearance: none;
   padding-right: 28px;
