@@ -1371,9 +1371,19 @@ pub struct EhrSearchResponse {
 }
 
 /// Escape a string value for safe interpolation into AQL single-quoted literals.
-/// Doubles any embedded single quotes (' -> '').
+/// AQL escapes with a backslash; EHRBase rejects a doubled quote ('').
 fn escape_aql_string(s: &str) -> String {
-    s.replace('\'', "''")
+    s.replace('\\', "\\\\").replace('\'', "\\'")
+}
+
+/// Escape `value` so an AQL `LIKE` pattern matches it literally. AQL's
+/// wildcards are `*` and `?`, not SQL's `%` and `_`. The result still needs
+/// `escape_aql_string`.
+fn escape_aql_like(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('*', "\\*")
+        .replace('?', "\\?")
 }
 
 /// Row cap shared by every `search_ehrs` search dimension: the single-shot
@@ -1454,9 +1464,9 @@ FROM EHR e CONTAINS EHR_STATUS s"
 
     if let Some(ref subject_id) = criteria.subject_id {
         predicates.push(format!(
-            "{}/subject/external_ref/id/value LIKE '%{}%'",
+            "{}/subject/external_ref/id/value LIKE '*{}*'",
             status_prefix,
-            escape_aql_string(subject_id)
+            escape_aql_string(&escape_aql_like(subject_id))
         ));
     }
 
@@ -2329,7 +2339,7 @@ mod tests {
         let mut c = empty_criteria();
         c.subject_id = Some("6f4b5848".to_string());
         let aql = build_ehr_search_aql(&c).unwrap();
-        assert!(aql.contains("s/subject/external_ref/id/value LIKE '%6f4b5848%'"));
+        assert!(aql.contains("s/subject/external_ref/id/value LIKE '*6f4b5848*'"));
     }
 
     #[test]
@@ -2490,11 +2500,19 @@ mod tests {
     }
 
     #[test]
+    fn subject_id_wildcards_are_matched_literally() {
+        assert_eq!(
+            escape_aql_string(&escape_aql_like(r"a*b?c\d'e")),
+            r"a\\*b\\?c\\\\d\'e"
+        );
+    }
+
+    #[test]
     fn test_escape_single_quotes() {
         let mut c = empty_criteria();
         c.subject_id = Some("O'Brien".to_string());
         let aql = build_ehr_search_aql(&c).unwrap();
-        assert!(aql.contains("O''Brien"));
+        assert!(aql.contains(r"O\'Brien"));
         assert!(!aql.contains("O'B")); // unescaped single quote should not appear
     }
 

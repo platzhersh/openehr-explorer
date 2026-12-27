@@ -147,7 +147,7 @@ Predicate clauses are appended to a `WHERE` block based on which criteria are no
 | Criterion | AQL predicate |
 |---|---|
 | `ehr_id_prefix` | `e/ehr_id/value = '<value>'` **only when `<value>` is a full, valid EHR ID** — otherwise ⚠️ not a WHERE predicate at all, see [Known Limitations](#ehr-id-prefix-search-does-not-use-a-where-predicate). A partial prefix is resolved via a bounded scan-and-filter in `search_ehrs` instead. |
-| `subject_id` | `s/subject/external_ref/id/value LIKE '%<value>%'` |
+| `subject_id` | `s/subject/external_ref/id/value LIKE '*<value>*'` (`*`, `?` and `\\` in the value are escaped) |
 | `subject_namespace` | `(s/subject/external_ref/namespace = '<value>' OR (… namespace = 'external' AND s/subject/external_ref/id/scheme = '<value>'))` (the second branch matches subjects whose namespace could not go into `external_ref.namespace`, and those created by releases up to 0.16.0) |
 | `system_id` | `e/system_id/value = '<value>'` |
 | `modifiable: true` | `s/is_modifiable = true` |
@@ -160,7 +160,7 @@ Predicate clauses are appended to a `WHERE` block based on which criteria are no
 
 A `LIMIT 200` clause is always appended. If results are exactly 200, a banner is shown: "Showing first 200 results — refine your search to narrow down."
 
-All AQL strings are built by string interpolation with parameterised escaping: values are single-quoted and any embedded single-quotes are doubled (`'` -> `''`). No raw user input reaches the AQL string unescaped.
+All AQL strings are built by string interpolation with parameterised escaping: values are single-quoted and backslashes and single quotes are backslash-escaped (`'` -> `\'`; EHRBase rejects `''`). No raw user input reaches the AQL string unescaped.
 
 ### 3. Request Inspector Integration
 
