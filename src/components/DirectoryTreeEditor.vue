@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FolderIcon from "./FolderIcon.vue";
+import DocumentIcon from "./DocumentIcon.vue";
 import { inject, ref } from "vue";
 import type { CompositionOption, DirectoryMutations, EditableFolder } from "../lib/directoryEdit";
 import { DIRECTORY_MUTATIONS_KEY } from "../lib/directoryEdit";
@@ -94,7 +96,7 @@ function compositionLabel(uid: string): string {
       >
         <CaretIcon :direction="expanded ? 'down' : 'right'" :size="12" />
       </button>
-      <span class="folder-icon">📁</span>
+      <FolderIcon class="folder-icon" />
       <input
         :value="folder.name"
         type="text"
@@ -126,7 +128,7 @@ function compositionLabel(uid: string): string {
       />
 
       <div v-for="item in folder.items" :key="item.key" class="dir-edit-item">
-        <span class="item-icon">📄</span>
+        <DocumentIcon class="item-icon" />
         <span class="item-type">{{ item.type }}</span>
         <input
           :value="item.id"
@@ -227,6 +229,8 @@ function compositionLabel(uid: string): string {
 
 .item-icon {
   flex-shrink: 0;
+  width: 14px;
+  height: 14px;
 }
 
 .item-type {

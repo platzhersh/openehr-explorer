@@ -364,7 +364,7 @@ async function openApiRoot(profile: ServerProfile) {
                 class="badge warning-badge"
                 data-tooltip="Using HTTP for a remote server (credentials sent unencrypted)"
               >
-                ⚠️ HTTP
+                HTTP
               </span>
               <output
                 v-if="profile.credentials_unavailable"

@@ -529,9 +529,10 @@ usePaletteCommands(() => [
                   type="button"
                   class="saved-name row-action"
                   data-list-item
+                  :data-tooltip="sq.qualified_query_name"
                   @click="selectStoredQuery(sq)"
                 >
-                  {{ sq.qualified_query_name }}
+                  <span class="stored-name">{{ sq.qualified_query_name }}</span>
                   <span v-if="sq.version" class="stored-version">v{{ sq.version }}</span>
                 </button>
               </div>
@@ -841,13 +842,21 @@ usePaletteCommands(() => [
   background: var(--color-surface);
 }
 .saved-item.active {
-  background: var(--color-surface);
-  box-shadow: inset 2px 0 0 var(--color-primary);
+  background: var(--color-surface-selected);
 }
 .saved-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   font-size: 13px;
 }
+.stored-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .stored-version {
+  flex-shrink: 0;
   margin-left: 6px;
   padding: 1px 6px;
   font-size: 10px;

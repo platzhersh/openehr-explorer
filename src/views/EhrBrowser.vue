@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoTip from "../components/InfoTip.vue";
 import { ref, watch, computed, onMounted, provide } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { invoke } from "@tauri-apps/api/core";
@@ -2095,6 +2096,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
                 <DirectoryTree
                   :folder="ehrStore.directoryVersionPreview"
                   :depth="0"
+                  :compositions="ehrStore.selectedEhr?.compositions"
                   @open-item="openCompositionRef"
                 />
               </template>
@@ -2120,6 +2122,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
                 <DirectoryTree
                   :folder="ehrStore.directory"
                   :depth="0"
+                  :compositions="ehrStore.selectedEhr?.compositions"
                   @open-item="openCompositionRef"
                 />
               </template>
@@ -2133,11 +2136,6 @@ useFocusTrap(deleteDirectoryOverlayEl);
 
         <!-- Status History View (OEH-47) -->
         <div v-if="activeTab === 'status'" class="status-history-view">
-          <p class="contributions-hint">
-            EHR_STATUS is versioned the same way compositions are. Browse its revision history
-            below, or jump straight to the version in effect at a specific point in time.
-          </p>
-
           <div class="at-time-picker">
             <label for="status-at-time" class="visually-hidden">At a point in time</label>
             <input
@@ -2220,13 +2218,6 @@ useFocusTrap(deleteDirectoryOverlayEl);
 
         <!-- Contributions View (OEH-28 / OEH-47) -->
         <div v-if="activeTab === 'contributions'" class="contributions-view">
-          <p class="contributions-hint">
-            Reconstructed by unioning the revision histories of every composition, EHR_STATUS, and
-            DIRECTORY under this EHR — openEHR has no single "list contributions for an EHR"
-            endpoint. A contribution whose component versions were all deleted or purged won't show
-            up here; look it up by UID below as a fallback.
-          </p>
-
           <div v-if="contributionRowsLoading" class="loading">
             <span class="spinner"></span> Loading contributions...
           </div>
@@ -2299,7 +2290,13 @@ useFocusTrap(deleteDirectoryOverlayEl);
             </div>
           </template>
 
-          <h3 class="section-title contribution-lookup-title">Look up by UID</h3>
+          <div class="contribution-lookup-heading">
+            <h3 class="section-title contribution-lookup-title">Look up by UID</h3>
+            <InfoTip
+              label="Missing a contribution?"
+              text="openEHR can't list an EHR's contributions, so the list is rebuilt from revision histories. A contribution whose versions were all deleted or purged isn't listed. Look it up by UID."
+            />
+          </div>
           <div class="contribution-lookup">
             <label for="contribution-lookup-uid" class="visually-hidden">Contribution UID</label>
             <input
@@ -3118,12 +3115,6 @@ useFocusTrap(deleteDirectoryOverlayEl);
 .contributions-view {
   margin-bottom: 24px;
 }
-.contributions-hint {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--color-text-secondary);
-  margin-bottom: 16px;
-}
 .contribution-lookup {
   display: flex;
   gap: 8px;
@@ -3132,10 +3123,16 @@ useFocusTrap(deleteDirectoryOverlayEl);
   flex: 1;
   font-family: var(--font-mono);
 }
-.contribution-lookup-title {
-  margin-top: 24px;
+.contribution-lookup-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 24px 0 12px;
   padding-top: 16px;
   border-top: 1px solid var(--color-border);
+}
+.contribution-lookup-title {
+  margin: 0;
 }
 
 /* Status history (OEH-47) */

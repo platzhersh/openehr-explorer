@@ -82,7 +82,10 @@ function close() {
 }
 
 .dialog-header {
-  padding: 20px 24px 0 24px;
+  position: sticky;
+  top: 0;
+  background: var(--color-bg);
+  padding: 20px 24px 8px 24px;
 }
 .dialog-header h2 {
   font-size: 18px;
@@ -92,7 +95,7 @@ function close() {
 }
 
 .dialog-body {
-  padding: 8px 24px;
+  padding: 0 24px 8px;
 }
 
 .group {
@@ -151,6 +154,9 @@ kbd {
 }
 
 .dialog-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--color-bg);
   display: flex;
   justify-content: flex-end;
   padding: 16px 24px 20px 24px;

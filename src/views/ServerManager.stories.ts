@@ -179,7 +179,7 @@ export const InsecureHttpWarning: Story = {
     docs: {
       description: {
         story:
-          "A profile using plain HTTP against a non-local host shows the ⚠️ HTTP badge — credentials for this profile would be sent unencrypted.",
+          "A profile using plain HTTP against a non-local host shows the HTTP warning badge — credentials for this profile would be sent unencrypted.",
       },
     },
   },
