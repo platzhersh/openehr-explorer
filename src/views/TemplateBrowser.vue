@@ -1447,6 +1447,8 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 }
 
 .template-item {
+  position: relative;
+  cursor: pointer;
   padding: 12px 16px;
   border-bottom: 1px solid var(--color-border);
   transition: background 0.15s;
@@ -1465,6 +1467,16 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
    stretches to the full width of the list item instead of hugging its label. */
 .new-composition-btn {
   align-self: flex-start;
+  position: relative;
+  z-index: 1;
+}
+
+/* Stretches the select button's hit area over the whole item, including the
+   space around "New Composition", which stays clickable above it. */
+.template-content::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 .template-content {
