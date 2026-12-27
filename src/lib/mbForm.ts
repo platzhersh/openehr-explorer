@@ -104,3 +104,23 @@ export function exportMbForm(form: unknown, context?: MbContextValues): Record<s
       : "Nothing was sent. Some fields in the form are invalid.",
   );
 }
+
+/**
+ * What is in the form right now, without validating it: no field is flagged and
+ * nothing is refused, so it is safe to call while the user types (live preview,
+ * draft). Never send the result to a server — use `exportMbForm` for that.
+ * `null` when the form hasn't been built yet.
+ */
+export function peekMbForm(
+  form: unknown,
+  context: MbContextValues,
+): Record<string, unknown> | null {
+  if (!form) return null;
+  const inner = innerForm(form as MbAutoForm) as
+    | (MbInnerForm & { export?: () => Record<string, unknown> | undefined })
+    | null
+    | undefined;
+  if (typeof inner?.export !== "function") return null;
+  inner.ctx = context;
+  return inner.export() ?? null;
+}
