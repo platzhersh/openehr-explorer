@@ -15,6 +15,7 @@ import PlusIcon from "../components/PlusIcon.vue";
 import SearchableSelect, { type SearchableSelectOption } from "../components/SearchableSelect.vue";
 import { normalizeWebTemplate } from "../lib/webtemplate";
 import { exportMbForm, MbFormError } from "../lib/mbForm";
+import { adaptForMedblocks, fromFormKey, toFormData } from "../lib/mbTemplate";
 import CompositionValidationResult from "../components/CompositionValidationResult.vue";
 import {
   supportsCompositionValidation,
@@ -323,7 +324,7 @@ async function hydrateMbForm(attempt = 0) {
 
   const formEl = mbFormRef.value as any;
   const normalized = normalizeWebTemplate(templateStore.selectedWebTemplate);
-  formEl.webTemplate = normalized;
+  formEl.webTemplate = adaptForMedblocks(normalized);
   console.log("Web Template loaded (normalized):", normalized);
 
   if (isEditMode.value && Object.keys(flatData.value).length > 0) {
@@ -331,12 +332,18 @@ async function hydrateMbForm(attempt = 0) {
       await formEl.updateComplete;
     }
     if (typeof formEl.import === "function") {
-      formEl.import(flatData.value);
+      importIntoForm(formEl, flatData.value);
     } else {
       console.warn("mb-auto-form has no import() method; could not pre-populate composition data");
     }
   }
   await loadExample(formEl);
+}
+
+// import() for FLAT data as servers spell it.
+function importIntoForm(formEl: any, flat: Record<string, unknown>) {
+  const webTemplate = templateStore.selectedWebTemplate;
+  formEl?.import?.(webTemplate ? toFormData(flat, normalizeWebTemplate(webTemplate)) : flat);
 }
 
 // Pre-fills the form from the Template Browser's Example tab when it opened this
@@ -381,7 +388,7 @@ async function prefillFromExample(formEl: any, flat: Record<string, unknown>) {
   flatData.value = data;
   if (typeof formEl.updateComplete?.then === "function") await formEl.updateComplete;
   if (typeof formEl.import === "function") {
-    formEl.import(data);
+    importIntoForm(formEl, data);
   } else {
     console.warn("mb-auto-form has no import() method; could not pre-fill the example");
   }
@@ -484,7 +491,7 @@ function shouldSkipMedblocksField(key: string): boolean {
 // and a trailing /attribute -> |attribute for known data-value attributes
 // only (not structural paths like /time in the middle).
 function transformMedblocksKey(key: string): string {
-  const transformedKey = key.replace(/\/text\/value$/, "/name|value");
+  const transformedKey = fromFormKey(key).replace(/\/text\/value$/, "/name|value");
 
   const lastSlashIndex = transformedKey.lastIndexOf("/");
   if (lastSlashIndex === -1) return transformedKey;
@@ -791,7 +798,7 @@ function handleReset() {
     compositionTime.value = original.compositionTime;
     // mb-auto-form has no reset()/value setter — import() is how its data
     // is (re-)populated (see hydrateMbForm for why .value isn't real here).
-    (mbFormRef.value as any)?.import?.(original.flatData);
+    importIntoForm(mbFormRef.value, original.flatData);
   } else {
     // New composition: clear() is mb-auto-form's equivalent of reset().
     (mbFormRef.value as any)?.clear?.();
@@ -912,7 +919,7 @@ watch(
           setTimeout(() => {
             if (mbFormRef.value && templateStore.selectedWebTemplate) {
               const normalized = normalizeWebTemplate(templateStore.selectedWebTemplate);
-              (mbFormRef.value as any).webTemplate = normalized;
+              (mbFormRef.value as any).webTemplate = adaptForMedblocks(normalized);
               console.log("New Web Template loaded (normalized):", normalized);
             }
           }, 100);
