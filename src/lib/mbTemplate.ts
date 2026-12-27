@@ -35,9 +35,11 @@ const MARK = "~";
  */
 function adaptCount(node: Node): Node {
   const range = node.inputs?.[0]?.validation?.range ?? {};
+  let min = range.min ?? -Infinity;
+  let max = range.max ?? Infinity;
   // Counts are whole numbers, so an exclusive bound is the next one inwards.
-  const min = range.min === undefined ? -Infinity : range.min + (range.minOp === ">" ? 1 : 0);
-  const max = range.max === undefined ? Infinity : range.max - (range.maxOp === "<" ? 1 : 0);
+  if (range.minOp === ">") min += 1;
+  if (range.maxOp === "<") max -= 1;
   return {
     ...node,
     // medblocks reads `max === -1` as "repeatable" and indexes the path. Keep
