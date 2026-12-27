@@ -26,6 +26,7 @@ import DrawerStateIcon from "./DrawerStateIcon.vue";
 import CopyButton from "./CopyButton.vue";
 import { useModifierHeld } from "../composables/useModifierHeld";
 import { isMacPlatform } from "../lib/navShortcuts";
+import ReadableTime from "./ReadableTime.vue";
 
 const DRAWER_STATES: { state: DrawerState; label: string }[] = [
   { state: "collapsed", label: "Collapse" },
@@ -410,7 +411,9 @@ function doClear() {
                     selected.state === "pending" ? "In progress…" : `${selected.duration_ms}ms`
                   }}</span>
                   <span class="summary-label">Time</span>
-                  <span class="summary-value">{{ formatTimestamp(selected.timestamp_ms) }}</span>
+                  <span class="summary-value"
+                    ><ReadableTime :value="formatTimestamp(selected.timestamp_ms)" seconds
+                  /></span>
                 </div>
               </div>
 

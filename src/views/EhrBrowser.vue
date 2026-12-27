@@ -41,6 +41,8 @@ import {
   toWireFolder,
   type EditableFolder,
 } from "../lib/directoryEdit";
+import ReadableTime from "../components/ReadableTime.vue";
+import { localDay, readableTimestamp } from "../lib/timestamps";
 
 const route = useRoute();
 const router = useRouter();
@@ -607,14 +609,14 @@ function viewContributionForRow(row: ContributionRow) {
   });
 }
 
-/** Rows bucketed by calendar day (UTC date portion of the ISO timestamp) for
+/** Rows bucketed by calendar day (in the viewer's time zone) for
  *  the lightweight activity chart — a simple count-per-day view of when
  *  contributions landed, not a replacement for the table above. */
 const activityByDay = computed(() => {
   const counts = new Map<string, number>();
   for (const row of contributionRows.value) {
     if (!row.time_committed) continue;
-    const day = row.time_committed.slice(0, 10);
+    const day = localDay(row.time_committed);
     counts.set(day, (counts.get(day) ?? 0) + 1);
   }
   const days = [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
@@ -657,10 +659,10 @@ function clearCompositionFilters() {
 }
 
 // Filtered compositions, grouped by template_id — the Compositions tab's
-// list. Date filtering compares just the YYYY-MM-DD portion of
+// list. Date filtering compares the local day of
 // time_committed against the (inclusive) from/to bounds, so a composition
 // committed at any time during the "to" day is still included.
-/** Whether `timeCommitted`'s date portion falls within the inclusive
+/** Whether `timeCommitted`'s local day falls within the inclusive
  *  [from, to] bound — either side empty means unbounded on that side. A
  *  composition with no time_committed can never match a non-empty range. */
 function compositionMatchesDateRange(
@@ -669,7 +671,7 @@ function compositionMatchesDateRange(
   to: string,
 ): boolean {
   if (!from && !to) return true;
-  const day = timeCommitted?.slice(0, 10);
+  const day = timeCommitted ? localDay(timeCommitted) : null;
   if (!day) return false;
   if (from && day < from) return false;
   return !(to && day > to);
@@ -1869,7 +1871,9 @@ useFocusTrap(deleteDirectoryOverlayEl);
           </div>
           <div class="detail-row" v-if="ehrStore.selectedEhr.time_created">
             <span class="detail-label">Created</span>
-            <span class="detail-value">{{ ehrStore.selectedEhr.time_created }}</span>
+            <span class="detail-value"
+              ><ReadableTime :value="ehrStore.selectedEhr.time_created"
+            /></span>
           </div>
           <div class="detail-row" v-if="ehrStore.selectedEhr.system_id">
             <span class="detail-label">System ID</span>
@@ -2034,7 +2038,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
                       <span v-if="rev.commit_audit?.committer_name">{{
                         rev.commit_audit.committer_name
                       }}</span>
-                      <span v-if="rev.time_committed">{{ rev.time_committed }}</span>
+                      <ReadableTime v-if="rev.time_committed" :value="rev.time_committed" />
                     </div>
                   </div>
                   <button type="button" class="btn btn-sm" @click="previewDirectoryRevision(rev)">
@@ -2178,7 +2182,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
                   <span v-if="v.commit_audit?.committer_name">{{
                     v.commit_audit.committer_name
                   }}</span>
-                  <span v-if="v.time_committed">{{ v.time_committed }}</span>
+                  <ReadableTime v-if="v.time_committed" :value="v.time_committed" />
                 </div>
               </div>
               <div class="version-row-actions">
@@ -2241,9 +2245,9 @@ useFocusTrap(deleteDirectoryOverlayEl);
                   :key="bucket.day"
                   type="button"
                   class="activity-bar"
-                  :aria-label="`${bucket.day}: ${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
+                  :aria-label="`${readableTimestamp(bucket.day)}: ${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
                   :data-tooltip="`${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
-                  :data-tooltip-desc="bucket.day"
+                  :data-tooltip-desc="readableTimestamp(bucket.day)"
                   data-tooltip-placement="top"
                 >
                   <div class="activity-bar-fill" :style="{ height: bucket.pct + '%' }"></div>
@@ -2272,7 +2276,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
                     <div class="version-row-meta">
                       <span v-if="row.change_type" class="badge">{{ row.change_type }}</span>
                       <span v-if="row.committer_name">{{ row.committer_name }}</span>
-                      <span v-if="row.time_committed">{{ row.time_committed }}</span>
+                      <ReadableTime v-if="row.time_committed" :value="row.time_committed" />
                     </div>
                   </div>
                   <button
@@ -2389,7 +2393,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
               <div class="comp-name">{{ comp.name ?? comp.uid.substring(0, 8) }}</div>
               <div class="comp-meta">
                 <span v-if="comp.composer">{{ comp.composer }}</span>
-                <span v-if="comp.time_committed">{{ comp.time_committed }}</span>
+                <ReadableTime v-if="comp.time_committed" :value="comp.time_committed" />
               </div>
             </div>
           </div>

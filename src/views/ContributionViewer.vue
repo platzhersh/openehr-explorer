@@ -6,6 +6,7 @@ import { useContributionStore } from "../stores/contribution";
 import { useAnalytics } from "../composables/useAnalytics";
 import TourReplayButton from "../components/TourReplayButton.vue";
 import CopyButton from "../components/CopyButton.vue";
+import ReadableTime from "../components/ReadableTime.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -101,7 +102,9 @@ function openVersion(versionId: string) {
         </div>
         <div class="detail-row" v-if="contributionStore.detail.audit.time_committed">
           <span class="detail-label">Time Committed</span>
-          <span class="detail-value">{{ contributionStore.detail.audit.time_committed }}</span>
+          <span class="detail-value"
+            ><ReadableTime :value="contributionStore.detail.audit.time_committed"
+          /></span>
         </div>
         <div class="detail-row" v-if="contributionStore.detail.audit.system_id">
           <span class="detail-label">System ID</span>

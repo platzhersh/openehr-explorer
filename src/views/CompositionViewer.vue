@@ -23,6 +23,7 @@ import { useFocusTrap } from "../composables/useFocusTrap";
 import CompositionStateBanner, {
   type CompositionState,
 } from "../components/CompositionStateBanner.vue";
+import ReadableTime from "../components/ReadableTime.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -648,7 +649,7 @@ useFocusTrap(dialogOverlayEl);
                   <span v-if="v.commit_audit?.committer_name">{{
                     v.commit_audit.committer_name
                   }}</span>
-                  <span v-if="v.time_committed">{{ v.time_committed }}</span>
+                  <ReadableTime v-if="v.time_committed" :value="v.time_committed" />
                 </div>
                 <div v-if="v.commit_audit?.description" class="version-row-description">
                   {{ v.commit_audit.description }}

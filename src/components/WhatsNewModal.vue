@@ -11,6 +11,7 @@ import { useWhatsNewStore } from "../stores/whatsNew";
 import { useTourStore } from "../stores/tour";
 import { useAnalytics } from "../composables/useAnalytics";
 import { useModalDialog } from "../composables/useModalDialog";
+import ReadableTime from "./ReadableTime.vue";
 
 const props = defineProps<{
   currentVersion: string;
@@ -66,7 +67,7 @@ async function takeTour(tourId: string, routePath?: string) {
       <div v-for="entry in whatsNewStore.entries" :key="entry.version" class="version-block">
         <div class="version-heading">
           <span class="version-badge">v{{ entry.version }}</span>
-          <span class="version-date">{{ entry.date }}</span>
+          <ReadableTime class="version-date" :value="entry.date" />
         </div>
         <div v-for="highlight in entry.highlights" :key="highlight.title" class="highlight">
           <div class="highlight-title">{{ highlight.title }}</div>

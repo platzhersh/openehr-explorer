@@ -40,6 +40,7 @@ import { useTemplateTags } from "../composables/useTemplateTags";
 import { useTemplateUpload } from "../composables/useTemplateUpload";
 import { useFileDownload } from "../composables/useFileDownload";
 import type { TemplateSummary } from "../stores/template";
+import ReadableTime from "../components/ReadableTime.vue";
 
 interface TermBinding {
   terminology: string;
@@ -666,7 +667,7 @@ usePaletteCommands(() => {
               <div class="template-id">{{ tmpl.template_id }}</div>
               <div v-if="tmpl.concept" class="template-concept">{{ tmpl.concept }}</div>
               <div v-if="tmpl.created_timestamp" class="template-date">
-                {{ tmpl.created_timestamp }}
+                <ReadableTime :value="tmpl.created_timestamp" />
               </div>
             </button>
             <button

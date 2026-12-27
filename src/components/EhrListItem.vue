@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { EhrSearchResult, EhrSummary } from "../stores/ehr";
 import CopyButton from "./CopyButton.vue";
+import ReadableTime from "./ReadableTime.vue";
 
 defineProps<{
   /** Paginated-list rows are `EhrSummary`; search rows also carry `subject_namespace`. */
@@ -27,7 +28,9 @@ defineEmits<{
       <CopyButton class="row-control" :text="ehr.ehr_id" title="Copy full ID" @click.stop />
     </div>
     <div class="ehr-meta">
-      <span v-if="ehr.time_created" class="meta-item">{{ ehr.time_created }}</span>
+      <span v-if="ehr.time_created" class="meta-item">
+        <ReadableTime :value="ehr.time_created" />
+      </span>
       <span v-if="ehr.subject_id" class="meta-item">Subject: {{ ehr.subject_id }}</span>
       <span v-if="'subject_namespace' in ehr && ehr.subject_namespace" class="meta-item"
         >NS: {{ ehr.subject_namespace }}</span

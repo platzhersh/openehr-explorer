@@ -4,6 +4,7 @@ import LifecycleBadge from "./LifecycleBadge.vue";
 import CopyButton from "./CopyButton.vue";
 import CaretIcon from "./CaretIcon.vue";
 import CollapsibleSection from "./CollapsibleSection.vue";
+import ReadableTime from "./ReadableTime.vue";
 
 interface OptMetadata {
   originalAuthor: {
@@ -257,7 +258,9 @@ const descriptionPreview = computed(() => {
 
             <div v-if="metadata.originalAuthor.date" class="metadata-row">
               <span class="metadata-label">Date:</span>
-              <span class="metadata-value">{{ metadata.originalAuthor.date }}</span>
+              <span class="metadata-value"
+                ><ReadableTime :value="metadata.originalAuthor.date"
+              /></span>
             </div>
 
             <div v-if="metadata.otherContributors.length > 0" class="metadata-row">

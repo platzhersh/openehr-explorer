@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { resolveNodeLabel } from "../lib/webtemplate";
 import CaretIcon from "./CaretIcon.vue";
 import { useTreeKeyboard } from "../composables/useTreeKeyboard";
+import { readableTimestamp } from "../lib/timestamps";
 
 interface Props {
   data: Record<string, unknown>;
@@ -362,7 +363,16 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
             ]),
           );
         } else {
-          headerChildren.push(h("span", { class: "node-value" }, String(node.value)));
+          const raw = String(node.value);
+          const readable =
+            node.rmType === "DV_DATE_TIME" || node.rmType === "DV_DATE"
+              ? readableTimestamp(raw, { seconds: true })
+              : null;
+          headerChildren.push(
+            readable
+              ? h("time", { class: "node-value", datetime: raw, "data-tooltip": raw }, readable)
+              : h("span", { class: "node-value" }, raw),
+          );
         }
       }
 
