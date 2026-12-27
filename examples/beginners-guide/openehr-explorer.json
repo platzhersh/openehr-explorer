@@ -1,0 +1,13 @@
+{
+  "name": "openEHR beginner's guide: pizza orders",
+  "queries": [
+    {
+      "name": "Pizza guide: which pizza was in each order?",
+      "query": "SELECT\n  c/uid/value AS order_id,\n  c/content[openEHR-EHR-INSTRUCTION.pizza_order.v0]/activities[at0001]/description[at0002]/items[at0004]/value/value AS pizza_name\nFROM EHR e\nCONTAINS COMPOSITION c\nWHERE e/ehr_id/value = 'YOUR-EHR-ID'\n  AND c/archetype_details/template_id/value = 'Online_Customer_Order_v0'"
+    },
+    {
+      "name": "Pizza guide: how was each order rated?",
+      "query": "SELECT\n  c/content[openEHR-EHR-EVALUATION.customer_review.v0]/protocol[at0001]/items[at0002]/value/id AS order_id,\n  c/content[openEHR-EHR-EVALUATION.customer_review.v0]/data[at0003]/items[at0005]/value/magnitude AS rating\nFROM EHR e\nCONTAINS COMPOSITION c\nWHERE e/ehr_id/value = 'YOUR-EHR-ID'\n  AND c/archetype_details/template_id/value = 'Customer_Review_v0'"
+    }
+  ]
+}
