@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from "./EmptyState.vue";
 import { computed, ref } from "vue";
 import { resolveNodeLabel } from "../lib/webtemplate";
 import CaretIcon from "./CaretIcon.vue";
@@ -204,12 +205,12 @@ const filteredTree = computed(() => {
 
 <template>
   <div ref="treeEl" class="composition-tree">
-    <div v-if="searchQuery && filteredTree.length === 0" class="empty-state">
-      <p>No nodes match "{{ searchQuery }}"</p>
-    </div>
-    <div v-else-if="filteredTree.length === 0" class="empty-state">
-      <p>No data to display.</p>
-    </div>
+    <EmptyState
+      v-if="searchQuery && filteredTree.length === 0"
+      quiet
+      :title="`No nodes match &quot;${searchQuery}&quot;`"
+    />
+    <EmptyState v-else-if="filteredTree.length === 0" quiet title="No data to display." />
     <div v-for="node in filteredTree" :key="node.path" class="tree-root">
       <TreeNodeComponent
         :node="node"

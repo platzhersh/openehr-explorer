@@ -185,16 +185,6 @@ select.input option {
   color: var(--color-text-muted);
 }
 
-.empty-state {
-  padding: 48px 24px;
-  text-align: center;
-  color: var(--color-text-muted);
-}
-.empty-state h3 {
-  margin-bottom: 8px;
-  color: var(--color-text-secondary);
-}
-
 /* Stretched-button row pattern: a real <button class="row-action"> inside a
    `position: relative` row makes the whole row clickable and keyboard
    focusable. Sibling controls (copy/delete/etc.) add `.row-control` so they

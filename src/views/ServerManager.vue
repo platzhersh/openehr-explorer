@@ -16,6 +16,7 @@ import {
 import { useSandboxStarter, type SandboxVia } from "../composables/useSandboxStarter";
 import { useAnalytics } from "../composables/useAnalytics";
 import ServerFormDialog from "../components/ServerFormDialog.vue";
+import EmptyState from "../components/EmptyState.vue";
 import TourReplayButton from "../components/TourReplayButton.vue";
 import PlusIcon from "../components/PlusIcon.vue";
 import EditButton from "../components/EditButton.vue";
@@ -450,19 +451,25 @@ async function openApiRoot(profile: ServerProfile) {
           </div>
         </div>
 
-        <div v-if="serverStore.profiles.length === 0" class="empty-state">
-          <h3>No servers configured</h3>
-          <p>Add a server profile to connect to an openEHR CDR.</p>
-          <p>
-            No CDR of your own yet? Start with a sandbox below, or see{{ " " }}
-            <a :href="SANDBOX_DOCS_URL" @click.prevent="openSandboxDocs">Setting Up a Sandbox</a>.
-          </p>
-          <p v-if="presetError" class="error-msg" role="alert">{{ presetError }}</p>
-          <SandboxPresets
-            :busy="presetBusy"
-            @select="(preset) => selectPreset(preset, 'welcome')"
-          />
-        </div>
+        <EmptyState
+          v-if="serverStore.profiles.length === 0"
+          title="No servers configured"
+          description="Add a server profile to connect to an openEHR CDR."
+        >
+          <template #extra>
+            <p>
+              No CDR of your own yet? Start with a sandbox below, or see{{ " " }}
+              <a class="sandbox-docs" :href="SANDBOX_DOCS_URL" @click.prevent="openSandboxDocs"
+                >Setting Up a Sandbox</a
+              >.
+            </p>
+            <p v-if="presetError" class="error-msg" role="alert">{{ presetError }}</p>
+            <SandboxPresets
+              :busy="presetBusy"
+              @select="(preset) => selectPreset(preset, 'welcome')"
+            />
+          </template>
+        </EmptyState>
       </div>
     </div>
 
@@ -658,19 +665,7 @@ async function openApiRoot(profile: ServerProfile) {
   flex-shrink: 0;
 }
 
-.empty-state {
-  padding: 40px 20px;
-  text-align: center;
-  color: var(--color-text-secondary);
-}
-.empty-state h3 {
-  margin-bottom: 8px;
-}
-.empty-state a {
+.sandbox-docs {
   color: var(--color-primary);
-  text-decoration: none;
-}
-.empty-state a:hover {
-  text-decoration: underline;
 }
 </style>

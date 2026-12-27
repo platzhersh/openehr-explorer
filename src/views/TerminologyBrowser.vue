@@ -6,6 +6,8 @@ import { useSettingsStore } from "../stores/settings";
 import { useTourStore } from "../stores/tour";
 import { useAnalytics } from "../composables/useAnalytics";
 import CopyButton from "../components/CopyButton.vue";
+import EmptyState from "../components/EmptyState.vue";
+import NoServerState from "../components/NoServerState.vue";
 import TerminologySystemSelect from "../components/TerminologySystemSelect.vue";
 import TerminologyPropertiesTable from "../components/TerminologyPropertiesTable.vue";
 import TourReplayButton from "../components/TourReplayButton.vue";
@@ -379,19 +381,19 @@ function useConceptInLookup(concept: TerminologyConcept) {
       </div>
     </div>
 
-    <div v-if="!serverStore.activeServerId" class="empty-state">
-      <h3>No server selected</h3>
-      <p>Select a server to query its configured terminology server.</p>
-    </div>
+    <NoServerState v-if="!serverStore.activeServerId" purpose="to query its terminology server." />
 
-    <div v-else-if="!effectiveTerminologyUrl" class="empty-state terminology-disabled">
-      <h3>No terminology server configured</h3>
-      <p>
-        Set a default terminology server URL in
-        <router-link to="/settings">Settings</router-link>, or override it per-server in
-        <router-link to="/servers">Server Manager</router-link>, to browse terminologies here.
-      </p>
-    </div>
+    <EmptyState
+      v-else-if="!effectiveTerminologyUrl"
+      class="terminology-disabled"
+      title="No terminology server configured"
+    >
+      Set a default URL in Settings, or one per server in the
+      <router-link to="/servers">Server Manager</router-link>.
+      <template #actions>
+        <router-link to="/settings" class="btn btn-primary">Open Settings</router-link>
+      </template>
+    </EmptyState>
 
     <template v-else>
       <div class="tab-bar" role="tablist" data-tour="terminology-tabs">

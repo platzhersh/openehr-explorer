@@ -20,6 +20,12 @@ import TourReplayButton from "../components/TourReplayButton.vue";
 import FilterIcon from "../components/FilterIcon.vue";
 import PlusIcon from "../components/PlusIcon.vue";
 import DismissibleError from "../components/DismissibleError.vue";
+import EmptyState from "../components/EmptyState.vue";
+import NoServerState from "../components/NoServerState.vue";
+import FirstSteps from "../components/FirstSteps.vue";
+import TemplateUploadModal from "../components/TemplateUploadModal.vue";
+import { requestNewComposition } from "../composables/useNewComposition";
+import { useDashboardStore } from "../stores/dashboard";
 import JsonViewer from "../components/JsonViewer.vue";
 import CopyButton from "../components/CopyButton.vue";
 import EhrListItem from "../components/EhrListItem.vue";
@@ -57,6 +63,8 @@ onMounted(() => {
   void analytics.track("ehr_browsed");
 });
 
+const dashboardStore = useDashboardStore();
+const showUploadModal = ref(false);
 const searchQuery = ref("");
 const currentPage = ref(0);
 const showCreateDialog = ref(false);
@@ -824,6 +832,56 @@ watch(
   },
 );
 
+// A server without a single EHR: the right pane then shows the first steps.
+const ehrListEmpty = computed(
+  () =>
+    !!serverStore.activeServerId &&
+    !ehrStore.searchActive &&
+    !ehrStore.loading &&
+    !ehrStore.error &&
+    currentPage.value === 0 &&
+    ehrStore.ehrs.length === 0,
+);
+
+function fetchFirstStepCounts() {
+  if (!serverStore.activeServerId) return;
+  dashboardStore.clear();
+  void dashboardStore.fetchCounts(serverStore.activeServerId);
+}
+
+watch(ehrListEmpty, (empty) => {
+  if (empty) fetchFirstStepCounts();
+});
+
+function closeUploadModal() {
+  showUploadModal.value = false;
+  fetchFirstStepCounts();
+}
+
+// The header's "New EHR" steps back while the view offers its own main action.
+const emptyStateHasAction = computed(() => {
+  if (!serverStore.activeServerId) return true;
+  const ehr = ehrStore.selectedEhr;
+  if (!ehr) return ehrListEmpty.value;
+  if (activeTab.value === "compositions") {
+    return ehr.compositions.length === 0 && ehr.is_modifiable !== false;
+  }
+  return (
+    activeTab.value === "directory" &&
+    !directoryEditMode.value &&
+    !previewLabel.value &&
+    !ehrStore.directoryLoading &&
+    !ehrStore.directoryError &&
+    !ehrStore.directory
+  );
+});
+
+function retryDirectory() {
+  if (serverStore.activeServerId && ehrId.value) {
+    void ehrStore.fetchDirectory(serverStore.activeServerId, ehrId.value);
+  }
+}
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Parses a `true`/`false` token value for a boolean filter (modifiable:,
@@ -1589,7 +1647,8 @@ useFocusTrap(deleteDirectoryOverlayEl);
           <TourReplayButton tour-id="ehrs" view-label="EHR Browser" />
           <button
             type="button"
-            class="btn btn-primary"
+            class="btn"
+            :class="{ 'btn-primary': !emptyStateHasAction }"
             data-tour="ehr-create"
             :disabled="!serverStore.activeServerId"
             @click="showCreateDialog = true"
@@ -1708,20 +1767,18 @@ useFocusTrap(deleteDirectoryOverlayEl);
       >
         {{ ehrStore.error }}
       </DismissibleError>
-      <div v-else-if="!serverStore.activeServerId" class="empty-state">
-        <h3>No server selected</h3>
-        <p><router-link to="/servers">Add or select a server</router-link> to see its EHRs.</p>
-      </div>
+      <NoServerState v-else-if="!serverStore.activeServerId" purpose="to see its EHRs." />
 
       <!-- Search results -->
       <div v-else-if="ehrStore.searchActive">
-        <div
+        <EmptyState
           v-if="ehrStore.searchResults.length === 0 && !ehrStore.searchLoading"
-          class="empty-state"
+          title="No EHRs match your search"
         >
-          <h3>No EHRs match your search.</h3>
-          <p><a href="#" @click.prevent="clearSearch">Clear search</a></p>
-        </div>
+          <template #actions>
+            <button type="button" class="btn" @click="clearSearch">Clear search</button>
+          </template>
+        </EmptyState>
         <div v-else v-list-keyboard class="ehr-list">
           <EhrListItem
             v-for="ehr in ehrStore.searchResults"
@@ -1732,6 +1789,8 @@ useFocusTrap(deleteDirectoryOverlayEl);
           />
         </div>
       </div>
+
+      <EmptyState v-else-if="ehrListEmpty" quiet title="No EHRs yet" />
 
       <!-- Normal paginated list -->
       <div v-else>
@@ -1977,10 +2036,6 @@ useFocusTrap(deleteDirectoryOverlayEl);
                 <PencilIcon />
                 Edit Directory
               </button>
-              <button v-else type="button" class="btn btn-sm" @click="startCreateDirectory">
-                <PlusIcon />
-                Create Directory
-              </button>
               <button
                 type="button"
                 class="btn btn-sm"
@@ -2018,9 +2073,11 @@ useFocusTrap(deleteDirectoryOverlayEl);
               <div v-else-if="ehrStore.directoryRevisionHistoryError" class="error-msg">
                 {{ ehrStore.directoryRevisionHistoryError }}
               </div>
-              <div v-else-if="usableDirectoryRevisions.length === 0" class="empty-versions">
-                No version history available for this directory.
-              </div>
+              <EmptyState
+                v-else-if="usableDirectoryRevisions.length === 0"
+                quiet
+                title="This directory has no version history."
+              />
               <template v-else>
                 <div
                   v-for="rev in usableDirectoryRevisions"
@@ -2080,9 +2137,12 @@ useFocusTrap(deleteDirectoryOverlayEl);
               <div v-if="ehrStore.directoryVersionPreviewLoading" class="loading">
                 <span class="spinner"></span> Loading...
               </div>
-              <div v-else-if="ehrStore.directoryVersionPreviewError" class="empty-state">
-                <h3>Failed to load that version</h3>
-                <p class="error-detail">{{ ehrStore.directoryVersionPreviewError }}</p>
+              <div
+                v-else-if="ehrStore.directoryVersionPreviewError"
+                class="error-msg load-error"
+                role="alert"
+              >
+                Failed to load that version: {{ ehrStore.directoryVersionPreviewError }}
               </div>
               <template v-else-if="ehrStore.directoryVersionPreview">
                 <div class="directory-stats">
@@ -2100,19 +2160,16 @@ useFocusTrap(deleteDirectoryOverlayEl);
                   @open-item="openCompositionRef"
                 />
               </template>
-              <div v-else class="empty-state">
-                <h3>No directory at that point</h3>
-                <p>There was no DIRECTORY set for this EHR at that time/version.</p>
-              </div>
+              <EmptyState v-else quiet title="This EHR had no directory at that point." />
             </template>
 
             <template v-else>
               <div v-if="ehrStore.directoryLoading" class="loading">
                 <span class="spinner"></span> Loading directory...
               </div>
-              <div v-else-if="ehrStore.directoryError" class="empty-state">
-                <h3>Failed to load directory</h3>
-                <p class="error-detail">{{ ehrStore.directoryError }}</p>
+              <div v-else-if="ehrStore.directoryError" class="error-msg load-error" role="alert">
+                <span>Failed to load directory: {{ ehrStore.directoryError }}</span>
+                <button type="button" class="btn btn-sm" @click="retryDirectory">Retry</button>
               </div>
               <template v-else-if="ehrStore.directory">
                 <div class="directory-stats">
@@ -2126,10 +2183,17 @@ useFocusTrap(deleteDirectoryOverlayEl);
                   @open-item="openCompositionRef"
                 />
               </template>
-              <div v-else class="empty-state">
-                <h3>No directory set</h3>
-                <p>This EHR doesn't have a DIRECTORY folder structure.</p>
-              </div>
+              <EmptyState
+                v-else
+                title="No directory yet"
+                description="A directory groups this EHR's compositions into folders."
+              >
+                <template #actions>
+                  <button type="button" class="btn btn-primary" @click="startCreateDirectory">
+                    Create directory
+                  </button>
+                </template>
+              </EmptyState>
             </template>
           </template>
         </div>
@@ -2161,14 +2225,15 @@ useFocusTrap(deleteDirectoryOverlayEl);
           <div v-if="statusVersionsLoading" class="loading">
             <span class="spinner"></span> Loading status history...
           </div>
-          <div v-else-if="statusVersionsError" class="empty-state">
-            <h3>Failed to load status history</h3>
-            <p class="error-detail">{{ statusVersionsError }}</p>
+          <div v-else-if="statusVersionsError" class="error-msg load-error" role="alert">
+            <span>Failed to load status history: {{ statusVersionsError }}</span>
+            <button type="button" class="btn btn-sm" @click="fetchStatusVersions">Retry</button>
           </div>
-          <div v-else-if="statusVersions.length === 0" class="empty-state">
-            <h3>No version history available</h3>
-            <p>This server did not report a revision history for the EHR_STATUS.</p>
-          </div>
+          <EmptyState
+            v-else-if="statusVersions.length === 0"
+            quiet
+            title="This server reports no revision history for the EHR_STATUS."
+          />
           <div v-else class="version-list">
             <div v-for="v in statusVersions" :key="v.version_id" class="version-row">
               <div class="version-row-main">
@@ -2209,8 +2274,8 @@ useFocusTrap(deleteDirectoryOverlayEl);
             <div v-if="statusPreviewLoading" class="loading">
               <span class="spinner"></span> Loading version...
             </div>
-            <div v-else-if="statusPreviewError" class="empty-state">
-              <p class="error-detail">{{ statusPreviewError }}</p>
+            <div v-else-if="statusPreviewError" class="error-msg load-error" role="alert">
+              {{ statusPreviewError }}
             </div>
             <JsonViewer v-else-if="statusPreview" :value="statusPreview" />
           </div>
@@ -2221,9 +2286,9 @@ useFocusTrap(deleteDirectoryOverlayEl);
           <div v-if="contributionRowsLoading" class="loading">
             <span class="spinner"></span> Loading contributions...
           </div>
-          <div v-else-if="contributionRowsError" class="empty-state">
-            <h3>Failed to load contributions</h3>
-            <p class="error-detail">{{ contributionRowsError }}</p>
+          <div v-else-if="contributionRowsError" class="error-msg load-error" role="alert">
+            <span>Failed to load contributions: {{ contributionRowsError }}</span>
+            <button type="button" class="btn btn-sm" @click="loadContributions">Retry</button>
           </div>
           <template v-else>
             <div v-if="contributionRowsPartialWarning" class="limit-banner">
@@ -2281,13 +2346,11 @@ useFocusTrap(deleteDirectoryOverlayEl);
                 </div>
               </div>
             </template>
-            <div v-else class="empty-state">
-              <h3>No contributions found</h3>
-              <p>
-                No revision history was reported for this EHR's compositions, EHR_STATUS, or
-                DIRECTORY.
-              </p>
-            </div>
+            <EmptyState
+              v-else
+              quiet
+              title="No revision history was reported for this EHR's compositions, EHR_STATUS, or DIRECTORY."
+            />
           </template>
 
           <div class="contribution-lookup-heading">
@@ -2320,7 +2383,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
 
         <!-- Compositions View (OEH-47) -->
         <div v-if="activeTab === 'compositions'" class="compositions-tab-view">
-          <h3 class="section-title">
+          <h3 v-if="ehrStore.selectedEhr.compositions.length > 0" class="section-title">
             Compositions ({{
               compositionFiltersActive
                 ? `${filteredCompositionCount} of ${ehrStore.selectedEhr.compositions.length}`
@@ -2328,7 +2391,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
             }})
           </h3>
 
-          <div class="composition-filters">
+          <div v-if="ehrStore.selectedEhr.compositions.length > 0" class="composition-filters">
             <label for="comp-filter-template" class="visually-hidden">Template</label>
             <input
               id="comp-filter-template"
@@ -2395,22 +2458,53 @@ useFocusTrap(deleteDirectoryOverlayEl);
             </div>
           </div>
 
-          <div
-            v-if="Object.keys(compositionsByTemplate).length === 0 && !compositionFiltersActive"
-            class="empty-state"
+          <EmptyState
+            v-if="ehrStore.selectedEhr.compositions.length === 0"
+            title="No compositions yet"
+            :description="
+              ehrStore.selectedEhr.is_modifiable === false
+                ? 'This EHR is not modifiable.'
+                : 'Compositions are the clinical documents in this EHR.'
+            "
           >
-            <p>No compositions found for this EHR.</p>
-          </div>
-          <div v-else-if="Object.keys(compositionsByTemplate).length === 0" class="empty-state">
-            <p>No compositions match these filters.</p>
-          </div>
+            <template v-if="ehrStore.selectedEhr.is_modifiable !== false" #actions>
+              <button
+                type="button"
+                class="btn btn-primary"
+                @click="requestNewComposition(ehrStore.selectedEhr!.ehr_id)"
+              >
+                New composition
+              </button>
+            </template>
+          </EmptyState>
+          <EmptyState
+            v-else-if="Object.keys(compositionsByTemplate).length === 0"
+            title="No compositions match these filters"
+          >
+            <template #actions>
+              <button type="button" class="btn" @click="clearCompositionFilters">
+                Clear filters
+              </button>
+            </template>
+          </EmptyState>
         </div>
       </template>
 
-      <div v-else-if="serverStore.activeServerId" class="empty-state">
-        <h3>Select an EHR</h3>
-        <p>Click on an EHR from the list to view its details and compositions.</p>
+      <div v-else-if="ehrListEmpty" class="first-steps-pane">
+        <div v-if="dashboardStore.error" class="error-msg load-error" role="alert">
+          <span>Failed to load counts: {{ dashboardStore.error }}</span>
+          <button type="button" class="btn" @click="fetchFirstStepCounts">Retry</button>
+        </div>
+        <FirstSteps
+          v-else-if="dashboardStore.counts && !dashboardStore.loading"
+          :server-name="serverStore.activeServer?.name ?? ''"
+          :ehr-count="0"
+          :template-count="dashboardStore.counts.template_count"
+          @create-ehr="showCreateDialog = true"
+          @upload-template="showUploadModal = true"
+        />
       </div>
+      <EmptyState v-else-if="serverStore.activeServerId" quiet title="Select an EHR" />
     </div>
 
     <!-- EHR Create Dialog -->
@@ -2419,6 +2513,8 @@ useFocusTrap(deleteDirectoryOverlayEl);
       @close="showCreateDialog = false"
       @created="handleEhrCreated"
     />
+
+    <TemplateUploadModal :open="showUploadModal" @close="closeUploadModal" />
 
     <!-- Filters Modal — structured filter builder, no syntax to remember -->
     <EhrFilterModal
@@ -2740,12 +2836,6 @@ useFocusTrap(deleteDirectoryOverlayEl);
   background: var(--color-surface);
 }
 
-.empty-versions {
-  font-size: 12px;
-  color: var(--color-text-muted);
-  font-style: italic;
-}
-
 /* .version-row / .version-row-main / .version-row-meta are shared with the
    Status History and Contributions tabs' revision rows — see the
    "Revision-history / reconstructed-contribution rows" block below (OEH-47).
@@ -2982,29 +3072,21 @@ useFocusTrap(deleteDirectoryOverlayEl);
   flex: 1;
 }
 
-.empty-state {
+.first-steps-pane {
   flex: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 48px 24px;
-  color: var(--color-text-muted);
+  padding: 24px;
+  overflow: auto;
 }
-.empty-state h3 {
-  font-size: 14px;
-  font-weight: 500;
-  margin-bottom: 8px;
-}
-.empty-state p {
-  font-size: 13px;
-}
-.empty-state a {
-  color: var(--color-primary);
-  text-decoration: none;
-}
-.empty-state a:hover {
-  text-decoration: underline;
+.load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
 }
 
 .pagination {
