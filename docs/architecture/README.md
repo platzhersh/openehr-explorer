@@ -296,7 +296,7 @@ sequenceDiagram
 ### 6.3 Create a composition from a template
 
 1. User opens `/compose/:templateId/:ehrId`; `template` store fetches the Web Template.
-2. `CompositionForm` renders the template with medblocks-ui (loaded from CDN with SRI). Before that, `lib/mbTemplate.ts` adapts the web template where medblocks-ui falls short (count value ranges, `DV_IDENTIFIER` inputs) and converts the affected FLAT keys both ways. `lib/mbForm.ts` reads the form back: it gives medblocks-ui the composition time, and on an edit puts the recorded context values back, which medblocks-ui would otherwise replace with its defaults.
+2. `CompositionForm` renders the template with medblocks-ui (loaded from CDN with SRI). Before that, `lib/mbTemplate.ts` adapts the web template where medblocks-ui falls short (count value ranges, `DV_IDENTIFIER` inputs) and converts the affected FLAT keys both ways. `lib/mbForm.ts` reads the form back: it gives medblocks-ui the composition time, and on an edit puts the recorded context values back, which medblocks-ui would otherwise replace with its defaults. `lib/webtemplateCompact.ts` folds the unfiltered web template of older EHRbase releases into the compact tree their FLAT format uses.
 3. On submit the `composition` store invokes the create command; Rust POSTs the composition and parses the new UID from the `Location` header ([ADR-0009](../adr/ADR-0009-location-header-parsing-for-resource-creation.md)).
 4. Store navigates to the viewer; errors surface via the three-layer strategy.
 
