@@ -27,6 +27,7 @@ import TemplateUploadModal from "../components/TemplateUploadModal.vue";
 import { requestNewComposition } from "../composables/useNewComposition";
 import { useDashboardStore } from "../stores/dashboard";
 import JsonViewer from "../components/JsonViewer.vue";
+import SearchableJsonViewer from "../components/SearchableJsonViewer.vue";
 import CopyButton from "../components/CopyButton.vue";
 import EhrListItem from "../components/EhrListItem.vue";
 import { useEscapeKey } from "../composables/useEscapeKey";
@@ -1899,7 +1900,12 @@ useFocusTrap(deleteDirectoryOverlayEl);
 
         <!-- JSON View -->
         <div v-if="activeTab === 'json'" class="json-view">
-          <JsonViewer v-if="ehrStore.selectedEhr" :value="ehrStore.selectedEhr" />
+          <SearchableJsonViewer
+            v-if="ehrStore.selectedEhr"
+            :key="ehrStore.selectedEhr.ehr_id"
+            :value="ehrStore.selectedEhr"
+            analytics-view="ehr"
+          />
         </div>
 
         <!-- Directory View (OEH-27) -->
