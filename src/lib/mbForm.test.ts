@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportMbForm, keepRecordedContext, MbFormError } from "./mbForm";
+import { exportMbForm, peekMbForm, keepRecordedContext, MbFormError } from "./mbForm";
 
 const field = (valid: boolean, label?: string, path?: string) => ({
   label,
@@ -90,5 +90,23 @@ describe("context values (OEH-206)", () => {
       "t/obs/event:0/time": "old-event",
       "t/obs/event:0/date": "edited",
     });
+  });
+});
+
+describe("peekMbForm", () => {
+  it("is null while there is no form to read", () => {
+    expect(peekMbForm(null, { time: "t" })).toBeNull();
+    expect(peekMbForm({ shadowRoot: null }, { time: "t" })).toBeNull();
+  });
+
+  it("reads the inner form without going through the validating export", () => {
+    const inner = { export: () => ({ "a/b": 1 }) };
+    const form = {
+      shadowRoot: { querySelector: () => inner },
+      export: () => {
+        throw new Error("validates");
+      },
+    };
+    expect(peekMbForm(form, { time: "t" })).toEqual({ "a/b": 1 });
   });
 });

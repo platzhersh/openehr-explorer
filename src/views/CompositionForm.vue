@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, computed, onMounted, onUnmounted } from "vue";
+import { ref, shallowRef, watch, computed, nextTick, onMounted, onBeforeUnmount } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useServerStore } from "../stores/server";
 import { apiRoot } from "../lib/apiPath";
@@ -10,11 +10,12 @@ import { useAnalytics } from "../composables/useAnalytics";
 import { invoke } from "@tauri-apps/api/core";
 import EhrCreateDialog from "../components/EhrCreateDialog.vue";
 import JsonViewer from "../components/JsonViewer.vue";
-import RefreshButton from "../components/RefreshButton.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 import PlusIcon from "../components/PlusIcon.vue";
 import SearchableSelect, { type SearchableSelectOption } from "../components/SearchableSelect.vue";
 import { normalizeWebTemplate } from "../lib/webtemplate";
-import { exportMbForm, keepRecordedContext, MbFormError } from "../lib/mbForm";
+import { exportMbForm, keepRecordedContext, peekMbForm, MbFormError } from "../lib/mbForm";
+import * as drafts from "../lib/compositionDraft";
 import { adaptForMedblocks, fromFormKey, toFormData } from "../lib/mbTemplate";
 import { cycleBoolean } from "../lib/mbCheckbox";
 import { precedingVersionUid } from "../lib/versionUid";
@@ -61,6 +62,8 @@ const isEditMode = ref(false);
 const editLoadFailed = ref(false);
 const loading = ref(false);
 const error = ref<string | null>(null);
+// Errors from the last Create/Update, shown next to that button.
+const submitError = ref<string | null>(null);
 const success = ref<string | null>(null);
 const flatData = ref<Record<string, unknown>>({});
 // The Request/Response debug panel shows a plain-text summary line (method
@@ -87,12 +90,36 @@ const originalEditState = ref<{
   compositionTime: string;
 } | null>(null);
 
+const feedbackRef = ref<HTMLElement | null>(null);
+
+// medblocks-ui comes from a CDN (ADR-0008); without it <mb-auto-form> stays empty.
+const formLibraryMissing = !window.customElements?.get("mb-auto-form");
+function reloadApp() {
+  window.location.reload();
+}
+
+// Draft state: nothing is saved until the form is built and any old draft is
+// back in it, so an empty form can never overwrite a draft.
+let draftsActive = false;
+let draftStorageKey = "";
+let blankForm = "";
+let draftTimer: ReturnType<typeof setTimeout> | undefined;
+const draftRestored = ref(false);
+const timeEdited = ref(false);
+const showResetConfirm = ref(false);
+// The fields as last read for the FLAT preview: the form element isn't reactive,
+// so this is re-read after every edit.
+const previewFields = shallowRef<Record<string, unknown> | null>(null);
+function refreshPreview() {
+  previewFields.value = mbFormRef.value ? peekForm(compositionIsoTime()) : null;
+}
+
 // medblocks-ui form ref
 const mbFormRef = ref<HTMLElement | null>(null);
 
 const isReady = computed(() => {
   // Form can be shown if template is loaded - EHR selection is only required for submission
-  return templateStore.selectedWebTemplate && serverStore.activeServerId;
+  return !formLibraryMissing && templateStore.selectedWebTemplate && serverStore.activeServerId;
 });
 
 // Sorted EHRs (newest first, matching EHR Browser order)
@@ -206,23 +233,12 @@ onMounted(async () => {
   // Set default time — edit mode already restored the composition's own
   // context/start_time above; only a genuinely new composition wants "now".
   if (!isEditMode.value) {
-    compositionTime.value = toDatetimeLocalValue(new Date());
-  }
-
-  // Load draft if exists — never in edit mode. draftKey is scoped by
-  // templateId + ehrId, not by compositionUid, so a leftover draft from a
-  // different composition against the same template/EHR (an abandoned
-  // create, or an edit of another instance) would otherwise silently
-  // overwrite the real data loadCompositionForEdit just restored above,
-  // and that stale draft would then get submitted as an update to *this*
-  // composition's record.
-  if (!isEditMode.value) {
-    loadDraft();
+    compositionTime.value = currentMinute();
   }
 
   // Push the web template — and, in edit mode, the composition's existing
   // FLAT data — into the mb-auto-form element once it has mounted.
-  void hydrateMbForm();
+  if (!formLibraryMissing) void hydrateMbForm();
 });
 
 // The version the edit is based on, sent as If-Match.
@@ -343,7 +359,104 @@ async function hydrateMbForm(attempt = 0) {
       console.warn("mb-auto-form has no import() method; could not pre-populate composition data");
     }
   }
-  await loadExample(formEl);
+  await formEl.updateComplete;
+  await settle();
+  blankForm = formSnapshot();
+  const prefilled = await loadExample(formEl);
+  if (!isEditMode.value) await startDrafts(formEl, prefilled);
+  refreshPreview();
+}
+
+// import() and clear() rebuild the fields after a short delay.
+function settle() {
+  return new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+// The fields as they stand, with a fixed context time so they compare equal
+// until the user changes something.
+function formData(): Record<string, unknown> | null {
+  return peekForm("1970-01-01T00:00:00.000Z");
+}
+
+function formSnapshot(): string {
+  return JSON.stringify(formData());
+}
+
+// Restores the draft for this form (unless it was just filled from an example),
+// then starts saving. Edit mode never uses drafts: one would replace the
+// composition's own data.
+async function startDrafts(formEl: any, prefilled: boolean) {
+  draftStorageKey = drafts.draftKey(
+    serverStore.activeServerId as string,
+    resolvedTemplateId.value,
+    props.ehrId,
+  );
+  const draft = prefilled ? null : drafts.loadDraft(draftStorageKey);
+  if (draft) {
+    selectedEhrId.value = props.ehrId || draft.ehrId;
+    composerName.value = draft.composerName;
+    language.value = draft.language;
+    territory.value = draft.territory;
+    if (draft.time) {
+      compositionTime.value = draft.time;
+      timeEdited.value = true;
+    }
+    importIntoForm(formEl, draft.form);
+    await settle();
+    draftRestored.value = true;
+  }
+  draftsActive = true;
+}
+
+function hasUnsavedInput(): boolean {
+  const original = originalEditState.value;
+  return (
+    composerName.value !== (original?.composerName ?? "") ||
+    language.value !== (original?.language ?? "en") ||
+    territory.value !== (original?.territory ?? "US") ||
+    timeEdited.value ||
+    formSnapshot() !== blankForm
+  );
+}
+
+function saveDraft() {
+  clearTimeout(draftTimer);
+  const form = formData();
+  // Without the fields there is nothing to compare or keep: leave the draft be.
+  if (!draftsActive || !form) return;
+  if (!hasUnsavedInput()) {
+    drafts.clearDraft(draftStorageKey);
+    return;
+  }
+  drafts.saveDraft(draftStorageKey, {
+    ehrId: selectedEhrId.value,
+    composerName: composerName.value,
+    language: language.value,
+    territory: territory.value,
+    time: timeEdited.value ? compositionTime.value : "",
+    form,
+  });
+}
+
+function stopDrafts() {
+  clearTimeout(draftTimer);
+  draftsActive = false;
+}
+
+function handleFormEdited() {
+  clearValidation();
+  scheduleSync();
+}
+
+// Refreshes the preview and draft, after the field that fired the event has
+// taken its new value. Also run on clicks (adding or removing a section), which
+// alone don't make a validation result stale.
+function scheduleSync() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    refreshPreview();
+    saveDraft();
+  }, 200);
 }
 
 // import() for FLAT data as servers spell it.
@@ -367,7 +480,8 @@ async function loadExample(formEl: any) {
     pending.serverId === serverStore.activeServerId
   ) {
     await prefillFromExample(formEl, pending.flat);
-    return;
+    await settle();
+    return true;
   }
 
   // Fetch example FLAT composition from EHRBase (source of truth per Medium article)
@@ -382,6 +496,7 @@ async function loadExample(formEl: any) {
       console.warn("Could not fetch template example:", e);
     }
   }
+  return false;
 }
 
 // FLAT keys the form manages itself (ctx/* shortcuts, set from its own fields).
@@ -399,6 +514,17 @@ async function prefillFromExample(formEl: any, flat: Record<string, unknown>) {
     console.warn("mb-auto-form has no import() method; could not pre-fill the example");
   }
 }
+
+// Why Create/Update is disabled, in words.
+const missingToSubmit = computed(() => {
+  const missing = [
+    !selectedEhrId.value && "select an EHR",
+    !composerName.value.trim() && "enter a composer name",
+  ].filter(Boolean);
+  if (!missing.length) return "";
+  const action = isEditMode.value ? "update" : "create";
+  return `To ${action} this composition, ${missing.join(" and ")}.`;
+});
 
 // Validate without saving (offered only where the server supports it).
 const canValidate = computed(() =>
@@ -455,13 +581,6 @@ async function handleValidate() {
 
 function handleMbSubmit(event: Event) {
   const customEvent = event as CustomEvent;
-  flatData.value = customEvent.detail || {};
-}
-
-function handleMbChange(event: Event) {
-  const customEvent = event as CustomEvent;
-  console.log("mb-change event received:", customEvent.detail);
-  clearValidation();
   flatData.value = customEvent.detail || {};
 }
 
@@ -537,6 +656,26 @@ function readMbForm(isoTime: string): Record<string, unknown> {
   return transformMedblocksExport(data);
 }
 
+// Like readMbForm, but without validating (see peekMbForm).
+function peekForm(isoTime: string): Record<string, unknown> | null {
+  let data = peekMbForm(mbFormRef.value, { time: isoTime });
+  if (data && isEditMode.value && originalEditState.value) {
+    data = keepRecordedContext(mbFormRef.value, data, originalEditState.value.flatData);
+  }
+  return data && transformMedblocksExport(data);
+}
+
+// "Now" without seconds, so the Time field shows none.
+function currentMinute(): string {
+  return `${toDatetimeLocalValue(new Date()).slice(0, 16)}:00.000`;
+}
+
+// Seconds and milliseconds are shown only when the value has them (a saved
+// composition's start time keeps its exact instant).
+const timeStep = computed(() =>
+  /T\d\d:\d\d(:00(\.000)?)?$/.test(compositionTime.value) ? 60 : 0.001,
+);
+
 // Converts an absolute instant to the value format <input type="datetime-local">
 // expects: a timezone-naive "YYYY-MM-DDTHH:mm:ss.sss" string read as the
 // *local* timezone (the input's step="0.001" — see the template — is what
@@ -581,32 +720,11 @@ function flatCompositionContentType(): string {
     : "application/openehr.wt.flat.schema+json";
 }
 
-// Trigger for manual refresh
-const previewRefreshTrigger = ref(0);
-
-const previewData = computed<unknown>(() => {
-  // Access trigger to force re-computation
-  void previewRefreshTrigger.value;
-
-  // Try to get live data from mb-auto-form if available
-  if (mbFormRef.value) {
-    try {
-      const isoTime = compositionIsoTime();
-      return withContextFields(readMbForm(isoTime), isoTime);
-    } catch (e) {
-      // Don't preview a payload that would not be sent.
-      if (e instanceof MbFormError) return { error: e.message };
-      console.error("Failed to export form data:", e);
-    }
-  }
-
-  // Fallback to buildFlatPayload
-  return buildFlatPayload();
-});
-
-function refreshPreview() {
-  previewRefreshTrigger.value++;
-}
+const previewData = computed<unknown>(() =>
+  previewFields.value
+    ? withContextFields(previewFields.value, compositionIsoTime())
+    : buildFlatPayload(),
+);
 
 // The following handleSubmit helpers are split out of it purely to keep its
 // cognitive complexity manageable — each one is an independent concern
@@ -735,11 +853,11 @@ async function handleSubmit() {
 
   const validationError = validateSubmission();
   if (validationError) {
-    error.value = validationError;
+    submitError.value = validationError;
     return;
   }
 
-  error.value = null;
+  submitError.value = null;
   success.value = null;
   clearValidation();
   loading.value = true;
@@ -768,8 +886,9 @@ async function handleSubmit() {
     responseSummaryLine.value = isEditMode.value ? "Composition updated (2xx)" : "HTTP 201 Created";
     responsePayload.value = { uid: { value: result } };
 
-    // Clear draft
-    clearDraft();
+    stopDrafts();
+    drafts.clearDraft(draftStorageKey);
+    draftRestored.value = false;
 
     // Navigate to composition view after short delay
     setTimeout(() => {
@@ -789,16 +908,23 @@ async function handleSubmit() {
       validationFailure.value = e.message;
       return;
     }
-    error.value = String(e);
+    submitError.value = String(e);
     responseSummaryLine.value = `Error: ${e}`;
     responsePayload.value = null;
   } finally {
     loading.value = false;
     console.log("handleSubmit completed");
+    await nextTick();
+    feedbackRef.value?.scrollIntoView({ block: "nearest" });
   }
 }
 
-function handleReset() {
+function requestReset() {
+  if (hasUnsavedInput()) showResetConfirm.value = true;
+}
+
+async function handleReset() {
+  showResetConfirm.value = false;
   clearValidation();
   // Editing an existing composition: revert to the composition as loaded,
   // not a blank form — the user is undoing their in-progress edits, not
@@ -820,11 +946,16 @@ function handleReset() {
     language.value = "en";
     territory.value = "US";
     flatData.value = {};
-    compositionTime.value = toDatetimeLocalValue(new Date());
+    compositionTime.value = currentMinute();
+    drafts.clearDraft(draftStorageKey);
   }
+  timeEdited.value = false;
+  draftRestored.value = false;
   error.value = null;
+  submitError.value = null;
   success.value = null;
-  clearDraft();
+  await settle();
+  refreshPreview();
 }
 
 function handleEhrCreated(newEhrId: string) {
@@ -836,72 +967,9 @@ function handleEhrCreated(newEhrId: string) {
   }
 }
 
-// Draft persistence
-const draftKey = computed(() => {
-  const templateId =
-    resolvedTemplateId.value || props.templateId || (route.params.templateId as string);
-  return `composition_draft_${templateId}_${selectedEhrId.value}`;
-});
+watch([selectedEhrId, composerName, language, territory, compositionTime], scheduleSync);
 
-function saveDraft() {
-  // Never persist a draft while editing an existing composition — draftKey
-  // is scoped by templateId + ehrId, not compositionUid, so this would
-  // otherwise leak this composition's in-progress edits into the shared
-  // draft slot for that template/EHR pair, ready to be silently loaded into
-  // an unrelated new composition (or a different edit) later. See loadDraft's
-  // corresponding edit-mode guard in onMounted.
-  if (isEditMode.value || !selectedEhrId.value) return;
-
-  const draft = {
-    ehrId: selectedEhrId.value,
-    composerName: composerName.value,
-    language: language.value,
-    territory: territory.value,
-    compositionTime: compositionTime.value,
-    flatData: flatData.value,
-    timestamp: Date.now(),
-  };
-
-  localStorage.setItem(draftKey.value, JSON.stringify(draft));
-}
-
-function loadDraft() {
-  const saved = localStorage.getItem(draftKey.value);
-  if (!saved) return;
-
-  try {
-    const draft = JSON.parse(saved);
-    // Only load if less than 24 hours old
-    if (Date.now() - draft.timestamp < 24 * 60 * 60 * 1000) {
-      selectedEhrId.value = draft.ehrId;
-      composerName.value = draft.composerName;
-      language.value = draft.language;
-      territory.value = draft.territory;
-      compositionTime.value = draft.compositionTime;
-      flatData.value = draft.flatData;
-    }
-  } catch (e) {
-    console.error("Failed to load draft:", e);
-  }
-}
-
-function clearDraft() {
-  localStorage.removeItem(draftKey.value);
-}
-
-// Auto-save draft every 30 seconds
-onMounted(() => {
-  const draftInterval = setInterval(saveDraft, 30000);
-
-  // Clean up interval on unmount
-  onUnmounted(() => {
-    if (draftInterval) {
-      clearInterval(draftInterval);
-    }
-  });
-});
-
-watch(() => [selectedEhrId.value, composerName.value, flatData.value], saveDraft, { deep: true });
+onBeforeUnmount(saveDraft);
 
 // Watch for template changes and reset form state
 watch(
@@ -910,14 +978,22 @@ watch(
     if (newTemplateId && newTemplateId !== oldTemplateId) {
       console.log(`Template changed from ${oldTemplateId} to ${newTemplateId}, resetting form`);
 
+      // The old template's fields are still on screen: keep them, then stop
+      // saving until the new form is built.
+      saveDraft();
+      stopDrafts();
+      draftRestored.value = false;
+      timeEdited.value = false;
+
       // Validate and submit must name the template whose fields are on screen.
       resolvedTemplateId.value = newTemplateId as string;
 
       // Reset form state
       flatData.value = {};
       error.value = null;
+      submitError.value = null;
       success.value = null;
-      compositionTime.value = toDatetimeLocalValue(new Date());
+      compositionTime.value = currentMinute();
 
       // Reset medblocks form (mb-auto-form's method is clear(), not reset())
       if (mbFormRef.value) {
@@ -929,17 +1005,7 @@ watch(
         try {
           await templateStore.fetchWebTemplate(serverStore.activeServerId, newTemplateId as string);
 
-          // Update webTemplate on form
-          setTimeout(() => {
-            if (mbFormRef.value && templateStore.selectedWebTemplate) {
-              const normalized = normalizeWebTemplate(templateStore.selectedWebTemplate);
-              (mbFormRef.value as any).webTemplate = adaptForMedblocks(normalized);
-              console.log("New Web Template loaded (normalized):", normalized);
-            }
-          }, 100);
-
-          // Load draft for new template
-          loadDraft();
+          if (!formLibraryMissing) void hydrateMbForm();
         } catch (e) {
           console.error("Failed to fetch web template:", e);
           error.value = `Failed to load template: ${e}`;
@@ -959,17 +1025,19 @@ watch(
           <button class="btn btn-sm" @click="showPreview = !showPreview">
             {{ showPreview ? "Hide" : "Show" }} FLAT Preview
           </button>
-          <button class="btn btn-sm" @click="handleReset">Reset</button>
-          <button class="btn btn-sm" @click="router.back()">Cancel</button>
+          <button class="btn btn-sm" @click="requestReset">Reset</button>
         </div>
       </div>
 
       <div v-if="error" class="error-banner">{{ error }}</div>
-      <div v-if="success" class="success-banner">{{ success }}</div>
+      <output v-if="draftRestored" class="draft-notice">
+        Restored your unsaved draft.
+        <button type="button" class="btn btn-sm" @click="requestReset">Discard draft</button>
+      </output>
 
       <!-- EHR Selector -->
       <div class="form-section">
-        <h3>Select EHR</h3>
+        <h3>EHR</h3>
         <div class="ehr-selector">
           <SearchableSelect
             class="ehr-select"
@@ -977,11 +1045,11 @@ watch(
             :options="ehrOptions"
             :model-value="selectedEhrId || null"
             :disabled="isEditMode"
-            placeholder="-- Select EHR --"
+            placeholder="Select an EHR"
             search-placeholder="Search EHRs..."
             @update:model-value="(id) => (selectedEhrId = id ?? '')"
           />
-          <button v-if="!isEditMode" class="btn btn-sm btn-primary" @click="showEhrDialog = true">
+          <button v-if="!isEditMode" class="btn" @click="showEhrDialog = true">
             <PlusIcon />
             Create New EHR
           </button>
@@ -1021,8 +1089,9 @@ watch(
               id="composition-time"
               v-model="compositionTime"
               type="datetime-local"
-              step="0.001"
+              :step="timeStep"
               class="input"
+              @input="timeEdited = true"
             />
           </div>
         </div>
@@ -1034,12 +1103,18 @@ watch(
         <mb-auto-form
           ref="mbFormRef"
           @mb-submit="handleMbSubmit"
-          @mb-change="handleMbChange"
-          @input="clearValidation"
-          @mb-input="clearValidation"
+          @input="handleFormEdited"
+          @mb-input="handleFormEdited"
+          @sl-change="handleFormEdited"
           @sl-change.capture="cycleBoolean"
+          @click="scheduleSync"
           @mb-connect="clearValidation"
         />
+      </div>
+
+      <div v-else-if="formLibraryMissing" class="error-banner library-missing" role="alert">
+        The form fields could not be loaded from unpkg.com. Check your internet connection.
+        <button type="button" class="btn btn-sm" @click="reloadApp">Reload</button>
       </div>
 
       <div v-else class="loading">
@@ -1051,6 +1126,7 @@ watch(
 
       <!-- Submit -->
       <div class="form-actions">
+        <p v-if="missingToSubmit" class="submit-hint">{{ missingToSubmit }}</p>
         <button class="btn btn-secondary" @click="router.back()">Cancel</button>
         <!-- No EHR needed: nothing is stored. -->
         <button
@@ -1066,32 +1142,30 @@ watch(
         <button
           class="btn btn-primary"
           @click="handleSubmit"
-          :disabled="!selectedEhrId || !composerName || loading || (isEditMode && editLoadFailed)"
-          :data-tooltip="
-            !selectedEhrId
-              ? 'Please select an EHR'
-              : !composerName
-                ? 'Please enter composer name'
-                : isEditMode && editLoadFailed
-                  ? 'Could not load the composition to edit — reload the page to try again'
-                  : ''
+          :disabled="
+            !selectedEhrId ||
+            !composerName.trim() ||
+            !isReady ||
+            loading ||
+            (isEditMode && editLoadFailed)
           "
         >
           {{ loading ? "Submitting..." : isEditMode ? "Update Composition" : "Create Composition" }}
         </button>
       </div>
 
+      <div ref="feedbackRef">
+        <div v-if="submitError" class="error-banner submit-feedback" role="alert">
+          {{ submitError }}
+        </div>
+        <output v-if="success" class="success-banner submit-feedback">
+          {{ success }}
+        </output>
+      </div>
+
       <CompositionValidationResult v-if="validationResult" :result="validationResult" />
       <div v-if="validationFailure" class="error-banner validation-failure" role="alert">
         {{ validationFailure }}
-      </div>
-
-      <!-- Validation messages -->
-      <div v-if="!selectedEhrId" class="validation-warning">
-        ⚠️ Please select an EHR above before submitting
-      </div>
-      <div v-else-if="!composerName || composerName.trim() === ''" class="validation-warning">
-        ⚠️ Please enter a composer name in the Context section (currently: "{{ composerName }}")
       </div>
 
       <!-- Request/Response Details -->
@@ -1111,14 +1185,26 @@ watch(
     <div v-if="showPreview" class="preview-panel">
       <div class="preview-header">
         <h3>FLAT JSON Preview</h3>
-        <div class="preview-actions">
-          <RefreshButton title="Refresh preview" @click="refreshPreview" />
-        </div>
       </div>
       <div class="preview-json">
         <JsonViewer :value="previewData" />
       </div>
     </div>
+
+    <ConfirmDialog
+      v-if="showResetConfirm"
+      title="Reset this form?"
+      confirm-label="Reset form"
+      id-prefix="reset-composition"
+      @confirm="handleReset"
+      @cancel="showResetConfirm = false"
+    >
+      {{
+        isEditMode
+          ? "Your changes will be replaced by the saved composition."
+          : "Everything you entered will be cleared."
+      }}
+    </ConfirmDialog>
 
     <!-- EHR Create Dialog -->
     <EhrCreateDialog
@@ -1138,6 +1224,7 @@ watch(
 
 .form-container {
   flex: 1;
+  min-width: 0;
   overflow-y: auto;
   padding: 24px;
 }
@@ -1199,17 +1286,19 @@ watch(
 
 .ehr-selector {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: center;
 }
 
 .ehr-selector .ehr-select {
   flex: 1;
+  min-width: 220px;
 }
 
 .context-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(max(220px, 40%), 1fr));
   gap: 16px;
 }
 
@@ -1258,7 +1347,8 @@ watch(
 }
 
 .preview-panel {
-  width: 400px;
+  width: min(400px, 40%);
+  flex-shrink: 0;
   border-left: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
@@ -1279,11 +1369,6 @@ watch(
   margin: 0;
 }
 
-.preview-actions {
-  display: flex;
-  gap: 8px;
-}
-
 .preview-json {
   flex: 1;
   overflow-y: auto;
@@ -1296,13 +1381,30 @@ watch(
   color: var(--color-text-muted);
 }
 
-.validation-warning {
-  padding: 12px 16px;
-  background: rgba(251, 191, 36, 0.1);
-  border: 1px solid rgba(251, 191, 36, 0.3);
-  border-radius: var(--radius);
-  color: #fbbf24;
+.draft-notice,
+.library-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.draft-notice {
+  margin-bottom: 16px;
   font-size: 13px;
-  margin-top: 16px;
+  color: var(--color-text-secondary);
+}
+
+.submit-hint {
+  margin: 0 auto 0 0;
+  align-self: center;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.submit-feedback {
+  display: block;
+  margin: 16px 0 0;
 }
 </style>
