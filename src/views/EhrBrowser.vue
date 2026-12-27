@@ -27,7 +27,6 @@ import TemplateUploadModal from "../components/TemplateUploadModal.vue";
 import { requestNewComposition } from "../composables/useNewComposition";
 import { useDashboardStore } from "../stores/dashboard";
 import JsonViewer from "../components/JsonViewer.vue";
-import { itemStructureRows } from "../lib/item-structure";
 import CopyButton from "../components/CopyButton.vue";
 import EhrListItem from "../components/EhrListItem.vue";
 import { useEscapeKey } from "../composables/useEscapeKey";
@@ -51,6 +50,7 @@ import {
 } from "../lib/directoryEdit";
 import ReadableTime from "../components/ReadableTime.vue";
 import { localDay, readableTimestamp } from "../lib/timestamps";
+import { itemStructureRows } from "../lib/item-structure";
 
 const route = useRoute();
 const router = useRouter();
