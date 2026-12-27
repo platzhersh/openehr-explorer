@@ -1221,6 +1221,15 @@ watch(
     <div v-if="showPreview" class="preview-panel">
       <div class="preview-header">
         <h3>FLAT JSON Preview</h3>
+        <button
+          type="button"
+          class="preview-close"
+          aria-label="Close FLAT preview"
+          data-tooltip="Close"
+          @click="showPreview = false"
+        >
+          &times;
+        </button>
       </div>
       <div class="preview-json">
         <JsonViewer :value="previewData" />
@@ -1403,6 +1412,27 @@ watch(
   align-items: center;
   padding: 16px;
   border-bottom: 1px solid var(--color-border);
+}
+
+.preview-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.preview-close:hover,
+.preview-close:focus-visible {
+  color: var(--color-text);
+  background: var(--color-bg-secondary);
 }
 
 .preview-header h3 {

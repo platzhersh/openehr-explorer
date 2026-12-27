@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import CompositionForm from "./CompositionForm.vue";
 import { useServerStore } from "../stores/server";
 import { mockTauriStores } from "../lib/storybook-tauri";
@@ -58,5 +58,10 @@ export const FormCannotBeGenerated: Story = {
       await canvas.findByText(/could not be generated/, {}, { timeout: 5000 }),
     ).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Create Composition" })).toBeDisabled();
+
+    // The preview panel closes from its own header.
+    await userEvent.click(canvas.getByRole("button", { name: "Show FLAT Preview" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Close FLAT preview" }));
+    await expect(canvas.queryByText("FLAT JSON Preview")).toBeNull();
   },
 };
