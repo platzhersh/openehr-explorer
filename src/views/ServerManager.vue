@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { apiRoot, customApiPrefixLabel } from "../lib/apiPath";
 import { ref, onMounted, watch, nextTick } from "vue";
@@ -172,7 +173,12 @@ function closeDialog() {
   dialogProfile.value = null;
 }
 
-async function remove(id: string) {
+const profileToDelete = ref<ServerProfile | null>(null);
+
+async function remove() {
+  const id = profileToDelete.value?.id;
+  profileToDelete.value = null;
+  if (!id) return;
   await serverStore.deleteProfile(id);
   void analytics.track("server_profile_deleted");
 }
@@ -445,7 +451,7 @@ async function openApiRoot(profile: ServerProfile) {
               title="Delete server profile"
               variant="bordered"
               size="md"
-              @click="remove(profile.id)"
+              @click="profileToDelete = profile"
             />
           </div>
         </div>
@@ -473,6 +479,18 @@ async function openApiRoot(profile: ServerProfile) {
       :preset-via="dialogVia"
       @close="closeDialog"
     />
+
+    <ConfirmDialog
+      v-if="profileToDelete"
+      title="Delete server profile?"
+      confirm-label="Delete profile"
+      id-prefix="delete-server"
+      @confirm="remove"
+      @cancel="profileToDelete = null"
+    >
+      <strong>{{ profileToDelete.name }}</strong> and its saved credentials will be removed from
+      this computer. Data on the server isn't affected.
+    </ConfirmDialog>
   </div>
 </template>
 

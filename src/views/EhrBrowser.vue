@@ -1793,7 +1793,7 @@ useFocusTrap(deleteDirectoryOverlayEl);
 
     <!-- Detail panel -->
     <div class="panel-right">
-      <template v-if="ehrStore.selectedEhr">
+      <template v-if="ehrId && ehrStore.selectedEhr">
         <div class="panel-header">
           <h2>EHR Detail</h2>
           <div class="header-actions">
