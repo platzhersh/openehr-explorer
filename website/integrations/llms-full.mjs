@@ -129,18 +129,21 @@ function toMarkdown(body) {
 
 /** Tidy Turndown's spacing, leaving fenced code blocks exactly as written. */
 function tidyOutsideCode(markdown) {
-  // The capture group makes split() keep the fences, at the odd indexes. A fence
-  // may be indented inside a list item.
-  return markdown
-    .split(/(^[ \t]*(`{3,})[^\n]*\n[\s\S]*?^[ \t]*\2`*$)/m)
-    .map((part, i) => {
-      if (i % 3 === 1) return part; // a whole fenced block
-      if (i % 3 === 2) return ""; // its opening backticks, already part of the block
-      return part
-        .replace(/^( *)- {3}/gm, "$1- ") // Turndown pads bullets to 4 columns
-        .replace(/\n{3,}/g, "\n\n");
-    })
-    .join("");
+  const lines = [];
+  let fence = ""; // the backticks that opened the block we are in, if any
+  for (const line of markdown.split("\n")) {
+    // A fence may be indented inside a list item.
+    const marker = line.trimStart().match(/^`{3,}/)?.[0] ?? "";
+    if (fence) {
+      lines.push(line);
+      if (line.trim() === marker && marker.length >= fence.length) fence = "";
+      continue;
+    }
+    fence = marker;
+    const tidy = line.replace(/^( *)- {3}/, "$1- "); // Turndown pads bullets to 4 columns
+    if (tidy !== "" || lines.at(-1) !== "") lines.push(tidy);
+  }
+  return lines.join("\n");
 }
 
 async function readGuides(dir, site) {
