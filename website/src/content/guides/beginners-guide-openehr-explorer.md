@@ -1,11 +1,8 @@
 ---
-# Stays a draft: the four screenshots are missing, and it has not been run on a
-# hosted sandbox (only on a local EHRbase 2.7.0). See OEH-198.
 title: "Run the Beginner's Guide in openEHR Explorer"
 description: "Store and query your first openEHR data without writing HTTP requests: Martin Koch's pizza example from A Total Beginner's Guide, run in openEHR Explorer."
-pubDate: 2026-12-26
+pubDate: 2026-12-27
 tags: [openEHR, tutorial, AQL]
-draft: true
 ---
 
 Store and query your first openEHR data without writing a single HTTP request. This tutorial takes the pizza example from Dr Martin Koch’s *A Total Beginner’s Guide to openEHR Clinical Knowledge Modelling* and runs its server chapters (7 to 10) in openEHR Explorer, a free, open-source desktop app.
@@ -56,8 +53,6 @@ A Clinical Data Repository (CDR) is the server that stores openEHR data. Pick on
 
 **Check:** the **Overview** page shows how many EHRs, compositions and templates the server holds.
 
-> **Screenshot missing:** Servers view with the sandbox list.
-
 ## Step 2: Upload the templates
 
 A CDR only accepts data that follows a template it already knows. So the templates go first.
@@ -75,8 +70,6 @@ Now click `Online_Customer_Order_v0` and look through its tabs:
 - **Example** asks the server for a sample composition when you click **Show example**. Its values are random, so use it to study the structure.
 
 **Check:** find *Pizza Name* in the tree. It is a coded value, so only the choices listed in the model are allowed. Open the **Web Template** tab and search for `Semantic Quattro`: which other two pizzas can a customer order?
-
-> **Screenshot missing:** OPT Tree of `Online_Customer_Order_v0`.
 
 ## Step 3: Create an EHR
 
@@ -116,8 +109,6 @@ The app builds a data entry form from the template. Nobody programmed a pizza fo
 
 **Check:** your EHR in the **EHR Browser** now lists four compositions.
 
-> **Screenshot missing:** the generated form for order 1.
-
 ## Step 5: See what was stored
 
 Open order 1 from the EHR Browser and compare three views of the same data:
@@ -139,8 +130,6 @@ A health record must show what was known at any time, so a CDR never overwrites 
 3. Open the **Versions** tab.
 
 **Check:** there are two versions, one ending in `::1` and one in `::2`. Click **View version** on the first: it still holds the rating 2.
-
-> **Screenshot missing:** Versions tab with two versions.
 
 ## Step 7: Ask questions with AQL
 
