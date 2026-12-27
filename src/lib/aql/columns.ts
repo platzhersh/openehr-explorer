@@ -15,7 +15,8 @@ export function columnHeaders(columns: AqlColumn[]): string[] {
   return names.map((name, i) => {
     const base = names.indexOf(name) === names.lastIndexOf(name) ? name : columns[i].path || name;
     let header = base;
-    for (let n = 2; used.has(header); n++) header = `${base} (${n})`;
+    let n = 1;
+    while (used.has(header)) header = `${base} (${++n})`;
     used.add(header);
     return header;
   });

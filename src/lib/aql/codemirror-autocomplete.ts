@@ -117,6 +117,29 @@ function compositionCompletions(templatePaths: AqlPathEntry[]): Completion[] {
   return [...fromTemplate, ...COMPOSITION_PATH_COMPLETIONS.filter((c) => !offered.has(c.label))];
 }
 
+/** What can follow `alias/`, or `null` where no paths are known for it. */
+function pathCompletions(
+  binding: NonNullable<ReturnType<typeof findAlias>>,
+  config: AqlCompletionConfig,
+): Completion[] | null {
+  // Layer 3: Template-aware paths for archetype-constrained aliases
+  const paths = binding.archetypeId ? config.templatePaths.get(binding.archetypeId) : undefined;
+  if (paths && paths.length > 0) {
+    return paths.map((p) => ({
+      label: p.label,
+      type: "property",
+      detail: p.rmType,
+      info: p.aqlPath,
+      apply: p.aqlPath,
+    }));
+  }
+
+  // Layer 2: Static RM paths based on RM type
+  if (binding.rmType === "EHR") return EHR_PATH_COMPLETIONS;
+  if (binding.rmType === "COMPOSITION") return compositionCompletions(config.allTemplatePaths);
+  return null;
+}
+
 /** The 3-tier completion source behind `aqlAutocomplete`. */
 export function aqlCompletionSource(config: { value: AqlCompletionConfig }) {
   return (context: CompletionContext): CompletionResult | null => {
@@ -133,40 +156,9 @@ export function aqlCompletionSource(config: { value: AqlCompletionConfig }) {
       const bindings = parseAliases(fullText);
       const binding = findAlias(bindings, alias);
 
-      if (binding) {
-        // Calculate the correct position: start of path part (after the /)
-        const slashPos = context.pos - pathPart.length;
-
-        // Layer 3: Template-aware paths for archetype-constrained aliases
-        if (binding.archetypeId) {
-          const paths = config.value.templatePaths.get(binding.archetypeId);
-          if (paths && paths.length > 0) {
-            return {
-              from: slashPos,
-              options: paths.map((p) => ({
-                label: p.label,
-                type: "property",
-                detail: p.rmType,
-                info: p.aqlPath,
-                apply: p.aqlPath,
-              })),
-            };
-          }
-        }
-
-        // Layer 2: Static RM paths based on RM type
-        if (binding.rmType === "EHR") {
-          return {
-            from: slashPos,
-            options: EHR_PATH_COMPLETIONS,
-          };
-        } else if (binding.rmType === "COMPOSITION") {
-          return {
-            from: slashPos,
-            options: compositionCompletions(config.value.allTemplatePaths),
-          };
-        }
-      }
+      const options = binding && pathCompletions(binding, config.value);
+      // From the start of the path part (after the /).
+      if (options) return { from: context.pos - pathPart.length, options };
     }
 
     // Layer 1: Keywords and RM types (when not in path context)

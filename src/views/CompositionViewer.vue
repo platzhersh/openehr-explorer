@@ -146,7 +146,10 @@ function versionNumber(versionUid: string): number {
 const shownState = computed<CompositionState | null>(() => {
   if (compositionState.value) return compositionState.value;
   const latest = latestListed.value;
-  if (!latest || !(versionNumber(compositionUid.value) < versionNumber(latest))) return null;
+  if (!latest) return null;
+  // False too when the uid on screen names no version.
+  const isOlder = versionNumber(compositionUid.value) < versionNumber(latest);
+  if (!isOlder) return null;
   return { deleted: false, is_latest: false, latest_uid: latest };
 });
 

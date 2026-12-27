@@ -10,7 +10,7 @@ export function cycleBoolean(event: Event): void {
   const field = path.find((node) => node.tagName === "MB-CHECKBOX") as
     | (EventTarget & { data?: boolean | null })
     | undefined;
-  if (!field || field.data !== false) return;
+  if (field?.data !== false) return;
 
   event.stopPropagation();
   field.data = undefined;
