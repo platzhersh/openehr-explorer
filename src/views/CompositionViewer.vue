@@ -10,6 +10,7 @@ import { usePaletteCommands } from "../composables/usePaletteCommands";
 import CompositionTree from "../components/CompositionTree.vue";
 import FlatPathPanel from "../components/FlatPathPanel.vue";
 import { aqlPathsForFlatPaths } from "../lib/aql/aqlPathIndex";
+import { precedingVersionUid } from "../lib/versionUid";
 import SearchOverlay from "../components/SearchOverlay.vue";
 import TourReplayButton from "../components/TourReplayButton.vue";
 import JsonViewer from "../components/JsonViewer.vue";
@@ -377,7 +378,7 @@ async function handleDelete() {
     await compositionStore.deleteComposition(
       serverStore.activeServerId,
       ehrId.value,
-      compositionUid.value,
+      precedingVersionUid(compositionUid.value, composition.value),
     );
     deleteSucceeded = true;
     showDeleteDialog.value = false;

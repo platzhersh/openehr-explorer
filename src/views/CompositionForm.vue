@@ -17,6 +17,7 @@ import { normalizeWebTemplate } from "../lib/webtemplate";
 import { exportMbForm, keepRecordedContext, MbFormError } from "../lib/mbForm";
 import { adaptForMedblocks, fromFormKey, toFormData } from "../lib/mbTemplate";
 import { cycleBoolean } from "../lib/mbCheckbox";
+import { precedingVersionUid } from "../lib/versionUid";
 import CompositionValidationResult from "../components/CompositionValidationResult.vue";
 import {
   supportsCompositionValidation,
@@ -224,6 +225,9 @@ onMounted(async () => {
   void hydrateMbForm();
 });
 
+// The version the edit is based on, sent as If-Match.
+const editedVersionUid = ref("");
+
 async function loadCompositionForEdit(existingComposition: Record<string, unknown> | null) {
   if (!props.ehrId || !props.compositionUid || !serverStore.activeServerId) return;
 
@@ -248,6 +252,7 @@ async function loadCompositionForEdit(existingComposition: Record<string, unknow
         ehrId: props.ehrId,
         compositionUid: props.compositionUid,
       }));
+    editedVersionUid.value = precedingVersionUid(props.compositionUid, composition);
     composerName.value = ((composition as any)?.composer?.name as string) || "";
     language.value = ((composition as any)?.language?.code_string as string) || "en";
     territory.value = ((composition as any)?.territory?.code_string as string) || "US";
@@ -694,7 +699,7 @@ async function submitCompositionPayload(
     const result = await compositionStore.updateComposition(
       serverId,
       selectedEhrId.value,
-      props.compositionUid,
+      editedVersionUid.value,
       templateId,
       payload,
     );
@@ -748,7 +753,7 @@ async function handleSubmit() {
 
     // Build request details
     const { method, url } = buildRequestUrl(templateId);
-    const ifMatchLine = isEditMode.value ? `\nIf-Match: "${props.compositionUid}"` : "";
+    const ifMatchLine = isEditMode.value ? `\nIf-Match: "${editedVersionUid.value}"` : "";
     requestSummaryLine.value = `${method} ${url}\nContent-Type: ${flatCompositionContentType()}\nopenehr-template-id: ${templateId}${ifMatchLine}`;
     requestPayload.value = payload;
 
