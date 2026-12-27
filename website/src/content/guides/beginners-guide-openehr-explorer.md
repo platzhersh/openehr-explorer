@@ -109,10 +109,10 @@ The app builds a data entry form from the template. Nobody programmed a pizza fo
 | Special Kitchen Notes | No gluten | (leave empty) |
 | Topping Name, Amount | Mushrooms, Double | Jalapeños, Regular |
 | **Review:** Satisfaction Rating | 2 | 5 |
-| **Review:** Recommend to a Friend? | (leave unticked) | Yes (tick) |
+| **Review:** Recommend to a Friend? | No | Yes |
 | **Review:** Customer Feedback | I don’t like mushrooms. | The best pizza I ever had! |
 
-*Recommend to a Friend?* is a checkbox. If you leave it alone, no answer is stored at all, which openEHR treats differently from “No”.
+*Recommend to a Friend?* starts with a dash, which means not answered, and openEHR treats that differently from “No”. Click the box once for Yes and twice for No (an empty box).
 
 **Check:** your EHR in the **EHR Browser** now lists four compositions.
 
@@ -138,7 +138,7 @@ A health record must show what was known at any time, so a CDR never overwrites 
 2. Change the rating from 2 to 3 and click **Update Composition**.
 3. Open the **Versions** tab.
 
-**Check:** there are two versions, one ending in `::1` and one in `::2`. The server keeps the first one, with the rating 2, although the app lists it without opening it.
+**Check:** there are two versions, one ending in `::1` and one in `::2`. Click **View version** on the first: it still holds the rating 2.
 
 > **Screenshot missing:** Versions tab with two versions.
 
@@ -180,7 +180,7 @@ Match the two results by order ID. The first query returns the full version ID, 
 
 **Check:** Archetype Supreme is rated 5. Semantic Quattro is rated 3, because AQL returns the latest version by default.
 
-**Your turn:** change the first query to return the pizza size as well. The **Show Paths** panel from step 5 has the path you need.
+**Your turn:** change the first query to return the pizza size as well. Choose `Online_Customer_Order_v0` as the **Context Template** to get path suggestions while you type.
 
 <details>
 <summary>Solution</summary>
