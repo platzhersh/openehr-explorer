@@ -40,7 +40,6 @@ async function openChangelog() {
 <template>
   <div v-if="updateStore.update && !updateStore.dismissed" class="update-notification">
     <div class="update-info">
-      <span class="update-icon">↻</span>
       <div class="update-text">
         <strong>Update available: v{{ updateStore.update.version }}</strong>
         <span class="update-current"> (current: v{{ updateStore.update.currentVersion }})</span>
@@ -48,8 +47,19 @@ async function openChangelog() {
       <button type="button" class="changelog-link" @click="openChangelog">What's new →</button>
     </div>
 
-    <div v-if="updateStore.error" class="update-error" :data-tooltip="updateStore.error">
-      Update failed: {{ updateStore.error }}
+    <div v-if="updateStore.error" class="update-actions">
+      <span class="update-error" role="alert" :data-tooltip="updateStore.error">
+        Update failed: {{ updateStore.error }}
+      </span>
+      <button
+        v-if="updateStore.canSelfUpdate"
+        type="button"
+        class="btn btn-sm btn-primary"
+        @click="updateStore.downloadAndInstall"
+      >
+        Try again
+      </button>
+      <button type="button" class="btn btn-sm" @click="updateStore.dismiss">Later</button>
     </div>
     <div v-else-if="!updateStore.canSelfUpdate" class="update-actions">
       <span class="update-progress"
@@ -87,11 +97,6 @@ async function openChangelog() {
   align-items: center;
   gap: 10px;
   min-width: 0;
-}
-
-.update-icon {
-  font-size: 16px;
-  flex-shrink: 0;
 }
 
 .update-text {

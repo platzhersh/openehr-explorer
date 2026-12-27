@@ -455,7 +455,7 @@ function useConceptInLookup(concept: TerminologyConcept) {
             <CopyButton :text="lookupResult.code" title="Copy code" />
           </div>
           <div class="result-meta">
-            <span class="badge">{{ lookupResult.system }}</span>
+            <span class="term-system">{{ lookupResult.system }}</span>
             <span class="term-code">{{ lookupResult.code }}</span>
           </div>
 
@@ -500,10 +500,6 @@ function useConceptInLookup(concept: TerminologyConcept) {
               {{ expandLoading ? "Expanding…" : "Expand" }}
             </button>
           </div>
-          <p class="form-help">
-            A canonical value set URL — e.g. a FHIR core value set, or one bound to a template
-            node's term binding (see a template's "Bound Concepts" panel). Try one of:
-          </p>
           <div class="preset-chips">
             <button
               v-for="preset in EXPAND_PRESETS"
@@ -515,6 +511,10 @@ function useConceptInLookup(concept: TerminologyConcept) {
             >
               {{ preset.label }}
             </button>
+            <InfoTip
+              label="About value set URLs"
+              text="Use a canonical value set URL, such as a FHIR core value set or one bound to a template node (see a template's “Bound Concepts” panel)."
+            />
           </div>
         </form>
 
@@ -522,7 +522,7 @@ function useConceptInLookup(concept: TerminologyConcept) {
 
         <div v-else-if="expandResult" class="result-card">
           <div class="result-meta">
-            <span class="badge"
+            <span class="term-system"
               >{{ expandResult.concepts.length }} shown{{
                 expandResult.total != null ? ` of ${expandResult.total}` : ""
               }}</span
@@ -762,13 +762,6 @@ function useConceptInLookup(concept: TerminologyConcept) {
 .count-field {
   width: 90px;
 }
-
-.form-help {
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--color-text-muted);
-  line-height: 1.4;
-}
 .preset-chips {
   display: flex;
   flex-wrap: wrap;
@@ -821,6 +814,10 @@ function useConceptInLookup(concept: TerminologyConcept) {
   margin-bottom: 6px;
 }
 
+.term-system {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
 .designation-list {
   list-style: none;
   display: flex;
@@ -828,11 +825,6 @@ function useConceptInLookup(concept: TerminologyConcept) {
   gap: 4px;
   font-size: 13px;
 }
-.designation-list li::before {
-  content: "— ";
-  color: var(--color-text-muted);
-}
-
 .result-table {
   width: 100%;
   border-collapse: collapse;

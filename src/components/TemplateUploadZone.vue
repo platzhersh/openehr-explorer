@@ -51,9 +51,9 @@ function confirmOverwrite() {
       @dragleave="emit('dragleave')"
       @drop="emit('drop', $event)"
     >
-      <p>Drop OPT file here to upload</p>
+      <p>Drop an OPT file here</p>
       <button type="button" class="btn btn-sm" :disabled="uploading" @click="emit('chooseFile')">
-        {{ uploading ? "Uploading..." : "Or choose file..." }}
+        {{ uploading ? "Uploading..." : "Choose file" }}
       </button>
     </div>
     <div v-if="uploadStatus" class="upload-msg success">{{ uploadStatus }}</div>
