@@ -8,6 +8,12 @@ export type Guide = CollectionEntry<"guides">;
  */
 export async function publishedGuides(): Promise<Guide[]> {
   const guides = await getCollection("guides", ({ data }) => import.meta.env.DEV || !data.draft);
+  // A guide's file name is its URL. Without this, a subfolder fails the build
+  // with "Missing parameter: slug", which doesn't say which file or why.
+  const nested = guides.find((guide) => guide.id.includes("/"));
+  if (nested) {
+    throw new Error(`Guide "${nested.id}" is in a subfolder. Move it directly into src/content/guides/.`);
+  }
   return guides.sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime());
 }
 

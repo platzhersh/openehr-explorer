@@ -56,8 +56,16 @@ export function guideToMarkdown(html, url) {
     title: text(title[1]),
     url,
     description: description ? text(description[1]) : "",
-    markdown: toMarkdown(article[1].replace(/(href|src)="\/(?!\/)/g, `$1="${new URL(url).origin}/`)),
+    markdown: toMarkdown(absoluteLinks(article[1], url)),
   };
+}
+
+/** Resolve the links and images in `html` against the page they came from. */
+function absoluteLinks(html, pageUrl) {
+  // Only inside real tags: code samples have their `<` escaped.
+  return html.replace(/<(?:a|img)\b[^>]*>/g, (tag) =>
+    tag.replace(/\s(href|src)="([^"]*)"/g, (_m, name, value) => ` ${name}="${new URL(value, pageUrl).href}"`),
+  );
 }
 
 function toMarkdown(body) {
@@ -116,12 +124,26 @@ function toMarkdown(body) {
     replacement: (content) => `\n\n${content.trim()}\n\n`,
   });
 
-  const md = td
-    .turndown(body)
-    .replace(/^( *)- {3}/gm, "$1- ") // Turndown pads bullets to 4 columns
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  return md;
+  return tidyOutsideCode(td.turndown(body)).trim();
+}
+
+/** Tidy Turndown's spacing, leaving fenced code blocks exactly as written. */
+function tidyOutsideCode(markdown) {
+  const lines = [];
+  let fence = ""; // the backticks that opened the block we are in, if any
+  for (const line of markdown.split("\n")) {
+    // A fence may be indented inside a list item.
+    const marker = line.trimStart().match(/^`{3,}/)?.[0] ?? "";
+    if (fence) {
+      lines.push(line);
+      if (line.trim() === marker && marker.length >= fence.length) fence = "";
+      continue;
+    }
+    fence = marker;
+    const tidy = line.replace(/^( *)- {3}/, "$1- "); // Turndown pads bullets to 4 columns
+    if (tidy !== "" || lines.at(-1) !== "") lines.push(tidy);
+  }
+  return lines.join("\n");
 }
 
 async function readGuides(dir, site) {
