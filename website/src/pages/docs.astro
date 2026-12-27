@@ -837,6 +837,21 @@ const navGroups = [
       <section id="changelog">
         <h2><a class="heading-anchor" href="#changelog">Changelog</a></h2>
 
+        <h3 id="v0-16-0"><a class="heading-anchor" href="#v0-16-0">v0.16.0 &mdash; Composition Form Fixes &amp; Cleaner Screens</a></h3>
+        <ul>
+          <li><strong>Composition form:</strong> A form with an invalid field is no longer saved as an empty composition. The message names the fields to check</li>
+          <li><strong>Composition form:</strong> Updating a composition on EHRBase works again, and the Time field is now saved. Editing keeps the recorded setting, end time and event times</li>
+          <li><strong>Composition form:</strong> Count fields accept their full range, identifier fields are shown, and templates from older EHRBase releases such as 2.7.0 render correctly</li>
+          <li><strong>Composition form:</strong> Drafts are restored with their values, the FLAT preview updates as you type, and errors appear next to the button</li>
+          <li><strong>Guides:</strong> A sidebar link, a command palette entry and <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> open the website guides, starting with a beginner&rsquo;s guide</li>
+          <li><strong>Getting started:</strong> Empty views now offer the next step, and a first-steps list leads from adding a server to creating a composition</li>
+          <li><strong>AQL:</strong> Result columns are headed by their <code>AS</code> alias, also in CSV, copy and JSON export, so the JSON keys of an aliased query change. <code>CONTAINS</code> aliases get the right path suggestions</li>
+          <li><strong>EHR Browser:</strong> Older composition versions can be opened from the Versions tab, directory items show the composition&rsquo;s name and date, and timestamps are readable, with the ISO value in a tooltip</li>
+          <li><strong>Small windows:</strong> Views and dialogs fit down to the minimum window size, and Save and Test Connection stay in reach</li>
+          <li><strong>Fixes:</strong> Contributions open from inside the app, deleting a server profile asks first, and a failed update can be retried or dismissed</li>
+          <li><strong>Cleaner screens:</strong> Less repeated text and fewer badges and filled buttons, with longer explanations moved into tooltips</li>
+        </ul>
+
         <h3 id="v0-15-1"><a class="heading-anchor" href="#v0-15-1">v0.15.1 &mdash; Keyboard Navigation &amp; Tooltips</a></h3>
         <ul>
           <li><strong>Keyboard:</strong> A visible focus ring, a skip-to-content link and a shortcuts list (press <kbd>?</kbd>) make the app usable without a mouse</li>
