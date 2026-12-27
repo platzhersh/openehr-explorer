@@ -6,11 +6,15 @@
  * Type select so both stay visually consistent. Text colors are light enough
  * for WCAG AA on the dark surfaces.
  */
+import { SERVER_TYPE_LABELS } from "../lib/serverLabels";
+
 defineProps<{ serverType: string }>();
 </script>
 
 <template>
-  <span class="badge server-type-badge" :data-server-type="serverType">{{ serverType }}</span>
+  <span class="badge server-type-badge" :data-server-type="serverType">{{
+    SERVER_TYPE_LABELS[serverType] ?? serverType
+  }}</span>
 </template>
 
 <style scoped>

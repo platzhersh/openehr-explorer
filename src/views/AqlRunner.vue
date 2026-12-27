@@ -946,6 +946,8 @@ usePaletteCommands(() => [
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 12px 24px;
   border-bottom: 1px solid var(--color-border);
 }
@@ -955,6 +957,9 @@ usePaletteCommands(() => [
 }
 .editor-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
   gap: 8px;
 }
 

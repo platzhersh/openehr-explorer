@@ -1352,8 +1352,8 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 }
 
 .panel-left {
-  width: 350px;
-  min-width: 350px;
+  width: clamp(310px, 28vw, 350px);
+  min-width: clamp(310px, 28vw, 350px);
   border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
@@ -1395,7 +1395,13 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   z-index: 1;
 }
 .panel-right .panel-header {
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 16px 0;
+}
+.panel-right .panel-header h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .panel-header h2 {
   font-size: 16px;
@@ -1514,6 +1520,9 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 
 .panel-header-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
   align-items: center;
   gap: 8px;
 }
@@ -1529,20 +1538,22 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 
 .tab-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--color-border);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   overflow: hidden;
 }
 .tab {
+  flex: 1 0 auto;
+  white-space: nowrap;
   padding: 4px 12px;
   background: var(--color-surface);
   color: var(--color-text-secondary);
   border: none;
   font-size: 12px;
   cursor: pointer;
-}
-.tab:not(:last-child) {
-  border-right: 1px solid var(--color-border);
 }
 .tab.active {
   background: var(--color-primary-dim);

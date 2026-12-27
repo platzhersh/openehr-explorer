@@ -2347,15 +2347,19 @@ useFocusTrap(deleteDirectoryOverlayEl);
               autocorrect="off"
               spellcheck="false"
             />
-            <label for="comp-filter-from" class="visually-hidden">From date</label>
-            <input
-              id="comp-filter-from"
-              type="date"
-              class="input"
-              v-model="compositionFilterFrom"
-            />
-            <label for="comp-filter-to" class="visually-hidden">To date</label>
-            <input id="comp-filter-to" type="date" class="input" v-model="compositionFilterTo" />
+            <label for="comp-filter-from" class="date-filter">
+              <span>From<span class="visually-hidden"> date</span></span>
+              <input
+                id="comp-filter-from"
+                type="date"
+                class="input"
+                v-model="compositionFilterFrom"
+              />
+            </label>
+            <label for="comp-filter-to" class="date-filter">
+              <span>To<span class="visually-hidden"> date</span></span>
+              <input id="comp-filter-to" type="date" class="input" v-model="compositionFilterTo" />
+            </label>
             <button
               type="button"
               class="btn btn-sm"
@@ -2539,8 +2543,8 @@ useFocusTrap(deleteDirectoryOverlayEl);
 }
 
 .panel-left {
-  width: 380px;
-  min-width: 380px;
+  width: clamp(360px, 30vw, 380px);
+  min-width: clamp(360px, 30vw, 380px);
   border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
@@ -2579,7 +2583,14 @@ useFocusTrap(deleteDirectoryOverlayEl);
   z-index: 1;
 }
 .panel-right .panel-header {
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 16px 0;
+}
+.panel-right .header-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
 }
 .panel-header h2 {
   font-size: 16px;
@@ -2594,11 +2605,16 @@ useFocusTrap(deleteDirectoryOverlayEl);
 
 .tab-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--color-border);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   overflow: hidden;
 }
 .tab {
+  flex: 1 0 auto;
+  white-space: nowrap;
   padding: 4px 12px;
   background: var(--color-surface);
   color: var(--color-text-secondary);
@@ -2607,12 +2623,33 @@ useFocusTrap(deleteDirectoryOverlayEl);
   cursor: pointer;
   transition: all 0.15s;
 }
-.tab:not(:last-child) {
-  border-right: 1px solid var(--color-border);
-}
 .tab.active {
   background: var(--color-primary-dim);
   color: #fff;
+}
+
+/* Tighter tabs keep the header on one line at the default window size. */
+@container (max-width: 640px) {
+  .tab {
+    padding: 4px 8px;
+  }
+}
+
+/* Narrower still: Delete stays beside the title and the tabs take their own row. */
+@container (max-width: 540px) {
+  .panel-right .header-actions {
+    display: contents;
+  }
+  .panel-right .delete-ehr-btn {
+    margin-left: auto;
+  }
+  .panel-right .tab-bar {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .tab {
+    padding: 4px 6px;
+  }
 }
 
 .json-view,
@@ -3242,15 +3279,23 @@ useFocusTrap(deleteDirectoryOverlayEl);
 
 .composition-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 16px;
 }
-.composition-filters .input {
+.composition-filters > .input {
   flex: 1;
-  min-width: 0;
+  min-width: 80px;
 }
-.composition-filters input[type="date"] {
-  flex: 0 1 160px;
+.date-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.date-filter .input {
+  width: 132px;
 }
 
 .template-group {
