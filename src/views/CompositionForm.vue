@@ -921,7 +921,7 @@ function requestReset() {
   if (hasUnsavedInput()) showResetConfirm.value = true;
 }
 
-function handleReset() {
+async function handleReset() {
   showResetConfirm.value = false;
   clearValidation();
   // Editing an existing composition: revert to the composition as loaded,
@@ -952,7 +952,8 @@ function handleReset() {
   error.value = null;
   submitError.value = null;
   success.value = null;
-  void settle().then(() => formRevision.value++);
+  await settle();
+  formRevision.value++;
 }
 
 function handleEhrCreated(newEhrId: string) {
@@ -1029,10 +1030,10 @@ watch(
       </div>
 
       <div v-if="error" class="error-banner">{{ error }}</div>
-      <div v-if="draftRestored" class="draft-notice" role="status">
+      <output v-if="draftRestored" class="draft-notice">
         Restored your unsaved draft.
         <button type="button" class="btn btn-sm" @click="requestReset">Discard draft</button>
-      </div>
+      </output>
 
       <!-- EHR Selector -->
       <div class="form-section">
@@ -1157,9 +1158,9 @@ watch(
         <div v-if="submitError" class="error-banner submit-feedback" role="alert">
           {{ submitError }}
         </div>
-        <div v-if="success" class="success-banner submit-feedback" role="status">
+        <output v-if="success" class="success-banner submit-feedback">
           {{ success }}
-        </div>
+        </output>
       </div>
 
       <CompositionValidationResult v-if="validationResult" :result="validationResult" />
@@ -1403,6 +1404,7 @@ watch(
 }
 
 .submit-feedback {
+  display: block;
   margin: 16px 0 0;
 }
 </style>
