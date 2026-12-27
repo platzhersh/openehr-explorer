@@ -24,8 +24,7 @@ import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
 import LockIcon from "../components/LockIcon.vue";
 import KeyIcon from "../components/KeyIcon.vue";
-import ServerTypeBadge from "../components/ServerTypeBadge.vue";
-import { AUTH_TYPE_LABELS } from "../lib/serverLabels";
+import { AUTH_TYPE_LABELS, serverTypeLabel } from "../lib/serverLabels";
 import PlugIcon from "../components/PlugIcon.vue";
 import CheckIcon from "../components/CheckIcon.vue";
 import StarIcon from "../components/StarIcon.vue";
@@ -345,14 +344,14 @@ async function openApiRoot(profile: ServerProfile) {
             <div class="profile-name">{{ profile.name }}</div>
             <div class="profile-url">{{ profile.base_url }}</div>
             <div class="profile-meta">
-              <ServerTypeBadge :server-type="profile.server_type" />
-              <span class="badge auth-badge" :data-tooltip="authTooltip(profile)">
+              <span class="meta-item">{{ serverTypeLabel(profile.server_type) }}</span>
+              <span class="meta-item" :data-tooltip="authTooltip(profile)">
                 <KeyIcon />
                 {{ AUTH_TYPE_LABELS[profile.auth_method.type] }}
               </span>
               <a
                 v-if="customApiPrefixLabel(profile.api_path_prefix)"
-                class="badge prefix-badge"
+                class="prefix-link"
                 :href="apiRoot(profile.base_url, profile.api_path_prefix)"
                 :data-tooltip="`Custom API path prefix — opens ${apiRoot(profile.base_url, profile.api_path_prefix)} in your browser`"
                 @click.prevent="openApiRoot(profile)"
@@ -361,7 +360,7 @@ async function openApiRoot(profile: ServerProfile) {
               </a>
               <span
                 v-if="serverStore.versionInfo[profile.id]?.server_version"
-                class="badge version-badge"
+                class="meta-item"
                 :data-tooltip="`Server version ${serverStore.versionInfo[profile.id]?.server_version ?? ''}`"
               >
                 v{{ serverStore.versionInfo[profile.id]?.server_version }}
@@ -381,7 +380,7 @@ async function openApiRoot(profile: ServerProfile) {
                 Credentials unavailable
               </output>
               <span
-                class="badge secure-badge"
+                class="meta-item"
                 :data-tooltip="`Credentials stored via ${credentialBackendLabel(profile.credential_backend)}`"
               >
                 <LockIcon />
@@ -567,34 +566,30 @@ async function openApiRoot(profile: ServerProfile) {
 }
 .profile-meta {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 4px 16px;
   flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--color-text-secondary);
 }
-/* Badges are labels, not text to select or click: arrow cursor, no selection.
-   The prefix badge is the one link, and keeps its pointer. */
+/* Labels, not text to select or click: arrow cursor, no selection. */
+.meta-item,
 .profile-meta .badge {
   user-select: none;
   cursor: default;
 }
-.profile-meta .prefix-badge {
-  cursor: pointer;
-}
-.prefix-badge {
-  font-family: var(--font-mono);
-  text-decoration: none;
-}
-.prefix-badge:hover,
-.prefix-badge:focus-visible {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-}
-.auth-badge {
+.meta-item {
+  display: inline-flex;
+  align-items: center;
   gap: 5px;
 }
-.version-badge {
-  background: var(--color-primary-dim);
-  color: #fff;
-  font-weight: 600;
+.prefix-link {
+  font-family: var(--font-mono);
+  color: var(--color-text-secondary);
+}
+.prefix-link:hover,
+.prefix-link:focus-visible {
+  color: var(--color-primary);
 }
 .btn-active-toggle {
   border-color: #eab308;
@@ -617,15 +612,6 @@ async function openApiRoot(profile: ServerProfile) {
   color: #f59e0b;
   font-weight: 600;
   border: 1px solid #fbbf24;
-}
-.secure-badge {
-  /* The icon is a real element now, not a glyph inside the label text, so
-     the badge needs to space it from the label itself. */
-  gap: 5px;
-  background: rgba(34, 197, 94, 0.1);
-  color: #22c55e;
-  font-weight: 600;
-  border: 1px solid rgba(34, 197, 94, 0.3);
 }
 /* Mirrors `.test-result` in ServerFormDialog.vue so the card and the dialog
    present connection-test outcomes identically. */

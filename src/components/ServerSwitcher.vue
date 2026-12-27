@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { useServerStore } from "../stores/server";
 import { useAnalytics } from "../composables/useAnalytics";
 import ServerIcon from "./ServerIcon.vue";
-import ServerTypeBadge from "./ServerTypeBadge.vue";
+import { serverTypeLabel } from "../lib/serverLabels";
 import SearchableSelect, { type SearchableSelectOption } from "./SearchableSelect.vue";
 
 defineProps<{ collapsed?: boolean }>();
@@ -80,14 +80,13 @@ const noOptionsText = computed(() =>
       :no-options-text="noOptionsText"
       @update:model-value="switchServer"
     >
-      <!-- Badge on the rows only: the closed control stays narrow in the sidebar. -->
+      <!-- Type on the rows only: the closed control stays narrow in the sidebar. -->
       <template #option="{ option }">
         <span class="server-option">
           <span class="server-option-label">{{ option.label }}</span>
-          <ServerTypeBadge
-            v-if="serverTypeOf(option.value)"
-            :server-type="serverTypeOf(option.value)!"
-          />
+          <span v-if="serverTypeOf(option.value)" class="server-option-type">
+            {{ serverTypeLabel(serverTypeOf(option.value)!) }}
+          </span>
         </span>
       </template>
     </SearchableSelect>
@@ -186,10 +185,10 @@ const noOptionsText = computed(() =>
   text-overflow: ellipsis;
 }
 
-.server-option :deep(.badge) {
+.server-option-type {
   flex-shrink: 0;
-  font-size: 10px;
-  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
 }
 
 .connection-indicator {

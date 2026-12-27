@@ -6,6 +6,10 @@ export const SERVER_TYPE_LABELS: Record<string, string> = {
   generic: "Generic openEHR REST",
 };
 
+export function serverTypeLabel(serverType: string): string {
+  return SERVER_TYPE_LABELS[serverType] ?? serverType;
+}
+
 export const AUTH_TYPE_LABELS: Record<string, string> = {
   none: "No auth",
   basic: "Basic Auth",

@@ -1146,8 +1146,10 @@ const WtTreeNode: ReturnType<typeof defineComponent> = defineComponent({
         headerChildren.push(h("span", { class: "toggle-spacer" }));
       }
 
-      headerChildren.push(h("span", { class: "wt-name" }, node.name || node.id));
-      headerChildren.push(h("span", { class: "rm-type" }, node.rmType));
+      headerChildren.push(
+        h("span", { class: "wt-name" }, node.name || node.id),
+        h("span", { class: "rm-type" }, node.rmType),
+      );
 
       // Terminology badge
       if (node.terminologyType) {
@@ -1267,8 +1269,8 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
           { class: ["wt-name", node.isAncestor && "ancestor"] },
           highlightMatch(node.name || node.id, props.searchQuery),
         ),
+        h("span", { class: "rm-type" }, node.rmType),
       );
-      headerChildren.push(h("span", { class: "rm-type" }, node.rmType));
 
       // Terminology badge
       if (node.terminologyType) {
