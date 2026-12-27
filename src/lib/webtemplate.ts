@@ -1,3 +1,4 @@
+import { compactWebTemplateTree } from "./webtemplateCompact";
 /**
  * Resolve a human-readable label from a Web Template for a given archetype node ID.
  *
@@ -52,7 +53,7 @@ export function normalizeWebTemplate(
   const tree = normalized.tree as Record<string, unknown> | undefined;
 
   if (tree) {
-    normalized.tree = normalizeNode(tree);
+    normalized.tree = normalizeNode(compactWebTemplateTree(tree));
   }
 
   return normalized;
@@ -172,8 +173,9 @@ export function extractFlatPaths(
   webTemplate: Record<string, unknown>,
   style: FlatPathStyle = "unindexed",
 ): string[] {
-  const tree = webTemplate.tree as Record<string, unknown> | undefined;
-  if (!tree) return [];
+  const raw = webTemplate.tree as Record<string, unknown> | undefined;
+  if (!raw) return [];
+  const tree = compactWebTemplateTree(raw as unknown as { id: string }) as Record<string, unknown>;
 
   const paths: string[] = [];
   collectPaths(tree, "", paths, style);
