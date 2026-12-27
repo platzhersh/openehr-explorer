@@ -147,12 +147,12 @@ const navGroups = [
         <p><strong>Debian/Ubuntu (.deb, manual download):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.15.1_amd64.deb" }]}
+          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.16.0_amd64.deb" }]}
         />
         <p><strong>AppImage (any distro):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ cmd: "chmod +x openEHR.Explorer_0.15.1_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.15.1_amd64.AppImage" }]}
+          segments={[{ cmd: "chmod +x openEHR.Explorer_0.16.0_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.16.0_amd64.AppImage" }]}
         />
         <p>
           Both <code>.deb</code> (<code>amd64</code>, <code>arm64</code>) and <code>.AppImage</code> (<code>amd64</code>, <code>aarch64</code>) are published
@@ -186,8 +186,8 @@ const navGroups = [
           segments={[
             { cmd: "sudo pacman -S --needed webkit2gtk-4.1 gtk3 libarchive" },
             { cmd: "mkdir deb && cd deb" },
-            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.15.1/openEHR.Explorer_0.15.1_amd64.deb" },
-            { cmd: "bsdtar -xf openEHR.Explorer_0.15.1_amd64.deb" },
+            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.16.0/openEHR.Explorer_0.16.0_amd64.deb" },
+            { cmd: "bsdtar -xf openEHR.Explorer_0.16.0_amd64.deb" },
             { cmd: "sudo tar -xf data.tar.* -C /" },
           ]}
         />
@@ -205,7 +205,7 @@ const navGroups = [
           <strong>Blank window or EGL errors (Wayland / VMs such as UTM on Apple Silicon):</strong> WebKitGTK's DMA-BUF renderer can fail under Hyprland or in
           virtual machines. Disable it with:
         </p>
-        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.15.1_aarch64.AppImage" }]} />
+        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.16.0_aarch64.AppImage" }]} />
       </section>
 
       <section id="first-connection">
@@ -836,6 +836,22 @@ const navGroups = [
 
       <section id="changelog">
         <h2><a class="heading-anchor" href="#changelog">Changelog</a></h2>
+
+        <h3 id="v0-16-0"><a class="heading-anchor" href="#v0-16-0">v0.16.0 &mdash; Composition Form Fixes &amp; Cleaner Screens</a></h3>
+        <ul>
+          <li><strong>Composition form:</strong> A form with an invalid field is no longer saved as an empty composition. The message names the fields to check</li>
+          <li><strong>Composition form:</strong> Updating a composition on EHRBase works again, and the Time field is now saved. Editing keeps the recorded setting, end time and event times</li>
+          <li><strong>Composition form:</strong> Count fields accept their full range, identifier fields are shown, and templates from older EHRBase releases such as 2.7.0 render correctly</li>
+          <li><strong>Composition form:</strong> Drafts are restored with their values, the FLAT preview updates as you type, and errors appear next to the button</li>
+          <li><strong>Guides:</strong> A sidebar link, a command palette entry and <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> open the website guides, starting with a beginner&rsquo;s guide</li>
+          <li><strong>Getting started:</strong> Empty views now offer the next step, and a first-steps list leads from adding a server to creating a composition</li>
+          <li><strong>AQL:</strong> Result columns are headed by their <code>AS</code> alias, also in CSV, copy and JSON export, so the JSON keys of an aliased query change. <code>CONTAINS</code> aliases get the right path suggestions</li>
+          <li><strong>EHR Browser:</strong> Older composition versions can be opened from the Versions tab, directory items show the composition&rsquo;s name and date, and timestamps are readable, with the ISO value in a tooltip</li>
+          <li><strong>Small windows:</strong> Views and dialogs fit down to the minimum window size, and Save and Test Connection stay in reach</li>
+          <li><strong>Fixes:</strong> Contributions open from inside the app, deleting a server profile asks first, and a failed update can be retried or dismissed</li>
+          <li><strong>Cleaner screens:</strong> Less repeated text and fewer badges and filled buttons, with longer explanations moved into tooltips</li>
+          <li><strong>Security (Linux):</strong> A crafted D-Bus message can no longer cut the app off from D-Bus (<a href="https://rustsec.org/advisories/RUSTSEC-2026-0724">RUSTSEC-2026-0724</a>)</li>
+        </ul>
 
         <h3 id="v0-15-1"><a class="heading-anchor" href="#v0-15-1">v0.15.1 &mdash; Keyboard Navigation &amp; Tooltips</a></h3>
         <ul>

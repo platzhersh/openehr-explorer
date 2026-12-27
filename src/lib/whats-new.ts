@@ -27,6 +27,32 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.16.0",
+    date: "2026-12-27",
+    highlights: [
+      {
+        title: "Composition form fixes",
+        description:
+          "Invalid forms are no longer saved as empty compositions, the Time field is saved, updates work on EHRBase again and drafts come back with their values.",
+      },
+      {
+        title: "Guides",
+        description:
+          "Open the website guides from the sidebar or with Ctrl/Cmd+Shift+G, starting with a beginner's guide.",
+      },
+      {
+        title: "First steps",
+        description:
+          "Empty views now offer the next step, from adding a server to creating your first composition.",
+      },
+      {
+        title: "Cleaner screens",
+        description:
+          "Readable timestamps, composition names in the directory, fewer badges and explanations moved into tooltips. Views also fit small windows.",
+      },
+    ],
+  },
+  {
     version: "0.15.1",
     date: "2026-12-19",
     highlights: [
