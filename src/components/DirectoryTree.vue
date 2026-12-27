@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FolderIcon from "./FolderIcon.vue";
+import DocumentIcon from "./DocumentIcon.vue";
 import { ref, computed } from "vue";
 import CaretIcon from "./CaretIcon.vue";
 import { useTreeKeyboard } from "../composables/useTreeKeyboard";
@@ -77,7 +79,7 @@ function onItemClick(objectRef: ObjectRef) {
   <div ref="nodeEl" class="dir-node" data-tree-node>
     <button type="button" class="dir-row" data-tree-row :aria-expanded="expanded" @click="toggle">
       <span class="toggle"><CaretIcon :direction="expanded ? 'down' : 'right'" :size="12" /></span>
-      <span class="folder-icon">📁</span>
+      <FolderIcon class="folder-icon" />
       <span class="folder-label">{{ label }}</span>
       <span class="folder-meta">{{ childCount }}</span>
     </button>
@@ -104,7 +106,7 @@ function onItemClick(objectRef: ObjectRef) {
         :data-tooltip="isCompositionRef(item) ? 'Open composition' : undefined"
         @click.stop="onItemClick(item)"
       >
-        <span class="item-icon">📄</span>
+        <DocumentIcon class="item-icon" />
         <span class="item-type">{{ item.type ?? "OBJECT_REF" }}</span>
         <span class="item-id mono">{{ itemLabel(item) }}</span>
       </component>
@@ -187,6 +189,8 @@ function onItemClick(objectRef: ObjectRef) {
 
 .item-icon {
   flex-shrink: 0;
+  width: 14px;
+  height: 14px;
 }
 
 .item-type {

@@ -41,7 +41,6 @@ useFocusTrap(dialogOverlayEl);
 
         <div class="info-block positive">
           <div class="info-heading">
-            <span class="info-icon" aria-hidden="true">✓</span>
             <span>What we collect</span>
           </div>
           <ul class="info-list">
@@ -61,7 +60,6 @@ useFocusTrap(dialogOverlayEl);
 
         <div class="info-block negative">
           <div class="info-heading">
-            <span class="info-icon" aria-hidden="true">✕</span>
             <span>What we <strong>never</strong> collect</span>
           </div>
           <ul class="info-list">
@@ -169,26 +167,6 @@ useFocusTrap(dialogOverlayEl);
   font-weight: 600;
   color: var(--color-text);
   margin-bottom: 6px;
-}
-
-.info-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  font-size: 11px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-.positive .info-icon {
-  background: var(--color-primary-dim);
-  color: #fff;
-}
-.negative .info-icon {
-  background: var(--color-error);
-  color: #fff;
 }
 
 .info-list {

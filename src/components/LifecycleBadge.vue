@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WarningIcon from "./WarningIcon.vue";
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -153,7 +154,7 @@ const warningTooltip =
         :data-tooltip="warningTooltip"
         aria-label="Non-standard lifecycle value"
       >
-        ⚠
+        <WarningIcon />
       </span>
     </span>
 

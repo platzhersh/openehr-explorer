@@ -415,10 +415,9 @@ usePaletteCommands(() => [
         <button class="btn btn-primary" @click="save" :disabled="saving">
           {{ saving ? "Saving..." : "Save" }}
         </button>
+        <div v-if="saveResult" class="save-result success">{{ saveResult }}</div>
+        <div v-if="saveError" class="save-result error">{{ saveError }}</div>
       </div>
-
-      <div v-if="saveResult" class="save-result success">{{ saveResult }}</div>
-      <div v-if="saveError" class="save-result error">{{ saveError }}</div>
     </div>
 
     <!-- Settings Files Info -->
@@ -518,12 +517,22 @@ usePaletteCommands(() => [
   gap: 8px;
 }
 
+/* Stays in view while the page scrolls. */
 .form-actions {
-  margin-top: 20px;
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 20px -20px -20px;
+  padding: 12px 20px;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  border-radius: 0 0 var(--radius) var(--radius);
 }
 
 .save-result {
-  margin-top: 12px;
   padding: 8px 12px;
   border-radius: var(--radius);
   font-size: 13px;

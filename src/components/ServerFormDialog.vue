@@ -589,7 +589,7 @@ useFocusTrap(dialogOverlayEl);
               v-if="urlValidationWarning && !urlValidationError"
               class="validation-message warning"
             >
-              ⚠️ {{ urlValidationWarning }}
+              {{ urlValidationWarning }}
             </div>
           </div>
 
