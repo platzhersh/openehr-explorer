@@ -1,7 +1,8 @@
 # Guides
 
 One Markdown file per guide. The file name is the URL: `aql-basics.md` becomes
-`/guides/aql-basics.html`. Files starting with `_` are ignored.
+`/guides/aql-basics.html`. Files starting with `_` are ignored. Subfolders are not supported:
+the build stops if a guide is in one.
 
 ```yaml
 ---
