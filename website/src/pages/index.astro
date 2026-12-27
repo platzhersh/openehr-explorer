@@ -159,12 +159,17 @@ const screenshots = [
 
   <main>
     <section class="hero">
-      <div class="hero-logo" data-snow-toggle role="button" tabindex="0" aria-label="Toggle snowfall" aria-pressed="false">
+      <div class="hero-logo" data-effect-toggle role="button" tabindex="0" aria-label="Toggle snowfall" aria-pressed="false">
         <Logo size={80} />
         <svg class="santa-hat" viewBox="0 0 64 40" width="44" height="28" aria-hidden="true">
           <path d="M6 36 C10 10 30 2 50 12 C44 14 40 22 40 36 Z" fill="#e53935"></path>
           <rect x="3" y="31" width="40" height="8" rx="4" fill="#fff"></rect>
           <circle cx="52" cy="12" r="6" fill="#fff"></circle>
+        </svg>
+        <svg class="party-hat" viewBox="0 0 32 40" width="28" height="35" aria-hidden="true">
+          <path d="M16 6 L30 37 Q16 42 2 37 Z" fill="#8e5cf7"></path>
+          <path d="M11.5 16 L20.5 16 L23 21.5 L9 21.5 Z M6.5 27 L25.5 27 L28 32.5 L4 32.5 Z" fill="#ffd54f"></path>
+          <circle cx="16" cy="6" r="5" fill="#ffd54f"></circle>
         </svg>
       </div>
       <h1>openEHR Explorer</h1>
@@ -282,8 +287,9 @@ const screenshots = [
     outline-offset: 6px;
     border-radius: var(--radius);
   }
-  /* Santa hat: only shown in December (see Layout.astro). */
-  .santa-hat {
+  /* Seasonal hats, switched on by html.xmas / html.newyear (see lib/seasonal.ts). */
+  .santa-hat,
+  .party-hat {
     display: none;
     position: absolute;
     top: -14px;
@@ -291,7 +297,13 @@ const screenshots = [
     transform: rotate(18deg);
     pointer-events: none;
   }
-  :global(html.xmas) .santa-hat {
+  .party-hat {
+    top: -22px;
+    right: -8px;
+    transform: rotate(28deg);
+  }
+  :global(html.xmas) .santa-hat,
+  :global(html.newyear) .party-hat {
     display: block;
   }
   .hero h1 {
