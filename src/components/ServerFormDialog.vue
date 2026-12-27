@@ -966,7 +966,6 @@ useFocusTrap(dialogOverlayEl);
   padding: 12px 16px;
   background: rgba(100, 149, 237, 0.08);
   border: 1px solid rgba(100, 149, 237, 0.2);
-  border-left: 3px solid rgba(100, 149, 237, 0.6);
   border-radius: var(--radius);
   font-size: 13px;
   line-height: 1.5;

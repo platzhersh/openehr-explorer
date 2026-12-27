@@ -1144,11 +1144,11 @@ const WtTreeNode: ReturnType<typeof defineComponent> = defineComponent({
                 class: "badge term-badge term-local",
                 title: "Local codes — values are defined within the archetype (select list)",
               },
-              "LOCAL",
+              "Local",
             ),
           );
         } else {
-          const label = node.terminologyType === "external" ? "EXTERNAL" : node.terminologyType;
+          const label = node.terminologyType === "external" ? "External" : node.terminologyType;
           const tooltip =
             node.terminologyType === "external"
               ? "External terminology — values must be looked up from an external code system"
@@ -1265,11 +1265,11 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
                 class: "badge term-badge term-local",
                 title: "Local codes — values are defined within the archetype (select list)",
               },
-              "LOCAL",
+              "Local",
             ),
           );
         } else {
-          const label = node.terminologyType === "external" ? "EXTERNAL" : node.terminologyType;
+          const label = node.terminologyType === "external" ? "External" : node.terminologyType;
           const tooltip =
             node.terminologyType === "external"
               ? "External terminology — values must be looked up from an external code system"
@@ -1441,8 +1441,7 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   background: var(--color-surface);
 }
 .template-item.active {
-  background: var(--color-surface);
-  border-left: 3px solid var(--color-primary);
+  background: var(--color-surface-selected);
 }
 
 /* `.template-item` is a column flex container, so without this the button
@@ -1606,8 +1605,6 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 :deep(.term-badge) {
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
 }
 
 :deep(.term-external) {
@@ -1669,7 +1666,6 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   padding: 10px 14px;
   background: rgba(100, 149, 237, 0.08);
   border: 1px solid rgba(100, 149, 237, 0.2);
-  border-left: 3px solid rgba(100, 149, 237, 0.6);
   border-radius: var(--radius);
   font-size: 12px;
   line-height: 1.5;

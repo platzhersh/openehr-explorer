@@ -889,10 +889,6 @@ usePaletteCommands(() => [
   border-radius: var(--radius);
   cursor: default;
 }
-.stored-readonly {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
 /* Let the read-only editor size to its content instead of AqlEditor's
    120px minimum; the wrapper above scrolls past 160px. */
 .stored-query-aql :deep(.codemirror-container) {
@@ -999,8 +995,6 @@ usePaletteCommands(() => [
   font-weight: 500;
   color: var(--color-text-muted);
   white-space: nowrap;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   cursor: pointer;
 }
 

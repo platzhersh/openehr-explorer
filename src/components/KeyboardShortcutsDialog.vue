@@ -102,8 +102,6 @@ function close() {
   margin: 0 0 6px;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
   color: var(--color-text-secondary);
 }
 

@@ -849,8 +849,7 @@ function doClear() {
 }
 
 .log-entry.selected {
-  background: var(--color-bg-tertiary);
-  border-left: 2px solid var(--color-primary);
+  background: var(--color-surface-selected);
 }
 
 .method-badge {
@@ -988,10 +987,8 @@ function doClear() {
 .section-header {
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
   color: var(--color-text-muted);
   margin-bottom: 6px;
-  letter-spacing: 0.5px;
 }
 
 .header-count {

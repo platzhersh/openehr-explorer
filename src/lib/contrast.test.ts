@@ -24,7 +24,14 @@ const contrast = (a: string, b: string): number => {
 };
 
 // Every surface text is actually rendered on.
-const surfaces = ["bg", "bg-secondary", "bg-tertiary", "surface", "surface-hover"];
+const surfaces = [
+  "bg",
+  "bg-secondary",
+  "bg-tertiary",
+  "surface",
+  "surface-hover",
+  "surface-selected",
+];
 // Every token used as text color.
 const textTokens = [
   "text",

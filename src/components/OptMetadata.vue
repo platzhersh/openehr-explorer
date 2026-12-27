@@ -433,7 +433,6 @@ const descriptionPreview = computed(() => {
   padding: 12px;
   background: rgba(0, 0, 0, 0.2);
   border-radius: var(--radius);
-  border-left: 3px solid var(--color-primary);
 }
 
 .description-text {

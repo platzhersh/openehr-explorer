@@ -436,7 +436,6 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
 }
 :deep(.tree-node-header.highlighted) {
   background: rgba(100, 255, 218, 0.1);
-  border-left: 2px solid var(--color-primary);
 }
 
 :deep(.toggle) {
@@ -477,8 +476,6 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
 :deep(.term-badge) {
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
   opacity: 1;
 }
 :deep(.term-external) {
@@ -518,8 +515,6 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
 
 :deep(.tree-node-header.is-match) {
   background: rgba(255, 215, 0, 0.15);
-  border-left: 3px solid rgba(255, 215, 0, 0.8);
-  padding-left: calc(var(--depth) * 20px - 3px);
 }
 
 :deep(.tree-node-header.is-ancestor) {

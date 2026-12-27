@@ -51,8 +51,7 @@ defineEmits<{
   background: var(--color-surface);
 }
 .ehr-item.active {
-  background: var(--color-surface);
-  border-left: 3px solid var(--color-primary);
+  background: var(--color-surface-selected);
 }
 
 .ehr-id {

@@ -3325,7 +3325,6 @@ useFocusTrap(deleteDirectoryOverlayEl);
 }
 .composition-item:hover {
   background: var(--color-surface);
-  border-left-color: var(--color-primary);
 }
 
 .comp-name {

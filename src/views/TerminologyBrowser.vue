@@ -593,7 +593,7 @@ function useConceptInLookup(concept: TerminologyConcept) {
               class="badge outcome-badge"
               :class="validateResult.result ? 'outcome-valid' : 'outcome-invalid'"
             >
-              {{ validateResult.result ? "VALID" : "INVALID" }}
+              {{ validateResult.result ? "Valid" : "Invalid" }}
             </span>
             <span v-if="validateResult.display" class="result-display">{{
               validateResult.display
@@ -868,8 +868,6 @@ function useConceptInLookup(concept: TerminologyConcept) {
 
 .outcome-badge {
   font-weight: 700;
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
   font-size: 11px;
 }
 .outcome-valid {
