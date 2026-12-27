@@ -1,6 +1,6 @@
 ---
-# Stays a draft: steps 4 and 6 cannot be completed in the app yet, and the four
-# screenshots are missing. See OEH-198.
+# Stays a draft: the four screenshots are missing, and it has not been run on a
+# hosted sandbox (only on a local EHRbase 2.7.0). See OEH-198.
 title: "Run the Beginner's Guide in openEHR Explorer"
 description: "Store and query your first openEHR data without writing HTTP requests: Martin Koch's pizza example from A Total Beginner's Guide, run in openEHR Explorer."
 pubDate: 2026-12-26
@@ -46,7 +46,7 @@ A Clinical Data Repository (CDR) is the server that stores openEHR data. Pick on
 | --- | --- | --- |
 | EHRbase Sandbox ([add to app](/open.html?action=add-sandbox&preset=ehrbase_public&src=guide)) | Free account from the [sandbox portal](https://sandkiste.ehrbase.org/register) | The server used in the guide; reset periodically |
 | FerroEHR Sandbox ([add to app](/open.html?action=add-sandbox&preset=ferroehr_public&src=guide)) | None, shared demo login | Wiped every night |
-| EHRbase on your computer ([add to app](/open.html?action=add-sandbox&preset=ehrbase_local&src=guide)) | None, needs Docker | Private to you; see [local setup](https://openehr-explorer.dev/docs.html#sandbox) |
+| EHRbase (local Docker) ([add to app](/open.html?action=add-sandbox&preset=ehrbase_local&src=guide)) | None, needs Docker | Private to you; see [local setup](https://openehr-explorer.dev/docs.html#sandbox) |
 
 1. Open **Servers** in the sidebar.
 2. Under **Try a sandbox**, click **Set up** next to your server, or follow its **add to app** link above. The address is filled in for you.
@@ -109,8 +109,10 @@ The app builds a data entry form from the template. Nobody programmed a pizza fo
 | Special Kitchen Notes | No gluten | (leave empty) |
 | Topping Name, Amount | Mushrooms, Double | Jalapeños, Regular |
 | **Review:** Satisfaction Rating | 2 | 5 |
-| **Review:** Recommend to a Friend? | No | Yes |
+| **Review:** Recommend to a Friend? | (leave unticked) | Yes (tick) |
 | **Review:** Customer Feedback | I don’t like mushrooms. | The best pizza I ever had! |
+
+*Recommend to a Friend?* is a checkbox. If you leave it alone, no answer is stored at all, which openEHR treats differently from “No”.
 
 **Check:** your EHR in the **EHR Browser** now lists four compositions.
 
@@ -120,11 +122,11 @@ The app builds a data entry form from the template. Nobody programmed a pizza fo
 
 Open order 1 from the EHR Browser and compare three views of the same data:
 
-- **Pretty** shows readable labels, as a clinician would name them.
+- **Pretty** shows readable labels, as a clinician would name them. Expand an item such as *Pizza Name* to see its value.
 - **JSON** shows the canonical format from section 9.3 of the guide. Look for `archetype_details`, `composer` and `content`.
 - **FLAT** shows one line per value, a compact format many developers prefer.
 
-Now click **Show Paths** and find *Pizza Name*. The line marked **AQL** is the address of that value inside the composition. Step 7 uses these paths.
+Now click **Show Paths** and type `pizza_name` in the filter box. The line marked **AQL** is the address of that item inside the composition. Step 7 uses these paths, with `/value` added to get the text.
 
 **Check:** find “Semantic Quattro” in all three views. In JSON it comes with a code, `at0012`. Software relies on the code, so the label can be translated safely.
 
@@ -132,11 +134,11 @@ Now click **Show Paths** and find *Pizza Name*. The line marked **AQL** is the a
 
 A health record must show what was known at any time, so a CDR never overwrites data.
 
-1. Open the review for order 1 and click **Edit composition** (the pencil).
+1. In the EHR Browser, open the review for order 1 (the older of the two reviews) and click **Edit composition** (the pencil).
 2. Change the rating from 2 to 3 and click **Update Composition**.
 3. Open the **Versions** tab.
 
-**Check:** there are two versions, one ending in `::1` and one in `::2`. The first still holds the rating 2.
+**Check:** there are two versions, one ending in `::1` and one in `::2`. The server keeps the first one, with the rating 2, although the app lists it without opening it.
 
 > **Screenshot missing:** Versions tab with two versions.
 
@@ -178,7 +180,7 @@ Match the two results by order ID. The first query returns the full version ID, 
 
 **Check:** Archetype Supreme is rated 5. Semantic Quattro is rated 3, because AQL returns the latest version by default.
 
-**Your turn:** change the first query to return the pizza size as well. Choose `Online_Customer_Order_v0` as the **Context Template** to get path suggestions while you type.
+**Your turn:** change the first query to return the pizza size as well. The **Show Paths** panel from step 5 has the path you need.
 
 <details>
 <summary>Solution</summary>
@@ -195,13 +197,13 @@ c/content[openEHR-EHR-INSTRUCTION.pizza_order.v0]/activities[at0001]/description
 
 Every click so far sent a REST request, the same kind the guide sends with Postman. The **Request Inspector** at the bottom of the window lists them all. Open it with Ctrl+Shift+I (Cmd+Shift+I on a Mac).
 
-1. Find the POST request that ran your query, and read its body and response.
-2. Find the PUT request from step 6. Its `If-Match` header names the version you were editing, so two people cannot overwrite each other’s changes.
-3. Under **Copy as code**, copy a request as curl, Python or JavaScript to use it in your own program.
+1. Find the POST request that ran your query (the newest requests are at the top), and read its body and response.
+2. Find the PUT request from step 6. Its `If-Match` header names the version you were editing, so two people cannot overwrite each other’s changes. On EHRbase 2.7.0 you see two: the first is refused with 400 because this version does not accept the quotes the standard puts around the version ID, and the app sends it again without them.
+3. On a request’s **Request** tab, under **Copy as code**, copy it as curl, Python or JavaScript to use it in your own program.
 
 The list covers the current session only. If you restarted the app, run a query or edit again first.
 
-**Check:** which status code did creating a composition return, and which did your query return? Compare them with the guide’s *Expected Status*.
+**Check:** which status code did creating a composition return, and which did your query return? Compare them with the guide’s *Expected Status*. Any code starting with 2 means success: the local EHRbase 2.7.0 answers `204 No Content` for a new composition, where the guide expects `201 Created`.
 
 ## If something goes wrong
 
