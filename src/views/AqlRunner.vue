@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { columnHeaders } from "../lib/aql/columns";
 import { vListKeyboard } from "../directives/listKeyboard";
 import { ref, computed, watch, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -277,13 +278,21 @@ function cellToString(cell: unknown): string {
   return typeof cell === "string" ? cell : JSON.stringify(cell);
 }
 
+const resultHeaders = computed(() => columnHeaders(queryStore.result?.columns ?? []));
+
+// The path behind an alias. Nothing to add when the header already is the path.
+function pathTooltip(column: number): string | undefined {
+  const path = queryStore.result?.columns[column]?.path;
+  return path && path !== resultHeaders.value[column] ? path : undefined;
+}
+
 type ResultFormat = "csv" | "json" | "tsv";
 
 function serializeResults(format: ResultFormat): string | null {
   const result = queryStore.result;
   if (!result) return null;
 
-  const headers = result.columns.map((c) => c.path || c.name);
+  const headers = columnHeaders(result.columns);
   if (format === "csv") {
     const quote = (cell: unknown) => `"${cellToString(cell).replace(/"/g, '""')}"`;
     const rows = result.rows.map((row, idx) => [String(idx + 1), ...row.map(quote)].join(","));
@@ -295,7 +304,7 @@ function serializeResults(format: ResultFormat): string | null {
     const rows = result.rows.map((row) => row.map(clean).join("\t"));
     return [headers.join("\t"), ...rows].join("\n");
   }
-  // Array of objects keyed by column path/name, keeping nested values as-is.
+  // Array of objects keyed by column header, keeping nested values as-is.
   const objects = result.rows.map((row) =>
     Object.fromEntries(headers.map((h, i) => [h, row[i] ?? null])),
   );
@@ -717,8 +726,12 @@ usePaletteCommands(() => [
                 <thead>
                   <tr>
                     <th class="row-number-header">#</th>
-                    <th v-for="col in queryStore.result.columns" :key="col.name">
-                      {{ col.path || col.name }}
+                    <th
+                      v-for="(header, i) in resultHeaders"
+                      :key="header"
+                      :data-tooltip="pathTooltip(i)"
+                    >
+                      {{ header }}
                     </th>
                   </tr>
                 </thead>
