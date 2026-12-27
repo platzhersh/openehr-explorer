@@ -16,6 +16,7 @@ import SearchableSelect, { type SearchableSelectOption } from "../components/Sea
 import { normalizeWebTemplate } from "../lib/webtemplate";
 import { exportMbForm, keepRecordedContext, MbFormError } from "../lib/mbForm";
 import { adaptForMedblocks, fromFormKey, toFormData } from "../lib/mbTemplate";
+import { cycleBoolean } from "../lib/mbCheckbox";
 import CompositionValidationResult from "../components/CompositionValidationResult.vue";
 import {
   supportsCompositionValidation,
@@ -1031,6 +1032,7 @@ watch(
           @mb-change="handleMbChange"
           @input="clearValidation"
           @mb-input="clearValidation"
+          @sl-change.capture="cycleBoolean"
           @mb-connect="clearValidation"
         />
       </div>
