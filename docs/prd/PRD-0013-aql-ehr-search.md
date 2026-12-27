@@ -148,7 +148,7 @@ Predicate clauses are appended to a `WHERE` block based on which criteria are no
 |---|---|
 | `ehr_id_prefix` | `e/ehr_id/value = '<value>'` **only when `<value>` is a full, valid EHR ID** — otherwise ⚠️ not a WHERE predicate at all, see [Known Limitations](#ehr-id-prefix-search-does-not-use-a-where-predicate). A partial prefix is resolved via a bounded scan-and-filter in `search_ehrs` instead. |
 | `subject_id` | `s/subject/external_ref/id/value LIKE '%<value>%'` |
-| `subject_namespace` | `(s/subject/external_ref/namespace = '<value>' OR (… namespace = 'external' AND s/subject/external_ref/id/scheme = '<value>'))` (the second branch matches subjects created by releases up to 0.16.0) |
+| `subject_namespace` | `(s/subject/external_ref/namespace = '<value>' OR (… namespace = 'external' AND s/subject/external_ref/id/scheme = '<value>'))` (the second branch matches subjects whose namespace could not go into `external_ref.namespace`, and those created by releases up to 0.16.0) |
 | `system_id` | `e/system_id/value = '<value>'` |
 | `modifiable: true` | `s/is_modifiable = true` |
 | `modifiable: false` | `s/is_modifiable = false` |

@@ -402,22 +402,38 @@ pub struct CreateEhrResponse {
     pub time_created: Option<String>,
 }
 
-/// What releases up to 0.16.0 wrote into `external_ref.namespace`, keeping
-/// the namespace the user typed only in `external_ref.id.scheme`.
-const LEGACY_SUBJECT_NAMESPACE: &str = "external";
+/// Stands in for `external_ref.namespace` when the user's namespace can't go
+/// there; `external_ref.id.scheme` then holds the real one. Releases up to
+/// 0.16.0 wrote every subject this way.
+const PLACEHOLDER_SUBJECT_NAMESPACE: &str = "external";
+
+/// Whether EHRBase accepts `namespace` as `external_ref.namespace`. It is
+/// stricter than the openEHR specification: dots and `=` are refused too.
+fn is_valid_ref_namespace(namespace: &str) -> bool {
+    namespace.starts_with(|c: char| c.is_ascii_alphabetic())
+        && namespace
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_:/&+?".contains(c))
+}
 
 /// The subject namespace of an EHR: `external_ref.namespace`, except for
-/// subjects written by older releases, where it is the id's scheme.
+/// subjects carrying the placeholder, where it is the id's scheme.
 fn resolve_subject_namespace(namespace: Option<String>, scheme: Option<String>) -> Option<String> {
     match namespace.as_deref() {
-        Some(LEGACY_SUBJECT_NAMESPACE) => scheme.or(namespace),
+        Some(PLACEHOLDER_SUBJECT_NAMESPACE) => scheme.or(namespace),
         _ => namespace,
     }
 }
 
 /// The EHR_STATUS `subject` for an external identity. CDRs look subjects up
-/// by `external_ref.namespace`, so that is where the namespace goes.
+/// by `external_ref.namespace`, so the namespace goes there when it is valid.
 fn build_subject_json(subject_id: &str, subject_namespace: &str) -> Value {
+    let ref_namespace = if is_valid_ref_namespace(subject_namespace) {
+        subject_namespace
+    } else {
+        PLACEHOLDER_SUBJECT_NAMESPACE
+    };
+
     serde_json::json!({
         "_type": "PARTY_SELF",
         "external_ref": {
@@ -427,7 +443,7 @@ fn build_subject_json(subject_id: &str, subject_namespace: &str) -> Value {
                 "value": subject_id,
                 "scheme": subject_namespace
             },
-            "namespace": subject_namespace,
+            "namespace": ref_namespace,
             "type": "PERSON"
         }
     })
@@ -1447,10 +1463,10 @@ FROM EHR e CONTAINS EHR_STATUS s"
     if let Some(ref ns) = criteria.subject_namespace {
         let subject_ref = format!("{}/subject/external_ref", status_prefix);
         let ns = escape_aql_string(ns);
-        // The second branch finds subjects written by older releases.
+        // The second branch finds subjects carrying the placeholder.
         predicates.push(format!(
             "({subject_ref}/namespace = '{ns}' OR ({subject_ref}/namespace = \
-             '{LEGACY_SUBJECT_NAMESPACE}' AND {subject_ref}/id/scheme = '{ns}'))"
+             '{PLACEHOLDER_SUBJECT_NAMESPACE}' AND {subject_ref}/id/scheme = '{ns}'))"
         ));
     }
 
@@ -2608,16 +2624,25 @@ mod tests {
     fn test_ehr_status_with_subject_identity() {
         let mut req = empty_create_ehr_request();
         req.subject_id = Some("Testtest".to_string());
-        req.subject_namespace = Some("ch.ahv".to_string());
+        req.subject_namespace = Some("ch-ahv".to_string());
         let status = build_ehr_status_json(&req);
         let external_ref = &status["subject"]["external_ref"];
         assert_eq!(external_ref["id"]["value"], "Testtest");
-        assert_eq!(external_ref["id"]["scheme"], "ch.ahv");
-        assert_eq!(external_ref["namespace"], "ch.ahv");
+        assert_eq!(external_ref["id"]["scheme"], "ch-ahv");
+        assert_eq!(external_ref["namespace"], "ch-ahv");
     }
 
     #[test]
-    fn subject_namespace_falls_back_to_scheme_only_for_legacy_subjects() {
+    fn subject_namespace_the_cdr_would_refuse_stays_in_the_scheme() {
+        for ns in ["ch.ahv", "2.16.756.5.32", "a=b", "my ns", ""] {
+            let external_ref = &build_subject_json("1", ns)["external_ref"];
+            assert_eq!(external_ref["namespace"], "external", "{ns}");
+            assert_eq!(external_ref["id"]["scheme"], ns);
+        }
+    }
+
+    #[test]
+    fn subject_namespace_falls_back_to_scheme_only_for_placeholders() {
         let resolve = |ns: &str, scheme: &str| {
             resolve_subject_namespace(Some(ns.to_string()), Some(scheme.to_string()))
         };
