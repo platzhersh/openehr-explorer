@@ -7,7 +7,7 @@
 
 ## Context
 
-Nothing measured which pages, referrers or campaigns lead to installs, and downloads served from `openehr-explorer.dev/downloads/` are not counted anywhere (ADR-0038, known gaps).
+Nothing measured which pages, referrers or campaigns lead to installs, and downloads served from the `/downloads/` path on `openehr-explorer.dev` are not counted anywhere (ADR-0038, known gaps).
 
 The website also handles shared content. `open.html` receives queries and server URLs in its query string, and `q.html` receives a query after `#`. We tell users that shared queries are not sent to a server.
 

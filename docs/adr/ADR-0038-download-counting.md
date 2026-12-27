@@ -35,6 +35,6 @@ On the day of the change the all-assets total was 2953 and the installers-only t
 - The rescaled part of the curve is an estimate and still shows the old spikes (7 to 8 Nov, 10 to 12 Dec), only at a smaller scale.
 - GitHub counters cannot be reset, so the roughly 700 CI downloads already in the installer counts stay.
 - **Known gaps:**
-  - Downloads served from `openehr-explorer.dev/downloads/` (GitHub Pages) are not counted anywhere. The website's Windows buttons prefer that URL, so the badge will under-count Windows from now on. Counting them needs a separate mechanism, for example a privacy-friendly event on the download buttons.
+  - Downloads served from the `/downloads/` path on `openehr-explorer.dev` (GitHub Pages) are not counted anywhere. The website's Windows buttons prefer that URL, so the badge will under-count Windows from now on. Counting them needs a separate mechanism, for example a privacy-friendly event on the download buttons.
   - The installer cache is removed after 7 days without use, so a run after a long quiet period downloads each listed version once more. This is at most one extra download per version and file.
 - The badge keeps showing the old shields value until the snapshot workflow has run once and written `downloads-badge.json` (trigger it with `workflow_dispatch` after merging).

@@ -57,7 +57,7 @@ jobs:
       # release downloads always redirect to a CDN. So the signed MSI of each
       # version listed in website/store-versions.txt is copied from its
       # release into the site and served directly from
-      # https://openehr-explorer.dev/downloads/<version>/. See RELEASING.md.
+      # openehr-explorer.dev under /downloads/<version>/. See RELEASING.md.
       #
       # Every `gh release download` increments the asset's public
       # download_count (the README/website badge and the downloads sparkline),

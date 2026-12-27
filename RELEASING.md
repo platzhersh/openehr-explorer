@@ -183,7 +183,8 @@ The Microsoft Store (EXE/MSI submission) needs a versioned package URL that
 does not redirect, and GitHub release asset URLs always redirect to a CDN. The
 Pages workflow therefore copies the signed `*_x64_en-US.msi` of every version
 listed in `website/store-versions.txt` from its GitHub Release into the site,
-served at `https://openehr-explorer.dev/downloads/<version>/<file>.msi`.
+served from `openehr-explorer.dev` under the path
+`/downloads/<version>/<file>.msi`.
 The NSIS `*_x64-setup.exe` is copied alongside, and the website's Windows
 download buttons prefer that first-party URL (falling back to GitHub if it is
 not deployed yet): Edge/SmartScreen flags the redirect to GitHub's one-off
