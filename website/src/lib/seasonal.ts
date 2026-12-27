@@ -232,7 +232,6 @@ export function startSeason() {
     t.setAttribute("tabindex", "0");
     t.setAttribute("aria-label", label);
     t.setAttribute("aria-pressed", "false");
-    t.dataset.tooltip = reducedMotion.matches ? greeting : invitation;
     t.addEventListener("click", toggle);
     t.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
@@ -241,6 +240,14 @@ export function startSeason() {
       }
     });
   });
+
+  // The preference can change while the page is open.
+  function applyMotionPreference() {
+    toggles.forEach((t) => (t.dataset.tooltip = reducedMotion.matches ? greeting : invitation));
+    if (reducedMotion.matches) setRunning(false);
+  }
+  applyMotionPreference();
+  reducedMotion.addEventListener("change", applyMotionPreference);
 
   if (season === "newyear" && !reducedMotion.matches) {
     setRunning(true);
