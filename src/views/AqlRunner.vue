@@ -107,6 +107,10 @@ const {
   { rowHeight: QUERY_ROW_HEIGHT },
 );
 
+function retryStoredQueries() {
+  if (serverStore.activeServerId) queryStore.loadStoredQueries(serverStore.activeServerId);
+}
+
 // Load data after component is mounted to avoid blocking render
 onMounted(() => {
   if (!serverStore.activeServerId) return;
@@ -528,11 +532,14 @@ usePaletteCommands(() => [
         </div>
         <div ref="storedListEl" v-list-keyboard class="saved-list" @scroll="onStoredScroll">
           <EmptyState v-if="queryStore.storedQueriesLoading" quiet title="Loading…" />
-          <EmptyState
+          <div
             v-else-if="queryStore.storedQueriesError"
-            quiet
-            title="Not available on this server."
-          />
+            class="error-msg stored-error"
+            role="alert"
+          >
+            <span>Failed to load stored queries: {{ queryStore.storedQueriesError }}</span>
+            <button type="button" class="btn" @click="retryStoredQueries">Retry</button>
+          </div>
           <template v-else>
             <div
               class="saved-list-inner"
@@ -1171,5 +1178,14 @@ usePaletteCommands(() => [
   padding: 8px 12px;
   font-size: 12px;
   color: var(--color-error);
+}
+
+.stored-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px;
+  overflow-wrap: anywhere;
 }
 </style>

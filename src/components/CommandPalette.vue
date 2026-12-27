@@ -76,9 +76,16 @@ const tourChoices: PaletteChoice[] = TOURS.filter((t) => !NEEDS_PARAMS.has(t.id)
   label: t.label,
 }));
 
+// Not a template id: template ids never contain a colon.
+const UPLOAD_TEMPLATE = "action:upload-template";
+
 const choices = computed<PaletteChoice[]>(() => {
   if (pending.value?.id === "composition:new") {
     if (loadState.value !== "ready") return [];
+    // Without a template there is nothing to compose from: offer the way to get one.
+    if (templateStore.templates.length === 0) {
+      return [{ id: UPLOAD_TEMPLATE, label: "Upload a template", detail: "No templates yet" }];
+    }
     return templateStore.templates.map((t) => ({
       id: t.template_id,
       label: t.template_id,
@@ -258,7 +265,9 @@ async function runChoice(command: PaletteCommand, choice: PaletteChoice) {
     return;
   }
   if (command.id === "composition:new") {
-    if (composeEhrId) {
+    if (choice.id === UPLOAD_TEMPLATE) {
+      await router.push("/templates");
+    } else if (composeEhrId) {
       await router.push({
         name: "compose-for-ehr",
         params: { templateId: choice.id, ehrId: composeEhrId },

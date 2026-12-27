@@ -324,6 +324,11 @@ const filteredTemplates = computed(() => {
   return [...templates].sort(compareTemplates);
 });
 
+function clearTemplateFilters() {
+  templateFilterQuery.value = "";
+  templateTags.clearFilter();
+}
+
 const flatPaths = computed(() => {
   if (!templateStore.selectedWebTemplate) return [];
   return extractFlatPaths(
@@ -649,7 +654,7 @@ usePaletteCommands(() => {
         title="No templates match these filters"
       >
         <template #actions>
-          <button type="button" class="btn" @click="templateTags.clearFilter">Clear filters</button>
+          <button type="button" class="btn" @click="clearTemplateFilters">Clear filters</button>
         </template>
       </EmptyState>
 

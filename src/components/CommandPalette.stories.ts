@@ -91,3 +91,16 @@ export const SwitchServerList: Story = {
     await expect(await body.findByText(/· active$/)).toBeInTheDocument();
   },
 };
+
+/** With no templates on the server, "New composition" offers to upload one. */
+export const NewCompositionWithoutTemplates: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    mockIPC((cmd) => (cmd === "list_templates" ? [] : null));
+    await userEvent.type(await body.findByRole("textbox"), "new composition");
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      await body.findByRole("button", { name: /Upload a template/ }),
+    ).toBeInTheDocument();
+  },
+};

@@ -2494,11 +2494,15 @@ useFocusTrap(deleteDirectoryOverlayEl);
       </template>
 
       <div v-else-if="ehrListEmpty" class="first-steps-pane">
+        <div v-if="dashboardStore.error" class="error-msg load-error" role="alert">
+          <span>Failed to load counts: {{ dashboardStore.error }}</span>
+          <button type="button" class="btn" @click="fetchFirstStepCounts">Retry</button>
+        </div>
         <FirstSteps
-          v-if="!dashboardStore.loading"
+          v-else-if="dashboardStore.counts && !dashboardStore.loading"
           :server-name="serverStore.activeServer?.name ?? ''"
           :ehr-count="0"
-          :template-count="dashboardStore.counts?.template_count ?? 0"
+          :template-count="dashboardStore.counts.template_count"
           @create-ehr="showCreateDialog = true"
           @upload-template="showUploadModal = true"
         />
