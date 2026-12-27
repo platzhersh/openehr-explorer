@@ -221,7 +221,7 @@ gated; see the **Session-counter carveout** section above.
 | `composition_deleted` | yes | `outcome` | Destructive-action signal |
 | `composition_validated` | yes | `outcome` (`valid`/`invalid`/`error`) | Validate-without-saving adoption (Better Platform) |
 | `composition_restored` | yes | `outcome` | Undo-delete adoption |
-| `composition_version_viewed` | yes | `mode` (`list`) | Version-history adoption |
+| `composition_version_viewed` | yes | `mode` (`list`/`open`) | Version-history adoption |
 | `aql_executed` | yes | `outcome`, `row_count` (`0`/`1-10`/`11-100`/`100+`, success only), `duration` (`<100ms`/`<1s`/`<5s`/`5s+`) | Feature adoption; slow or failing queries per CDR. Never the query text |
 | `aql_query_saved` | yes | — | Query-library engagement |
 | `aql_query_loaded` | yes | — | Query reuse |

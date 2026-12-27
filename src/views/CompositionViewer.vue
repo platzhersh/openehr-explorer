@@ -128,6 +128,43 @@ async function handleRestore() {
   }
 }
 
+// The newest version listed for the composition on screen. Filled by the
+// Versions tab and kept while moving between that composition's versions.
+const latestListed = ref<string | null>(null);
+watch([() => serverStore.activeServerId, versionedObjectUid], () => {
+  latestListed.value = null;
+});
+
+// `uid::system::3` -> 3. A bare uid names no particular version.
+function versionNumber(versionUid: string): number {
+  return Number.parseInt(versionUid.split("::")[2] ?? "", 10);
+}
+
+// What the banner reports: the server's own answer (Better), else "an older
+// version" when the version on screen precedes the newest one listed.
+const shownState = computed<CompositionState | null>(() => {
+  if (compositionState.value) return compositionState.value;
+  const latest = latestListed.value;
+  if (!latest || !(versionNumber(compositionUid.value) < versionNumber(latest))) return null;
+  return { deleted: false, is_latest: false, latest_uid: latest };
+});
+
+// Only the latest version of an existing composition can be edited or deleted.
+const canWrite = computed(
+  () => !shownState.value?.deleted && shownState.value?.is_latest !== false,
+);
+
+function isOnScreen(versionUid: string): boolean {
+  if (compositionUid.value.includes("::")) return versionUid === compositionUid.value;
+  return versionUid === latestListed.value;
+}
+
+function viewVersion(versionUid: string) {
+  activeTab.value = "pretty";
+  openVersion(versionUid);
+  void analytics.track("composition_version_viewed", { mode: "open" });
+}
+
 // Search state
 const showPanelSearch = ref(false);
 const panelSearchQuery = ref("");
@@ -234,6 +271,11 @@ watch(activeTab, async (tab) => {
       ehrId: ehrId.value,
       versionedObjectUid: versionedObjectUid.value,
     });
+    latestListed.value = versions.value.reduce<string | null>(
+      (latest, v) =>
+        !latest || versionNumber(v.version_id) > versionNumber(latest) ? v.version_id : latest,
+      null,
+    );
     void analytics.track("composition_version_viewed", { mode: "list" });
   } catch (e) {
     versionsError.value = String(e);
@@ -393,7 +435,7 @@ usePaletteCommands(() => {
       showFlatPaths.value = !showFlatPaths.value;
     },
   });
-  if (!compositionState.value?.deleted) {
+  if (canWrite.value) {
     commands.push(
       {
         id: "composition:edit",
@@ -473,14 +515,14 @@ useFocusTrap(dialogOverlayEl);
           data-tour="composition-copy"
         />
         <EditButton
-          v-if="!compositionState?.deleted"
+          v-if="canWrite"
           title="Edit composition"
           variant="bordered"
           size="md"
           @click="handleEdit"
         />
         <DeleteButton
-          v-if="!compositionState?.deleted"
+          v-if="canWrite"
           title="Delete composition"
           variant="bordered"
           size="md"
@@ -490,12 +532,12 @@ useFocusTrap(dialogOverlayEl);
     </div>
 
     <CompositionStateBanner
-      v-if="compositionState"
-      :state="compositionState"
+      v-if="shownState"
+      :state="shownState"
       :restoring="restoring"
       :error="restoreError"
       @restore="handleRestore"
-      @view-latest="openVersion(compositionState.latest_uid)"
+      @view-latest="openVersion(shownState.latest_uid)"
     />
 
     <div v-if="loading" class="loading">Loading composition...</div>
@@ -597,9 +639,20 @@ useFocusTrap(dialogOverlayEl);
                   {{ v.commit_audit.description }}
                 </div>
               </div>
-              <button type="button" class="btn btn-sm" @click="viewContribution(v.version_id)">
-                View Contribution
-              </button>
+              <div class="version-row-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  :disabled="isOnScreen(v.version_id)"
+                  data-tooltip="Show this version in the Pretty, JSON and FLAT views"
+                  @click="viewVersion(v.version_id)"
+                >
+                  {{ isOnScreen(v.version_id) ? "Viewing" : "View version" }}
+                </button>
+                <button type="button" class="btn btn-sm" @click="viewContribution(v.version_id)">
+                  View Contribution
+                </button>
+              </div>
             </div>
           </template>
         </div>
@@ -777,6 +830,10 @@ useFocusTrap(dialogOverlayEl);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
+}
+.version-row-actions {
+  display: flex;
+  gap: 8px;
 }
 .version-row-main {
   min-width: 0;
