@@ -15,7 +15,7 @@ import {
   classifyCodedTextNode,
   normalizeWebTemplate,
 } from "../lib/webtemplate";
-import { lookupCode } from "../lib/terminology";
+import { isInternalOpenehrTerminology, lookupCode } from "../lib/terminology";
 import OptMetadata from "../components/OptMetadata.vue";
 import SearchOverlay from "../components/SearchOverlay.vue";
 import SearchButton from "../components/SearchButton.vue";
@@ -214,6 +214,7 @@ async function loadTemplateDetail(serverId: string, templateId: string) {
     termBindings.value = bindings;
     resolvedBindingTerms.value = {};
     for (const binding of bindings) {
+      if (isInternalOpenehrTerminology(binding.terminology)) continue;
       void lookupCode(serverId, binding.terminology, binding.code).then((display) => {
         if (display && requestId === bindingsRequestId) {
           resolvedBindingTerms.value = {
