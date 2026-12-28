@@ -22,10 +22,12 @@ If the thread can't be read, ask which version was announced last.
 Cover **every** release after that one, up to the latest tag:
 
 - `git fetch origin main --tags`
-- `website/src/pages/docs.astro` changelog: the main source
-- `src/lib/whats-new.ts`: the highlights
+- `git show <latest>:website/src/pages/docs.astro` changelog: the main source
+- `git show <latest>:src/lib/whats-new.ts`: the highlights
 - `gh api repos/platzhersh/openehr-explorer/releases/tags/vX.Y.Z`: confirms the release is published
 - `git log <last>..<latest> -- . ':!gpui-explorer'`: cross-check
+
+Read both from the latest tag as shown: the checked-out files may be older.
 
 Never mention `gpui-explorer`. Leave out dependency bumps, CI and website-only changes, unless the
 website change is something readers can use (such as a new guide).
