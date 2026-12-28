@@ -97,8 +97,11 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
         note: "Adds this server as a new profile, without credentials. You can review it before saving.",
         meta: [
           ["URL", url],
-          ["Type", SERVER_TYPES[get("type")] ?? "Generic"],
-          ...(get("prefix") ? ([["API path", get("prefix")]] as [string, string][]) : []),
+          ["Type", Object.hasOwn(SERVER_TYPES, get("type")) ? SERVER_TYPES[get("type")] : "Generic"],
+          // Absent prefix = default /rest/openehr/v1; explicit empty = base URL is the API root.
+          ...(params.has("prefix")
+            ? ([["API path", get("prefix") || "/ (base URL is the API root)"]] as [string, string][])
+            : []),
         ],
       };
     }
