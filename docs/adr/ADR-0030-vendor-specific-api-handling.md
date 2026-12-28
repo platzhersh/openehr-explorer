@@ -45,6 +45,10 @@ Adding a new vendor quirk therefore means: write the keyed function (or the norm
 | Template retire / unretire | not offered (no documented route) | `PUT <base_url>/admin/rest/v1/templates/{id}/retire` and `/unretire` (admin role, 204; 404; 409 if already in that state): keeps all versions, inactive. Gentler than delete | `retire_target` in `commands/template.rs`, `supportsTemplateRetire` in `src/lib/templateOverwrite.ts` |
 | Validate without saving | the spec defines no operation | own `POST <base_url>/rest/v1/composition/validate?templateId=…&format=FLAT`: 204 when valid, 400 with `code`/`userMessage` when not. No fallback pattern applies, so the Validate button only appears for Better. Based on the Better CDR 5.x REST API specification and error documentation; **not yet verified against a live server** (an exception to rule 5) | `composition_validate_url` in `commands/composition.rs`, `supportsCompositionValidation` in `src/lib/compositionValidation.ts` |
 
+### Base path of the standard resources (OEH-30)
+
+The standard openEHR resources (EHR, COMPOSITION, DIRECTORY, template, AQL) are built from `profile.api_root()` for **every** `server_type`; none keys the openEHR root on the vendor. The default root is `/rest/openehr/v1`, and a server that mounts it elsewhere is configured per profile with `api_path_prefix`. Better's `/rest/v1` is its own proprietary API (version probe, composition meta/validate, template tags), reached from `server_root()` as above; it is not where the standard resources live. Composition create, template and AQL calls against `cloud.better.care` worked through `api_root()` with no base-path deviation recorded, so a Better-specific root would be a fix for a problem that was never observed. The guard test in `commands/server.rs` fails on a hardcoded `/rest/openehr/v1`, and `standard_api_root_is_the_same_for_every_server_type` pins the decision. Not re-verified against a live Better server for this note.
+
 ## Consequences
 
 ### Positive
