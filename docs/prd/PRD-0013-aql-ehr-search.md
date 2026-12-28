@@ -146,7 +146,7 @@ Predicate clauses are appended to a `WHERE` block based on which criteria are no
 
 | Criterion | AQL predicate |
 |---|---|
-| `ehr_id_prefix` | `e/ehr_id/value = '<value>'` **only when `<value>` is a full, valid EHR ID** — otherwise ⚠️ not a WHERE predicate at all, see [Known Limitations](#ehr-id-prefix-search-does-not-use-a-where-predicate). A partial prefix is resolved via a bounded scan-and-filter in `search_ehrs` instead. |
+| `ehr_id_prefix` | `e/ehr_id/value = '<value>'` when `<value>` is a full, valid EHR ID, otherwise `e/ehr_id/value LIKE '<value>*'` (case-sensitive; `*`, `?` and `\\` in the value are escaped). See [EHR ID Prefix Search](#ehr-id-prefix-search). |
 | `subject_id` | `s/subject/external_ref/id/value LIKE '*<value>*'` (`*`, `?` and `\\` in the value are escaped) |
 | `subject_namespace` | `(s/subject/external_ref/namespace = '<value>' OR (… namespace = 'external' AND s/subject/external_ref/id/scheme = '<value>'))` (the second branch matches subjects whose namespace could not go into `external_ref.namespace`, and those created by releases up to 0.16.0) |
 | `system_id` | `e/system_id/value = '<value>'` |
