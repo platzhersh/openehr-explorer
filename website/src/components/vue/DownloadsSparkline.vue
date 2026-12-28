@@ -109,6 +109,13 @@ interface Entry {
   installers?: unknown;
 }
 
+// Only finite totals are scaled: anything else (null, a string, missing) is passed
+// through unchanged so isWellFormedPoint rejects it, instead of multiplying to 0 and
+// drawing an invented zero.
+function rescale(total: unknown, ratio: number): unknown {
+  return typeof total === "number" && Number.isFinite(total) ? Math.round(total * ratio) : total;
+}
+
 function toSeries(rawPoints: unknown[]): { points: unknown[]; rescaledBefore: string } {
   const entries = rawPoints as Entry[];
   const switchIndex = entries.findIndex((e) => Number.isFinite(e?.installers));
@@ -123,7 +130,7 @@ function toSeries(rawPoints: unknown[]): { points: unknown[]; rescaledBefore: st
       : 1;
   const points = entries.map((e, i) => ({
     date: e?.date,
-    total: i < switchIndex ? Math.round((e?.total as number) * ratio) : e?.installers,
+    total: i < switchIndex ? rescale(e?.total, ratio) : e?.installers,
   }));
   return {
     points,
