@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { filterChoices, filterCommands, paletteCommands, scoreText } from "./commandPalette";
+import {
+  filterChoices,
+  filterCommands,
+  paletteCommands,
+  recentCommand,
+  recentItemForRoute,
+  scoreText,
+} from "./commandPalette";
 import { navItems } from "./navShortcuts";
 
 const ids = (q: string) => filterCommands(q).map((c) => c.id);
@@ -73,7 +80,8 @@ describe("commandPalette", () => {
     expect(ids("guides")[0]).toBe("app:guides");
     expect(ids("update")[0]).toBe("app:update");
     expect(ids("what")[0]).toBe("app:whats-new");
-    expect(ids("changelog")[0]).toBe("app:whats-new");
+    // "changelog" is both the in-app What's New and the website's changelog page.
+    expect(ids("changelog").slice(0, 2).sort()).toEqual(["app:whats-new", "link:changelog"]);
     expect(ids("inspector")).toEqual(
       expect.arrayContaining(["inspector:toggle", "inspector:clear"]),
     );
@@ -81,7 +89,9 @@ describe("commandPalette", () => {
   });
 
   it("gives every command a target or an action", () => {
-    for (const cmd of paletteCommands) expect(cmd.to ?? cmd.action).toBeDefined();
+    for (const cmd of paletteCommands) {
+      expect(cmd.to ?? cmd.action ?? cmd.externalUrl).toBeDefined();
+    }
   });
 
   it("sends the update check to settings", () => {
@@ -122,5 +132,46 @@ describe("keyboard shortcuts command", () => {
     expect(command.action).toBe("show-shortcuts");
     expect(command.to).toBeUndefined();
     expect(command.shortcutBare).toBe(true);
+  });
+
+  it("finds the link, server URL, config folder and recent-items commands", () => {
+    expect(ids("github")[0]).toBe("link:github");
+    expect(ids("report issue")[0]).toBe("link:issue");
+    expect(ids("specifications")[0]).toBe("link:specs");
+    expect(ids("changelog")).toContain("link:changelog");
+    expect(ids("copy server url")[0]).toBe("server:copy-url");
+    expect(ids("config folder")[0]).toBe("app:config-dir");
+    expect(ids("clear recent")[0]).toBe("recent:clear");
+  });
+
+  it("opens the link commands in the browser over https", () => {
+    for (const cmd of paletteCommands.filter((c) => c.id.startsWith("link:"))) {
+      expect(cmd.externalUrl).toMatch(/^https:\/\//);
+    }
+  });
+});
+
+describe("recent items", () => {
+  it("maps the EHR and template detail routes, and nothing else", () => {
+    expect(recentItemForRoute("ehr-detail", { ehrId: "e1" })).toEqual({ kind: "ehr", id: "e1" });
+    expect(recentItemForRoute("template-detail", { templateId: "t1" })).toEqual({
+      kind: "template",
+      id: "t1",
+    });
+    expect(recentItemForRoute("composition", { ehrId: "e1", compositionUid: "c" })).toBeNull();
+    expect(recentItemForRoute("ehrs", {})).toBeNull();
+    expect(recentItemForRoute("ehr-detail", { ehrId: ["a", "b"] })).toBeNull();
+  });
+
+  it("reopens the item and reports only a fixed id to analytics", () => {
+    const ehr = recentCommand({ kind: "ehr", id: "a b/1" });
+    expect(ehr.to!("")).toBe("/ehrs/a%20b%2F1");
+    expect(ehr.analyticsId).toBe("recent:ehr");
+    const template = recentCommand({ kind: "template", id: "Vital Signs" });
+    expect(template.to!("")).toBe("/templates/Vital%20Signs");
+    expect(template.analyticsId).toBe("recent:template");
+    // The ID is searchable but never part of what analytics sees.
+    expect(filterCommands("vital", [template])).toHaveLength(1);
+    expect(template.analyticsId).not.toContain("Vital");
   });
 });

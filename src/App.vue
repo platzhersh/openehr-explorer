@@ -16,6 +16,8 @@ import {
   upgradedFromVersion,
 } from "./lib/analyticsProps";
 import { useSidebarCollapsed } from "./composables/useSidebarCollapsed";
+import { recordRecent } from "./composables/useRecentItems";
+import { recentItemForRoute } from "./lib/commandPalette";
 import { isMacPlatform, pathForShortcutKey } from "./lib/navShortcuts";
 import AppSidebar from "./components/AppSidebar.vue";
 import ServerSwitcher from "./components/ServerSwitcher.vue";
@@ -78,6 +80,13 @@ const settingsStore = useSettingsStore();
 const updateStore = useUpdateStore();
 const tourStore = useTourStore();
 const whatsNewStore = useWhatsNewStore();
+
+// Remember the EHRs and templates opened on each server so the command palette can offer them again.
+router.afterEach((to) => {
+  const serverId = serverStore.activeServerId;
+  const item = recentItemForRoute(to.name, to.params);
+  if (serverId && item) recordRecent(serverId, item);
+});
 const analytics = useAnalytics();
 
 // Unlisten handle for the native "Check for Updates…" menu item (see

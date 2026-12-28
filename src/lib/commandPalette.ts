@@ -24,6 +24,13 @@ export interface PaletteCommand {
   to?: (value: string) => RouteLocationRaw;
   /** Something to do instead of (or as well as) navigating; performed by the palette component. */
   action?: PaletteAction;
+  /** Opens this address in the system browser. */
+  externalUrl?: string;
+  /**
+   * Sent to analytics instead of `id` when the id contains something the user typed or opened
+   * (recent items carry an EHR or template ID). ADR-0018: only fixed command names, never IDs.
+   */
+  analyticsId?: string;
   /** Context-aware commands registered by a view (see `usePaletteCommands`); runs the view's own code. */
   run?: () => void | Promise<void>;
 }
@@ -36,7 +43,45 @@ export type PaletteAction =
   | "toggle-inspector"
   | "clear-inspector"
   | "toggle-sidebar"
-  | "show-shortcuts";
+  | "show-shortcuts"
+  | "copy-server-url"
+  | "reveal-config-dir"
+  | "clear-recent";
+
+/** An EHR or template opened earlier on a server, offered again at the top of the palette. */
+export interface RecentItem {
+  kind: "ehr" | "template";
+  id: string;
+}
+
+const REPO_URL = "https://github.com/platzhersh/openehr-explorer";
+
+/** The EHR or template a route shows, if any (EHR detail and template detail pages). */
+export function recentItemForRoute(
+  name: unknown,
+  params: Record<string, unknown>,
+): RecentItem | null {
+  if (name === "ehr-detail" && typeof params.ehrId === "string" && params.ehrId) {
+    return { kind: "ehr", id: params.ehrId };
+  }
+  if (name === "template-detail" && typeof params.templateId === "string" && params.templateId) {
+    return { kind: "template", id: params.templateId };
+  }
+  return null;
+}
+
+/** The palette entry that reopens a recent item. Analytics see only the fixed `recent:<kind>`. */
+export function recentCommand(item: RecentItem): PaletteCommand {
+  const label = item.kind === "ehr" ? "EHR" : "template";
+  const base = item.kind === "ehr" ? "/ehrs" : "/templates";
+  return {
+    id: `recent:${item.kind}:${item.id}`,
+    analyticsId: `recent:${item.kind}`,
+    label: `Recent ${label}: ${item.id}`,
+    keywords: ["recent", "history", "last", "reopen", label, item.id],
+    to: () => `${base}/${encodeURIComponent(item.id)}`,
+  };
+}
 
 /** One selectable entry of a `pick` command's list. */
 export interface PaletteChoice {
@@ -209,6 +254,48 @@ export const paletteCommands: readonly PaletteCommand[] = [
     keywords: ["sidebar", "collapse", "expand", "minimize", "navigation", "icons", "hide", "show"],
     shortcutKey: "B",
     action: "toggle-sidebar",
+  },
+  {
+    id: "link:github",
+    label: "Open GitHub repository",
+    keywords: ["github", "source", "code", "repo", "repository"],
+    externalUrl: REPO_URL,
+  },
+  {
+    id: "link:issue",
+    label: "Report an issue",
+    keywords: ["bug", "feedback", "problem", "feature request", "github", "issues"],
+    externalUrl: `${REPO_URL}/issues/new/choose`,
+  },
+  {
+    id: "link:specs",
+    label: "Open openEHR specifications",
+    keywords: ["openehr", "spec", "specification", "reference", "rm", "aql", "standard"],
+    externalUrl: "https://specifications.openehr.org",
+  },
+  {
+    id: "link:changelog",
+    label: "Open changelog",
+    keywords: ["changelog", "release notes", "versions", "history", "website"],
+    externalUrl: "https://openehr-explorer.dev/docs.html#changelog",
+  },
+  {
+    id: "server:copy-url",
+    label: "Copy active server URL",
+    keywords: ["server", "url", "address", "base url", "clipboard", "endpoint", "link"],
+    action: "copy-server-url",
+  },
+  {
+    id: "app:config-dir",
+    label: "Reveal config folder",
+    keywords: ["config", "settings", "profiles.json", "folder", "directory", "files", "debug"],
+    action: "reveal-config-dir",
+  },
+  {
+    id: "recent:clear",
+    label: "Clear recent items",
+    keywords: ["recent", "history", "forget", "reset", "privacy"],
+    action: "clear-recent",
   },
   {
     id: "inspector:toggle",
