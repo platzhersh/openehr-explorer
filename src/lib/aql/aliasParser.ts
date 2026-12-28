@@ -4,11 +4,10 @@
  * the tail so a half-typed ID still binds while the user is completing it.
  * Template node IDs such as `at0001` or `id5` have no `-` and never match.
  */
-const ARCHETYPE_ID_SOURCE = String.raw`[A-Za-z][\w.]*-[A-Za-z][\w]*-[A-Z][A-Z_]*\.[\w.-]+`;
-const ARCHETYPE_ID_EXACT = new RegExp(`^${ARCHETYPE_ID_SOURCE}$`);
+const ARCHETYPE_ID = /^[A-Za-z][\w.]*-[A-Za-z]\w*-[A-Z][A-Z_]*\.[\w.-]+$/;
 
 export function isArchetypeId(value: string | undefined): value is string {
-  return value !== undefined && ARCHETYPE_ID_EXACT.test(value);
+  return value !== undefined && ARCHETYPE_ID.test(value);
 }
 
 export interface AliasBinding {
@@ -64,10 +63,9 @@ export function parseAliases(queryText: string): AliasBinding[] {
 
     let archetypeId: string | undefined;
     if (bracketContent) {
-      const archetypeMatch = bracketContent.match(new RegExp(ARCHETYPE_ID_SOURCE));
-      if (archetypeMatch) {
-        archetypeId = archetypeMatch[0];
-      }
+      // Split on what cannot occur inside an ID and test whole tokens, which
+      // keeps the check anchored (linear) instead of searching with a regex.
+      archetypeId = bracketContent.split(/[\s,=[\]'"/]+/).find(isArchetypeId);
     }
 
     bindings.push({ alias, rmType, archetypeId });
