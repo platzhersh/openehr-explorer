@@ -167,6 +167,15 @@ export const useQueryStore = defineStore("query", () => {
     }
   }
 
+  // Permanently deletes one stored query version through the vendor admin API (ADR-0030).
+  function deleteStoredQuery(
+    serverId: string,
+    qualifiedQueryName: string,
+    version: string,
+  ): Promise<string> {
+    return invoke<string>("delete_stored_query", { serverId, qualifiedQueryName, version });
+  }
+
   return {
     queryText,
     result,
@@ -187,5 +196,6 @@ export const useQueryStore = defineStore("query", () => {
     loadStoredQueryDefinition,
     clearSelectedStoredQuery,
     executeStoredQuery,
+    deleteStoredQuery,
   };
 });
