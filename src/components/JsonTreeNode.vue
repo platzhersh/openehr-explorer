@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import CopyButton from "./CopyButton.vue";
 import CaretIcon from "./CaretIcon.vue";
+import { CHILD_PAGE_SIZE, nextShown, visibleChildCount } from "../lib/jsonTreeLimits";
 import { useTreeKeyboard } from "../composables/useTreeKeyboard";
 
 const props = defineProps<{
@@ -37,6 +38,28 @@ const childEntries = computed(() => {
 });
 
 const childCount = computed(() => childEntries.value.length);
+
+// Render children a page at a time (OEH-84). A search shows all of them.
+const shown = ref(CHILD_PAGE_SIZE);
+// The depth-0 node is reused when another request or response is selected, so a
+// "Show more" from the previous body must not carry over to the new one.
+watch(
+  () => props.value,
+  () => {
+    shown.value = CHILD_PAGE_SIZE;
+  },
+);
+const visibleChildren = computed(() =>
+  childEntries.value.slice(
+    0,
+    visibleChildCount(childCount.value, shown.value, Boolean(props.searchTerm)),
+  ),
+);
+const hiddenCount = computed(() => childCount.value - visibleChildren.value.length);
+
+function showMore() {
+  shown.value = nextShown(shown.value, childCount.value);
+}
 
 const valueType = computed(() => {
   if (props.value === null) return "null";
@@ -126,13 +149,16 @@ function toggle() {
 
     <div v-if="isExpandable && expanded" class="node-children">
       <JsonTreeNode
-        v-for="child in childEntries"
+        v-for="child in visibleChildren"
         :key="child.key"
         :label="child.key"
         :value="child.value"
         :depth="depth + 1"
         :search-term="searchTerm"
       />
+      <button v-if="hiddenCount > 0" type="button" class="show-more" @click="showMore">
+        Show {{ Math.min(hiddenCount, CHILD_PAGE_SIZE) }} more ({{ hiddenCount }} hidden)
+      </button>
     </div>
   </div>
 </template>
@@ -246,6 +272,27 @@ function toggle() {
   margin-left: 18px;
   border-left: 1px solid var(--color-border);
   padding-left: 4px;
+}
+
+.show-more {
+  margin: 2px 0 2px 18px;
+  padding: 1px 8px;
+  background: none;
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.show-more:hover {
+  background: var(--color-surface-hover);
+}
+
+.show-more:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
 }
 
 .search-match > .node-row {

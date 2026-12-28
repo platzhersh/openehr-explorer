@@ -1,10 +1,11 @@
 import { normalizeWebTemplate } from "../webtemplate";
+import { isArchetypeId } from "./aliasParser";
 
 export interface AqlPathEntry {
   aqlPath: string;
+  /** Display name: the node's `localizedName`, else its `name`. */
   label: string;
   rmType: string;
-  localizedName?: string;
 }
 
 interface WebTemplateNode {
@@ -42,7 +43,6 @@ function collectAqlPaths(node: WebTemplateNode, entries: AqlPathEntry[]): void {
       aqlPath: node.aqlPath,
       label: node.localizedName || node.name,
       rmType: node.rmType || "unknown",
-      localizedName: node.localizedName,
     });
   }
 
@@ -68,9 +68,12 @@ export function buildArchetypePathMap(
 }
 
 function collectArchetypes(node: WebTemplateNode, map: Map<string, AqlPathEntry[]>): void {
-  // `nodeId` holds the archetype ID on archetype roots (an at-code elsewhere).
+  // Archetype roots are recognised by `nodeId` holding an archetype ID (an
+  // at-/id-code elsewhere), not by comparing it with `id`, which is the
+  // readable FLAT segment. Both EHRbase (`nodeId`) and Better (`node_id`) are
+  // read through normalizeWebTemplate. Any originator is accepted.
   const archetypeId = node.nodeId;
-  if (archetypeId?.startsWith("openEHR-")) {
+  if (isArchetypeId(archetypeId)) {
     const entries = map.get(archetypeId) ?? [];
     const seen = new Set(entries.map((e) => e.aqlPath));
     for (const entry of relativePaths(node)) {
