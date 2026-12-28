@@ -1,11 +1,20 @@
 <script setup lang="ts">
+import InfoTip from "../components/InfoTip.vue";
 import { ref, watch, computed, onMounted, onUnmounted, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { invoke } from "@tauri-apps/api/core";
 import { useServerStore } from "../stores/server";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
-import { extractFlatPaths, classifyCodedTextNode } from "../lib/webtemplate";
+import { vListKeyboard } from "../directives/listKeyboard";
+import type { PaletteCommand } from "../lib/commandPalette";
+import { usePaletteCommands } from "../composables/usePaletteCommands";
+import {
+  extractFlatPaths,
+  flatPathStyle,
+  classifyCodedTextNode,
+  normalizeWebTemplate,
+} from "../lib/webtemplate";
 import { lookupCode } from "../lib/terminology";
 import OptMetadata from "../components/OptMetadata.vue";
 import SearchOverlay from "../components/SearchOverlay.vue";
@@ -15,13 +24,25 @@ import PlusIcon from "../components/PlusIcon.vue";
 import DismissibleError from "../components/DismissibleError.vue";
 import JsonViewer from "../components/JsonViewer.vue";
 import CopyButton from "../components/CopyButton.vue";
+import DeleteButton from "../components/DeleteButton.vue";
 import XmlViewer from "../components/XmlViewer.vue";
+import TemplateExampleTab from "../components/TemplateExampleTab.vue";
 import TemplateUploadModal from "../components/TemplateUploadModal.vue";
+import EmptyState from "../components/EmptyState.vue";
+import NoServerState from "../components/NoServerState.vue";
+import TerminologyDescribeModal from "../components/TerminologyDescribeModal.vue";
 import TemplateUploadZone from "../components/TemplateUploadZone.vue";
+import TemplateDeleteConfirmDialog from "../components/TemplateDeleteConfirmDialog.vue";
+import TemplateRetireConfirmDialog from "../components/TemplateRetireConfirmDialog.vue";
+import { supportsTemplateDelete, supportsTemplateRetire } from "../lib/templateOverwrite";
 import DownloadToast from "../components/DownloadToast.vue";
+import TemplateTagFilter from "../components/TemplateTagFilter.vue";
+import TemplateTags from "../components/TemplateTags.vue";
+import { useTemplateTags } from "../composables/useTemplateTags";
 import { useTemplateUpload } from "../composables/useTemplateUpload";
 import { useFileDownload } from "../composables/useFileDownload";
 import type { TemplateSummary } from "../stores/template";
+import ReadableTime from "../components/ReadableTime.vue";
 
 interface TermBinding {
   terminology: string;
@@ -42,7 +63,7 @@ const analytics = useAnalytics();
 const templateFilterQuery = ref("");
 const panelSearchQuery = ref("");
 const showPanelSearch = ref(false);
-const activeTab = ref<"tree" | "json" | "opt" | "flat">("tree");
+const activeTab = ref<"tree" | "json" | "opt" | "flat" | "example">("tree");
 const currentMatchIndex = ref(0);
 const searchOverlayRef = ref<InstanceType<typeof SearchOverlay> | null>(null);
 const showBoundConceptsHelp = ref(false);
@@ -60,6 +81,10 @@ const {
 } = useFileDownload();
 
 const selectedTemplateId = computed(() => route.params.templateId as string | undefined);
+const templateTags = useTemplateTags(
+  computed(() => serverStore.activeServer),
+  selectedTemplateId,
+);
 const termBindings = ref<TermBinding[]>([]);
 const resolvedBindingTerms = ref<Record<string, string>>({});
 
@@ -68,6 +93,100 @@ const resolvedBindingTerms = ref<Record<string, string>>({});
 // from — mirrors the request-id guard in the template store for
 // selectedWebTemplate/selectedOpt (see stores/template.ts).
 let bindingsRequestId = 0;
+
+// Template deletion (vendor admin API, ADR-0030): only offered where the route is known.
+const canDeleteTemplate = computed(() =>
+  supportsTemplateDelete(serverStore.activeServer?.server_type),
+);
+const showDeleteConfirm = ref(false);
+const deleting = ref(false);
+const deleteError = ref<string | null>(null);
+
+function askDeleteTemplate() {
+  deleteError.value = null;
+  showDeleteConfirm.value = true;
+}
+
+async function confirmDeleteTemplate() {
+  const serverId = serverStore.activeServerId;
+  const templateId = selectedTemplateId.value;
+  if (!serverId || !templateId) return;
+  deleting.value = true;
+  deleteError.value = null;
+  try {
+    await templateStore.deleteTemplate(serverId, templateId);
+    void analytics.track("template_lifecycle_changed", { action: "delete", outcome: "success" });
+    showDeleteConfirm.value = false;
+    clearTemplateDetail();
+    await router.push({ name: "templates" });
+    await templateStore.fetchTemplates(serverId);
+  } catch (e) {
+    deleteError.value = String(e);
+    void analytics.track("template_lifecycle_changed", { action: "delete", outcome: "error" });
+  } finally {
+    deleting.value = false;
+  }
+}
+
+// Retire / unretire (Better Platform): makes the template inactive without deleting its
+// versions, or reverses that. The template stays open afterwards so the other action
+// stays reachable, even if the server stops listing retired templates.
+const canRetireTemplate = computed(() =>
+  supportsTemplateRetire(serverStore.activeServer?.server_type),
+);
+const retireAction = ref<"retire" | "unretire" | null>(null);
+const retiring = ref(false);
+const retireError = ref<string | null>(null);
+const retireNotice = ref<string | null>(null);
+
+function askRetireTemplate(action: "retire" | "unretire") {
+  retireError.value = null;
+  retireAction.value = action;
+}
+
+async function confirmRetireTemplate() {
+  const serverId = serverStore.activeServerId;
+  const templateId = selectedTemplateId.value;
+  const action = retireAction.value;
+  if (!serverId || !templateId || !action) return;
+  retiring.value = true;
+  retireError.value = null;
+  try {
+    if (action === "retire") await templateStore.retireTemplate(serverId, templateId);
+    else await templateStore.unretireTemplate(serverId, templateId);
+    void analytics.track("template_lifecycle_changed", { action, outcome: "success" });
+    retireAction.value = null;
+    retireNotice.value = `Template ${templateId} ${action}d.`;
+    await templateStore.fetchTemplates(serverId);
+  } catch (e) {
+    retireError.value = String(e);
+    void analytics.track("template_lifecycle_changed", { action, outcome: "error" });
+  } finally {
+    retiring.value = false;
+  }
+}
+
+watch(selectedTemplateId, () => {
+  retireNotice.value = null;
+});
+
+// A bound concept being described in the lightweight modal (null = closed).
+// Keeps the user on the template instead of switching to the Terminology tab.
+const describeTarget = ref<TermBinding | null>(null);
+
+function describeBinding(binding: TermBinding) {
+  describeTarget.value = binding;
+}
+
+function onOpenDescribeInBrowser() {
+  void analytics.track("terminology_template_link_followed");
+  describeTarget.value = null;
+}
+
+// Switching templates (or servers) invalidates the open modal's context.
+watch([selectedTemplateId, () => serverStore.activeServerId], () => {
+  describeTarget.value = null;
+});
 
 function clearTemplateDetail() {
   templateStore.selectedWebTemplate = null;
@@ -95,7 +214,7 @@ async function loadTemplateDetail(serverId: string, templateId: string) {
     termBindings.value = bindings;
     resolvedBindingTerms.value = {};
     for (const binding of bindings) {
-      lookupCode(serverId, binding.terminology, binding.code).then((display) => {
+      void lookupCode(serverId, binding.terminology, binding.code).then((display) => {
         if (display && requestId === bindingsRequestId) {
           resolvedBindingTerms.value = {
             ...resolvedBindingTerms.value,
@@ -121,15 +240,26 @@ watch(
     // leaves that server's web template/OPT/bindings displayed (and, via
     // the download button, exportable) under the new server.
     if (selectedTemplateId.value) {
-      loadTemplateDetail(id, selectedTemplateId.value);
+      void loadTemplateDetail(id, selectedTemplateId.value);
     }
   },
   { immediate: true },
 );
 
+// An overwrite keeps the template ID, so reload the open template's details
+// (Web Template, OPT and term bindings) when the upload flow asks for it.
+watch(
+  () => templateStore.detailReloadToken,
+  () => {
+    if (selectedTemplateId.value && serverStore.activeServerId) {
+      void loadTemplateDetail(serverStore.activeServerId, selectedTemplateId.value);
+    }
+  },
+);
+
 watch(selectedTemplateId, (id) => {
   if (id && serverStore.activeServerId) {
-    loadTemplateDetail(serverStore.activeServerId, id);
+    void loadTemplateDetail(serverStore.activeServerId, id);
   } else {
     clearTemplateDetail();
   }
@@ -182,17 +312,29 @@ function compareTemplates(a: TemplateSummary, b: TemplateSummary): number {
 }
 
 const filteredTemplates = computed(() => {
+  const taggedIds = templateTags.matchingIds.value;
+  const tagged = taggedIds
+    ? templateStore.templates.filter((t) => taggedIds.has(t.template_id))
+    : templateStore.templates;
   const templates = templateFilterQuery.value
-    ? templateStore.templates.filter((t) =>
+    ? tagged.filter((t) =>
         t.template_id.toLowerCase().includes(templateFilterQuery.value.toLowerCase()),
       )
-    : templateStore.templates;
+    : tagged;
   return [...templates].sort(compareTemplates);
 });
 
+function clearTemplateFilters() {
+  templateFilterQuery.value = "";
+  templateTags.clearFilter();
+}
+
 const flatPaths = computed(() => {
   if (!templateStore.selectedWebTemplate) return [];
-  return extractFlatPaths(templateStore.selectedWebTemplate);
+  return extractFlatPaths(
+    templateStore.selectedWebTemplate,
+    flatPathStyle(serverStore.activeServer?.server_type),
+  );
 });
 
 // Web template tree nodes for display
@@ -231,7 +373,10 @@ function buildWtTree(node: Record<string, unknown>, parentPath = ""): WtNode {
 
 const wtTree = computed(() => {
   if (!templateStore.selectedWebTemplate) return null;
-  const tree = templateStore.selectedWebTemplate.tree as Record<string, unknown> | undefined;
+  // Better returns snake_case keys (`rm_type`, `aql_path`); normalize to the
+  // camelCase shape EHRBase uses so the type badges and paths render for both.
+  const normalized = normalizeWebTemplate(templateStore.selectedWebTemplate);
+  const tree = normalized.tree as Record<string, unknown> | undefined;
   return tree ? buildWtTree(tree) : null;
 });
 
@@ -273,7 +418,8 @@ function openPanelSearch() {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  if (!selectedTemplateId.value) return;
+  // The Example tab has no panel search: leave Ctrl/Cmd+F to the browser's own Find.
+  if (!selectedTemplateId.value || activeTab.value === "example") return;
 
   if ((e.ctrlKey || e.metaKey) && e.key === "f") {
     e.preventDefault();
@@ -405,6 +551,41 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
 });
+
+// Ctrl/Cmd+K quick actions that only apply while the Template Browser is open.
+usePaletteCommands(() => {
+  if (!selectedTemplateId.value) return [];
+  const tabs = [
+    { id: "tree", label: "Tree", keywords: ["structure", "nodes"] },
+    { id: "json", label: "Web Template JSON", keywords: ["web template", "raw"] },
+    { id: "opt", label: "OPT XML", keywords: ["operational template", "xml"] },
+    { id: "flat", label: "FLAT paths", keywords: ["paths", "key value"] },
+    { id: "example", label: "Example", keywords: ["sample", "flat"] },
+  ] as const;
+  // The OPT tab is disabled when the OPT failed to load; mirror that here.
+  const available = tabs.filter((tab) => tab.id !== "opt" || templateStore.selectedOpt);
+  const commands: PaletteCommand[] = available.map((tab) => ({
+    id: `template:tab-${tab.id}`,
+    label: `Template: Show ${tab.label}`,
+    keywords: ["view", "tab", "template", ...tab.keywords],
+    run: () => selectTab(tab.id),
+  }));
+  commands.push({
+    id: "template:compose",
+    label: "Template: Create composition from this template",
+    keywords: ["new", "compose", "form", "template"],
+    run: () => createComposition(selectedTemplateId.value!),
+  });
+  if (templateStore.selectedOpt) {
+    commands.push({
+      id: "template:download-opt",
+      label: "Template: Download OPT",
+      keywords: ["export", "save", "xml", "operational template"],
+      run: downloadOpt,
+    });
+  }
+  return commands;
+});
 </script>
 
 <template>
@@ -448,7 +629,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="btn btn-sm sort-dir-btn"
-          :title="
+          :data-tooltip="
             sortDir === 'asc'
               ? 'Ascending — click for descending'
               : 'Descending — click for ascending'
@@ -459,12 +640,30 @@ onUnmounted(() => {
         </button>
       </div>
 
+      <TemplateTagFilter
+        v-if="templateTags.supported.value"
+        :key="serverStore.activeServerId ?? ''"
+        :active="templateTags.matchingIds.value !== null"
+        :loading="templateTags.filtering.value"
+        :error="templateTags.filterError.value"
+        @apply="templateTags.applyFilter"
+        @clear="templateTags.clearFilter"
+      />
+      <EmptyState
+        v-if="templateTags.matchingIds.value && filteredTemplates.length === 0"
+        title="No templates match these filters"
+      >
+        <template #actions>
+          <button type="button" class="btn" @click="clearTemplateFilters">Clear filters</button>
+        </template>
+      </EmptyState>
+
       <div v-if="templateStore.loading && !selectedTemplateId" class="loading">Loading...</div>
       <DismissibleError v-else-if="templateStore.error" @dismiss="templateStore.error = null">
         {{ templateStore.error }}
       </DismissibleError>
       <div v-else>
-        <div class="template-list">
+        <div v-list-keyboard class="template-list">
           <div
             v-for="tmpl in filteredTemplates"
             :key="tmpl.template_id"
@@ -473,19 +672,20 @@ onUnmounted(() => {
           >
             <button
               type="button"
+              data-list-item
               @click="selectTemplate(tmpl.template_id)"
               class="template-content"
             >
               <div class="template-id">{{ tmpl.template_id }}</div>
               <div v-if="tmpl.concept" class="template-concept">{{ tmpl.concept }}</div>
               <div v-if="tmpl.created_timestamp" class="template-date">
-                {{ tmpl.created_timestamp }}
+                <ReadableTime :value="tmpl.created_timestamp" plain />
               </div>
             </button>
             <button
-              class="btn btn-sm btn-primary new-composition-btn"
+              class="btn btn-sm new-composition-btn"
               @click.stop="createComposition(tmpl.template_id)"
-              title="Create new composition"
+              data-tooltip="Create new composition"
             >
               <PlusIcon />
               New Composition
@@ -496,26 +696,39 @@ onUnmounted(() => {
         <!-- Inline drop zone for the empty-server case — with no templates
              to scroll past, this stays visible without needing the header
              button, which is the only entry point once the list fills up. -->
-        <div v-if="templateStore.templates.length === 0" class="empty-upload-state">
-          <p class="empty-upload-hint">No templates on this server yet.</p>
-          <TemplateUploadZone
-            :drag-over="inlineUpload.dragOver.value"
-            :uploading="inlineUpload.uploading.value"
-            :upload-status="inlineUpload.uploadStatus.value"
-            :upload-error="inlineUpload.uploadError.value"
-            @dragover="inlineUpload.dragOver.value = true"
-            @dragleave="inlineUpload.dragOver.value = false"
-            @drop="inlineUpload.handleDrop"
-            @choose-file="inlineUpload.handleFileSelect"
-          />
-        </div>
+        <EmptyState
+          v-if="templateStore.templates.length === 0 && serverStore.activeServerId"
+          title="No templates yet"
+          description="A template defines what a composition contains."
+        >
+          <template #extra>
+            <TemplateUploadZone
+              :drag-over="inlineUpload.dragOver.value"
+              :uploading="inlineUpload.uploading.value"
+              :upload-status="inlineUpload.uploadStatus.value"
+              :upload-error="inlineUpload.uploadError.value"
+              :can-overwrite="inlineUpload.pendingOverwrite.value !== null"
+              :overwrite-template-id="inlineUpload.pendingTemplateId.value"
+              :overwrite-server-name="inlineUpload.pendingServerName.value"
+              @overwrite="inlineUpload.confirmOverwrite"
+              @cancel-overwrite="inlineUpload.cancelOverwrite"
+              @dragover="inlineUpload.dragOver.value = true"
+              @dragleave="inlineUpload.dragOver.value = false"
+              @drop="inlineUpload.handleDrop"
+              @choose-file="inlineUpload.handleFileSelect"
+            />
+          </template>
+        </EmptyState>
       </div>
     </div>
 
     <!-- Right: Template detail -->
     <div
       class="panel-right"
-      :class="{ 'panel-right--bounded': activeTab === 'opt' || activeTab === 'json' }"
+      :class="{
+        'panel-right--bounded':
+          activeTab === 'opt' || activeTab === 'json' || activeTab === 'example',
+      }"
     >
       <template v-if="selectedTemplateId && templateStore.selectedWebTemplate">
         <div class="panel-header">
@@ -551,6 +764,13 @@ onUnmounted(() => {
               >
                 FLAT Paths
               </button>
+              <button
+                class="tab"
+                :class="{ active: activeTab === 'example' }"
+                @click="selectTab('example')"
+              >
+                Example
+              </button>
             </div>
             <button
               type="button"
@@ -584,33 +804,63 @@ onUnmounted(() => {
                 />
               </svg>
             </button>
+            <button
+              v-if="canRetireTemplate"
+              type="button"
+              class="btn btn-sm icon-btn"
+              data-tooltip="Retire template"
+              aria-label="Retire template"
+              @click="askRetireTemplate('retire')"
+            >
+              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M3.5 5.5h13v3h-13zM5 8.5V15a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8.5M8 11.5h4"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              v-if="canRetireTemplate"
+              type="button"
+              class="btn btn-sm icon-btn"
+              data-tooltip="Unretire template"
+              aria-label="Unretire template"
+              @click="askRetireTemplate('unretire')"
+            >
+              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M3.5 5.5h13v3h-13zM5 8.5V15a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8.5M10 14v-4m0 0-1.8 1.8M10 10l1.8 1.8"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <DeleteButton
+              v-if="canDeleteTemplate"
+              title="Delete template"
+              variant="bordered"
+              size="md"
+              @click="askDeleteTemplate"
+            />
           </div>
         </div>
 
+        <TemplateTags :tags="templateTags.tags.value" />
+
+        <output v-if="retireNotice" class="retire-notice">{{ retireNotice }}</output>
+
         <!-- Tree view -->
         <div v-if="activeTab === 'tree'" class="tree-view">
-          <OptMetadata v-if="templateStore.selectedOpt" :optXml="templateStore.selectedOpt" />
-
-          <div class="info-banner">
-            <svg
-              class="info-icon"
-              width="20"
-              height="20"
-              viewBox="0 0 20 20"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" />
-              <path d="M10 10V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-              <circle cx="10" cy="7" r="0.75" fill="currentColor" />
-            </svg>
-            <div class="info-content">
-              <strong>About OPT Tree View:</strong> This view shows the human-readable structure
-              derived from the Web Template. Cryptic archetype node IDs (e.g., <code>at0001</code>)
-              from the raw OPT XML are automatically resolved to their meaningful labels. For the
-              unresolved XML with archetype codes, see the <strong>OPT XML</strong> tab.
-            </div>
-          </div>
+          <OptMetadata
+            v-if="templateStore.selectedOpt"
+            :optXml="templateStore.selectedOpt"
+            :templateId="selectedTemplateId"
+          />
 
           <!-- Term Bindings -->
           <div v-if="termBindings.length > 0" class="term-bindings-section">
@@ -620,7 +870,8 @@ onUnmounted(() => {
                 class="help-toggle"
                 :class="{ active: showBoundConceptsHelp }"
                 @click="showBoundConceptsHelp = !showBoundConceptsHelp"
-                title="What are bound concepts?"
+                aria-label="What are bound concepts?"
+                data-tooltip="What are bound concepts?"
               >
                 ?
               </button>
@@ -644,21 +895,14 @@ onUnmounted(() => {
                   {{ resolvedBindingTerms[`${binding.terminology}|${binding.code}`] }}
                 </span>
                 <span v-if="binding.node_id" class="term-node-id">({{ binding.node_id }})</span>
-                <router-link
+                <button
+                  type="button"
                   class="term-binding-describe"
-                  :to="{
-                    name: 'terminology',
-                    query: {
-                      system: binding.terminology,
-                      code: binding.code,
-                      fromTemplate: selectedTemplateId,
-                    },
-                  }"
-                  title="Open in Terminology Browser"
-                  @click="analytics.track('terminology_template_link_followed')"
+                  data-tooltip="Describe this code without leaving the template"
+                  @click="describeBinding(binding)"
                 >
                   Describe →
-                </router-link>
+                </button>
               </div>
             </div>
           </div>
@@ -677,6 +921,10 @@ onUnmounted(() => {
                  corner, which the metadata card and info banner above already
                  occupy. -->
             <div v-if="!showPanelSearch" class="panel-actions">
+              <InfoTip
+                label="About this tree"
+                text="Built from the Web Template, with archetype node IDs such as at0001 shown as their labels. The OPT XML tab shows the raw codes."
+              />
               <SearchButton title="Search tree (Ctrl+F)" @click="openPanelSearch" />
             </div>
             <WtTreeNodeFiltered
@@ -774,15 +1022,49 @@ onUnmounted(() => {
             No paths match '{{ panelSearchQuery }}'
           </div>
         </div>
+
+        <!-- Example composition -->
+        <TemplateExampleTab
+          v-if="activeTab === 'example' && serverStore.activeServerId"
+          :server-id="serverStore.activeServerId"
+          :server-type="serverStore.activeServer?.server_type"
+          :template-id="selectedTemplateId"
+        />
       </template>
 
-      <div v-else class="empty-state">
-        <h3>Select a template</h3>
-        <p>Click on a template to view its structure and FLAT paths.</p>
-      </div>
+      <NoServerState v-else-if="!serverStore.activeServerId" purpose="to see its templates." />
+      <EmptyState v-else-if="templateStore.templates.length > 0" quiet title="Select a template" />
     </div>
 
     <TemplateUploadModal :open="showUploadModal" @close="showUploadModal = false" />
+    <TerminologyDescribeModal
+      :open="describeTarget !== null"
+      :server-id="serverStore.activeServerId"
+      :system="describeTarget?.terminology ?? ''"
+      :code="describeTarget?.code ?? ''"
+      :from-template="selectedTemplateId"
+      @close="describeTarget = null"
+      @open-in-browser="onOpenDescribeInBrowser"
+    />
+    <TemplateRetireConfirmDialog
+      v-if="retireAction && selectedTemplateId"
+      :action="retireAction"
+      :template-id="selectedTemplateId"
+      :server-name="serverStore.activeServer?.name ?? null"
+      :error="retireError"
+      :busy="retiring"
+      @confirm="confirmRetireTemplate"
+      @cancel="retireAction = null"
+    />
+    <TemplateDeleteConfirmDialog
+      v-if="showDeleteConfirm && selectedTemplateId"
+      :template-id="selectedTemplateId"
+      :server-name="serverStore.activeServer?.name ?? null"
+      :error="deleteError"
+      :busy="deleting"
+      @confirm="confirmDeleteTemplate"
+      @cancel="showDeleteConfirm = false"
+    />
 
     <DownloadToast
       :toast="downloadToast"
@@ -864,8 +1146,10 @@ const WtTreeNode: ReturnType<typeof defineComponent> = defineComponent({
         headerChildren.push(h("span", { class: "toggle-spacer" }));
       }
 
-      headerChildren.push(h("span", { class: "wt-name" }, node.name || node.id));
-      headerChildren.push(h("span", { class: "badge rm-type" }, node.rmType));
+      headerChildren.push(
+        h("span", { class: "wt-name" }, node.name || node.id),
+        h("span", { class: "rm-type" }, node.rmType),
+      );
 
       // Terminology badge
       if (node.terminologyType) {
@@ -877,11 +1161,11 @@ const WtTreeNode: ReturnType<typeof defineComponent> = defineComponent({
                 class: "badge term-badge term-local",
                 title: "Local codes — values are defined within the archetype (select list)",
               },
-              "LOCAL",
+              "Local",
             ),
           );
         } else {
-          const label = node.terminologyType === "external" ? "EXTERNAL" : node.terminologyType;
+          const label = node.terminologyType === "external" ? "External" : node.terminologyType;
           const tooltip =
             node.terminologyType === "external"
               ? "External terminology — values must be looked up from an external code system"
@@ -985,8 +1269,8 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
           { class: ["wt-name", node.isAncestor && "ancestor"] },
           highlightMatch(node.name || node.id, props.searchQuery),
         ),
+        h("span", { class: "rm-type" }, node.rmType),
       );
-      headerChildren.push(h("span", { class: "badge rm-type" }, node.rmType));
 
       // Terminology badge
       if (node.terminologyType) {
@@ -998,11 +1282,11 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
                 class: "badge term-badge term-local",
                 title: "Local codes — values are defined within the archetype (select list)",
               },
-              "LOCAL",
+              "Local",
             ),
           );
         } else {
-          const label = node.terminologyType === "external" ? "EXTERNAL" : node.terminologyType;
+          const label = node.terminologyType === "external" ? "External" : node.terminologyType;
           const tooltip =
             node.terminologyType === "external"
               ? "External terminology — values must be looked up from an external code system"
@@ -1070,8 +1354,8 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 }
 
 .panel-left {
-  width: 350px;
-  min-width: 350px;
+  width: clamp(310px, 28vw, 350px);
+  min-width: clamp(310px, 28vw, 350px);
   border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
@@ -1113,7 +1397,13 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   z-index: 1;
 }
 .panel-right .panel-header {
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 16px 0;
+}
+.panel-right .panel-header h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .panel-header h2 {
   font-size: 16px;
@@ -1145,7 +1435,7 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 }
 .sort-select {
   font-size: 12px;
-  padding: 4px 8px;
+  padding: 4px 26px 4px 8px;
   width: auto;
 }
 .sort-dir-btn {
@@ -1157,6 +1447,8 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 }
 
 .template-item {
+  position: relative;
+  cursor: pointer;
   padding: 12px 16px;
   border-bottom: 1px solid var(--color-border);
   transition: background 0.15s;
@@ -1168,14 +1460,23 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   background: var(--color-surface);
 }
 .template-item.active {
-  background: var(--color-surface);
-  border-left: 3px solid var(--color-primary);
+  background: var(--color-surface-selected);
 }
 
 /* `.template-item` is a column flex container, so without this the button
    stretches to the full width of the list item instead of hugging its label. */
 .new-composition-btn {
   align-self: flex-start;
+  position: relative;
+  z-index: 1;
+}
+
+/* Stretches the select button's hit area over the whole item, including the
+   space around "New Composition", which stays clickable above it. */
+.template-content::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 .template-content {
@@ -1219,19 +1520,11 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   font-family: var(--font-mono);
 }
 
-.empty-upload-state {
-  padding: 0 16px 16px;
-}
-
-.empty-upload-hint {
-  margin: 16px 0 12px;
-  font-size: 13px;
-  color: var(--color-text-muted);
-  text-align: center;
-}
-
 .panel-header-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
   align-items: center;
   gap: 8px;
 }
@@ -1247,20 +1540,22 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 
 .tab-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--color-border);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   overflow: hidden;
 }
 .tab {
+  flex: 1 0 auto;
+  white-space: nowrap;
   padding: 4px 12px;
   background: var(--color-surface);
   color: var(--color-text-secondary);
   border: none;
   font-size: 12px;
   cursor: pointer;
-}
-.tab:not(:last-child) {
-  border-right: 1px solid var(--color-border);
 }
 .tab.active {
   background: var(--color-primary-dim);
@@ -1277,44 +1572,6 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 
 .wt-tree {
   position: relative;
-}
-
-.info-banner {
-  display: flex;
-  gap: 12px;
-  padding: 12px 16px;
-  margin-bottom: 20px;
-  background: rgba(100, 149, 237, 0.08);
-  border: 1px solid rgba(100, 149, 237, 0.2);
-  border-left: 3px solid rgba(100, 149, 237, 0.6);
-  border-radius: var(--radius);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.info-icon {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  color: rgba(100, 149, 237, 0.8);
-}
-
-.info-content {
-  color: var(--color-text-secondary);
-}
-
-.info-content strong {
-  color: var(--color-text);
-  font-weight: 600;
-}
-
-.info-content code {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 2px 4px;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 3px;
-  color: rgba(100, 255, 218, 0.9);
 }
 
 :deep(.wt-node-header) {
@@ -1348,6 +1605,7 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   font-weight: 500;
 }
 :deep(.rm-type) {
+  color: var(--color-text-muted);
   font-size: 10px;
 }
 :deep(.aql-path) {
@@ -1362,43 +1620,10 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   white-space: nowrap;
 }
 
-/* The copy button now sits at the row's right edge (the path fills the row).
-   Its tooltip is centered under the button by default and, although hidden,
-   still counts as scrollable overflow — which stretched the panel sideways.
-   Anchor it to the button's right edge so it grows inward instead. */
-:deep(.wt-node-header .copy-tooltip) {
-  left: auto;
-  right: 0;
-  transform: translateY(-2px);
-}
-:deep(.wt-node-header .copy-icon-wrap:hover .copy-tooltip),
-:deep(.wt-node-header .copy-icon-wrap:focus-within .copy-tooltip),
-:deep(.wt-node-header .copy-tooltip.show) {
-  transform: translateY(0);
-}
-
-/* Same for the [data-tooltip] chips on the buttons hugging the panel's right
-   edge (floating search button, header download button): centered under the
-   button they'd poke out of the panel. */
-.panel-header [data-tooltip]::after,
-:deep(.panel-actions [data-tooltip]::after) {
-  left: auto;
-  right: 0;
-  transform: translateY(-2px);
-}
-.panel-header [data-tooltip]:hover::after,
-.panel-header [data-tooltip]:focus-visible::after,
-:deep(.panel-actions [data-tooltip]:hover::after),
-:deep(.panel-actions [data-tooltip]:focus-visible::after) {
-  transform: translateY(0);
-}
-
 /* Terminology badges */
 :deep(.term-badge) {
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
 }
 
 :deep(.term-external) {
@@ -1460,7 +1685,6 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   padding: 10px 14px;
   background: rgba(100, 149, 237, 0.08);
   border: 1px solid rgba(100, 149, 237, 0.2);
-  border-left: 3px solid rgba(100, 149, 237, 0.6);
   border-radius: var(--radius);
   font-size: 12px;
   line-height: 1.5;
@@ -1511,10 +1735,15 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 
 .term-binding-describe {
   margin-left: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
   font-size: 11px;
   color: var(--color-primary);
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 }
 .term-binding-describe:hover {
   text-decoration: underline;
@@ -1628,5 +1857,10 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   padding: 48px 24px;
   color: var(--color-text-muted);
   font-size: 14px;
+}
+.retire-notice {
+  display: block;
+  margin: 8px 0 0;
+  color: var(--color-text-secondary);
 }
 </style>

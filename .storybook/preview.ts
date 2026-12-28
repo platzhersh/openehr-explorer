@@ -2,6 +2,7 @@ import type { Preview } from "@storybook/vue3-vite";
 import { setup } from "@storybook/vue3";
 import { createMemoryHistory, createRouter } from "vue-router";
 import "./preview.css";
+import AppTooltip from "../src/components/AppTooltip.vue";
 // The real production override file (see medblocks-overrides.stories.ts) —
 // not a Storybook-only copy, so it can't drift from what the app ships.
 import "../src/styles/medblocks-overrides.css";
@@ -20,6 +21,7 @@ const router = createRouter({
     { path: "/dashboard", name: "dashboard", component: { template: "<div />" } },
     { path: "/ehrs", name: "ehrs", component: { template: "<div />" } },
     { path: "/templates", name: "templates", component: { template: "<div />" } },
+    { path: "/terminology", name: "terminology", component: { template: "<div />" } },
     { path: "/aql", name: "aql", component: { template: "<div />" } },
     { path: "/servers", name: "servers", component: { template: "<div />" } },
     { path: "/settings", name: "settings", component: { template: "<div />" } },
@@ -31,6 +33,13 @@ setup((app) => {
 });
 
 const preview: Preview = {
+  // The app mounts one <AppTooltip> in App.vue; stories need it too for `data-tooltip` to show.
+  decorators: [
+    (story) => ({
+      components: { story, AppTooltip },
+      template: "<story /><AppTooltip />",
+    }),
+  ],
   parameters: {
     backgrounds: {
       default: "app",

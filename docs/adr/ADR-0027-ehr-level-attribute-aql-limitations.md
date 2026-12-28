@@ -5,6 +5,8 @@
 **Deciders:** Development Team
 **Related:** ADR-0010 (AQL-Based Listing for EHR and Composition Browsing), PRD-0013 (AQL-Backed EHR Search), Linear OEH-56
 
+> **Amendment (2026-12-27):** limitation 3 below was a wrong diagnosis. AQL's `LIKE` wildcards are `*` and `?`, so `LIKE '<prefix>%'` matched nothing; `LIKE '<prefix>*'` works on EHRBase. `search_ehrs` now uses it and the client-side scan (`scan_for_ehr_id_prefix`) is removed. Limitations 1 and 2 were errors reported by the server and are unaffected. Before concluding that a CDR silently ignores a predicate, check its syntax against the AQL specification.
+
 ## Context
 
 ADR-0010 established AQL as the universal, CDR-agnostic way to list and query EHRs and compositions, in preference to REST list endpoints whose shape varies by CDR vendor. That decision assumed AQL's own documented capabilities — `SELECT`, `WHERE`, `ORDER BY`, `LIMIT`/`OFFSET` — would behave consistently across compliant CDRs. Building PRD-0013's EHR search feature against a real EHRBase instance disproved that assumption specifically for attributes read off the `EHR` root object itself (`e/ehr_id/value`, `e/time_created/value`, `e/system_id/value` — as opposed to attributes reached through a `CONTAINS`-ed archetype like `EHR_STATUS` or `COMPOSITION`), in three separate, independently-discovered ways:

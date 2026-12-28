@@ -23,10 +23,12 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
       <div class="footer-col">
         <nav class="footer-links" aria-label="Footer navigation">
           <a href={`${BASE}docs.html`}>Docs</a>
+          <a href={`${BASE}guides.html`}>Guides</a>
           <a href={`${BASE}compare.html`}>Compare</a>
           <a href={`${BASE}brand-kit.html`}>Brand Kit</a>
           <a href={`${BASE}privacy.html`}>Privacy</a>
           <a href="https://github.com/platzhersh/openehr-explorer" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://www.youtube.com/@openehr-explorer" target="_blank" rel="noopener noreferrer">YouTube</a>
           {
             mentions
               .filter((m) => m.url && m.footerLabel)
@@ -45,7 +47,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
       </div>
     </div>
     <div class="footer-bottom">
-      &copy; 2026 <a href="https://www.platzh1rsch.ch/" target="_blank" rel="noopener noreferrer">platzh1rsch</a> &middot; Not affiliated with
+      &copy; 2026 Christian Glatthard &middot; <a href="https://www.platzh1rsch.ch/" target="_blank" rel="noopener noreferrer">platzh1rsch</a> &middot; Not affiliated with
       openEHR International
     </div>
   </div>

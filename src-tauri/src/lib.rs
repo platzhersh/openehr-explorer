@@ -2,17 +2,23 @@ mod commands;
 pub mod crash_report;
 pub mod credentials;
 pub mod inspector;
+pub mod paths;
 pub mod settings;
 
-use commands::{composition, contribution, dashboard, ehr, query, server, template, terminology};
+use commands::{
+    composition, contribution, dashboard, ehr, query, server, template, terminology, tx_registry,
+};
 #[cfg(not(target_os = "macos"))]
 use tauri::menu::HELP_SUBMENU_ID;
+use tauri::Manager;
 use tauri::{
     image::Image,
     menu::{AboutMetadata, AboutMetadataBuilder, Menu, MenuItem, MenuItemKind, PredefinedMenuItem},
     Emitter,
 };
 use tauri_plugin_aptabase::EventTracker;
+#[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
+use tauri_plugin_deep_link::DeepLinkExt;
 
 /// Display name shown in the native "About" dialog/panel, matching
 /// `productName` in `tauri.conf.json`.
@@ -131,6 +137,63 @@ fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+/// Extract the `ID` field from `os-release` content, lowercased and restricted
+/// to `[a-z0-9._-]` (max 32 chars) so only a generic distro identifier (e.g.
+/// `omarchy`, `ubuntu`) can ever be reported as an analytics prop.
+fn parse_os_release_id(content: &str) -> Option<String> {
+    let raw = content
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("ID="))?
+        .trim()
+        .trim_matches(|c| c == '"' || c == '\'')
+        .to_ascii_lowercase();
+    let ok = !raw.is_empty()
+        && raw.len() <= 32
+        && raw
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    ok.then_some(raw)
+}
+
+/// Linux distribution ID from `/etc/os-release` (`None` on other platforms).
+/// Aptabase's own OS column only knows a fixed distro list, so this lets
+/// `app_launched` report e.g. `omarchy` (see ADR-0018).
+#[tauri::command]
+fn get_linux_distro() -> Option<String> {
+    if !cfg!(target_os = "linux") {
+        return None;
+    }
+    let content = std::fs::read_to_string("/etc/os-release")
+        .or_else(|_| std::fs::read_to_string("/usr/lib/os-release"))
+        .ok()?;
+    parse_os_release_id(&content)
+}
+
+/// Whether `dpkg` is on `PATH` (an executable file in any `PATH` entry).
+fn dpkg_on_path(path: &std::ffi::OsStr) -> bool {
+    std::env::split_paths(path).any(|dir| dir.join("dpkg").is_file())
+}
+
+/// Decide if the in-app updater can install an update on this system.
+/// On Linux the updater's `.deb` flow shells out to `dpkg` (via pkexec), so a
+/// `.deb`-built binary on a non-Debian system (e.g. Omarchy/Arch via the AUR
+/// package) would fail. AppImages self-replace and never need dpkg.
+fn self_update_supported(is_linux: bool, is_appimage: bool, has_dpkg: bool) -> bool {
+    !is_linux || is_appimage || has_dpkg
+}
+
+/// Whether the in-app "Download & Install" can work here; when `false` the UI
+/// tells the user to update through their package manager instead.
+#[tauri::command]
+fn can_self_update() -> bool {
+    let has_dpkg = std::env::var_os("PATH").is_some_and(|p| dpkg_on_path(&p));
+    self_update_supported(
+        cfg!(target_os = "linux"),
+        std::env::var_os("APPIMAGE").is_some(),
+        has_dpkg,
+    )
+}
+
 /// Initialize and run the desktop app, migrating stored credentials and loading
 /// panic-reporting consent from settings. Flush pending analytics events on exit.
 /// The caller must enter a Tokio runtime for the Aptabase plugin's background work.
@@ -146,7 +209,23 @@ pub fn run() {
     // Seed the panic hook's consent mirror before any plugin can panic.
     crash_report::set_enabled(settings::load_settings().analytics_enabled);
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // Must be registered first. A second launch (e.g. the OS opening an
+    // `openehr-explorer://` link) hands its argv to the running instance, which
+    // the `deep-link` feature forwards to the deep-link plugin; all we do here
+    // is bring the existing window to the front.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }));
+
+    builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -164,13 +243,32 @@ pub fn run() {
                         .location()
                         .map(|l| crash_report::sanitize_location(l.file(), l.line()))
                         .unwrap_or_else(|| "unknown".to_string());
-                    let _ = client.track_event("panic", Some(serde_json::json!({ "location": location })));
+                    let _ = client
+                        .track_event("panic", Some(serde_json::json!({ "location": location })));
                 }))
                 .build(),
         )
         .manage(terminology::TerminologyCache::default())
         .setup(|app| {
             install_update_check_menu_item(app)?;
+
+            // After an in-app update the app is relaunched by the updater and
+            // the OS often leaves the new process behind other windows. Bring
+            // it to the front on every start.
+            #[cfg(desktop)]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+
+            // Installed bundles register the scheme at install time (see
+            // `plugins.deep-link` in tauri.conf.json); Linux AppImages and
+            // `tauri dev` builds have no installer, so register at runtime.
+            #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
+            if let Err(e) = app.deep_link().register_all() {
+                // Not fatal: the app works without the scheme registered.
+                eprintln!("could not register the openehr-explorer:// scheme: {e}");
+            }
 
             app.on_menu_event(|app_handle, event| {
                 if event.id() == CHECK_FOR_UPDATES_MENU_ID {
@@ -183,6 +281,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // App
             get_app_version,
+            get_linux_distro,
+            can_self_update,
             // Server
             server::list_server_profiles,
             server::save_server_profile,
@@ -191,6 +291,7 @@ pub fn run() {
             server::test_server_connection,
             server::test_unsaved_connection,
             server::get_server_version,
+            server::detect_server_type,
             server::get_credential_backend,
             // EHR
             ehr::list_ehrs,
@@ -215,9 +316,12 @@ pub fn run() {
             composition::get_composition_flat,
             composition::get_composition_versions,
             composition::get_composition_version_contribution,
+            composition::validate_composition,
             composition::create_composition,
             composition::update_composition,
             composition::delete_composition,
+            composition::get_composition_state,
+            composition::restore_composition,
             // Contribution
             contribution::get_contribution,
             // Dashboard
@@ -227,7 +331,13 @@ pub fn run() {
             template::get_web_template,
             template::get_template_opt,
             template::upload_template,
+            template::delete_template,
+            template::retire_template,
+            template::unretire_template,
+            template::parse_opt_template_id,
             template::get_template_example,
+            template::list_template_ids_by_tags,
+            template::get_template_tags,
             template::get_term_bindings,
             // AQL Query
             query::execute_aql,
@@ -248,11 +358,20 @@ pub fn run() {
             terminology::expand_valueset,
             terminology::validate_code,
             terminology::test_subsumption,
+            tx_registry::list_tx_servers,
+            tx_registry::test_tx_server,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit = event {
+                // Aptabase has no session-end API: session duration is the span
+                // between a session's first and last event. Emit `app_exited`
+                // (consent-gated, no props) so the last event marks the real
+                // quit time. Force-quits/crashes skip this; see ADR-0018.
+                if crash_report::is_enabled() {
+                    let _ = app_handle.track_event("app_exited", None);
+                }
                 // Flush any pending Aptabase events before shutdown so the
                 // final buffered payload is not lost. Safe no-op when the
                 // plugin was initialised without a key.
@@ -265,6 +384,14 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    #[test]
+    fn self_update_needs_dpkg_only_on_non_appimage_linux() {
+        assert!(self_update_supported(false, false, false)); // macOS/Windows
+        assert!(self_update_supported(true, true, false)); // AppImage
+        assert!(self_update_supported(true, false, true)); // Debian/Ubuntu
+        assert!(!self_update_supported(true, false, false)); // Arch/Omarchy .deb binary
+    }
+
     /// `about_metadata` decodes the bundled PNG into an `Image` at runtime
     /// (via the `image-png` feature); this guards against the icon file
     /// going missing or becoming unreadable without surfacing as a panic
@@ -274,5 +401,29 @@ mod tests {
         let metadata = about_metadata();
         assert!(metadata.icon.is_some());
         assert_eq!(metadata.name.as_deref(), Some(APP_NAME));
+    }
+}
+
+#[cfg(test)]
+mod os_release_tests {
+    use super::parse_os_release_id;
+
+    #[test]
+    fn parses_plain_and_quoted_id() {
+        assert_eq!(
+            parse_os_release_id("NAME=\"Omarchy\"\nID=omarchy\n"),
+            Some("omarchy".into())
+        );
+        assert_eq!(
+            parse_os_release_id("ID=\"Ubuntu\"\nID_LIKE=debian"),
+            Some("ubuntu".into())
+        );
+    }
+
+    #[test]
+    fn ignores_id_like_and_rejects_bad_values() {
+        assert_eq!(parse_os_release_id("ID_LIKE=arch\n"), None);
+        assert_eq!(parse_os_release_id("ID=\"a b\"\n"), None);
+        assert_eq!(parse_os_release_id("ID=\n"), None);
     }
 }

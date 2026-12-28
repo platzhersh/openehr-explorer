@@ -321,9 +321,15 @@
         version: 1,
         terminology_server_url: null,
         check_updates_on_startup: false,
+        send_user_agent: true,
         analytics_enabled: false,
         analytics_consent_asked: true,
       };
+    },
+    save_settings: function (args) {
+      // Echo back what the app saved (the real backend returns the persisted
+      // settings), so stores that reassign from the result keep a valid object.
+      return args.settings;
     },
     get_app_version: function () {
       // Set by the capture scripts from package.json (see

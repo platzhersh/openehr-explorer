@@ -58,14 +58,7 @@ struct QueryStore {
 }
 
 fn get_queries_path() -> PathBuf {
-    let config_dir = if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
-        PathBuf::from(dir)
-    } else if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home).join(".config")
-    } else {
-        PathBuf::from(".config")
-    };
-    let dir = config_dir.join("openehr-explorer");
+    let dir = crate::paths::config_dir();
     fs::create_dir_all(&dir).ok();
     dir.join("saved_queries.json")
 }

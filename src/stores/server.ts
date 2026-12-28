@@ -1,7 +1,16 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import { useSettingsStore } from "./settings";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import {
+  classifyConnectionError,
+  classifyCredentialBackend,
+  endpointCategory,
+  errorStatusClass,
+  isCredentialError,
+  majorMinor,
+} from "../lib/analyticsProps";
 
 /** Public profile returned from the backend — secrets are NOT included. */
 export interface ServerProfile {
@@ -23,9 +32,19 @@ export interface ServerProfile {
   api_path_prefix?: string | null;
   credential_backend: string;
   is_default: boolean;
+  /** Stored secret could not be read (e.g. keychain access denied); re-enter it or allow access. */
+  credentials_unavailable?: boolean;
 }
 
 /** Input profile sent to the backend during save — includes credential values. */
+/** Result of `detect_server_type` — see ADR-0036. */
+export interface DetectedServerType {
+  server_type: ServerProfileInput["server_type"];
+  confidence: "high" | "medium" | "low";
+  evidence: string;
+  version: string | null;
+}
+
 export interface ServerProfileInput {
   id: string;
   name: string;
@@ -55,6 +74,11 @@ export interface ServerVersionInfo {
   postgres_version: string | null;
 }
 
+/** Probe a server to identify its vendor (ADR-0036). Stateless, so it lives outside the store. */
+async function detectServerType(profile: ServerProfileInput): Promise<DetectedServerType> {
+  return await invoke<DetectedServerType>("detect_server_type", { profile });
+}
+
 export const useServerStore = defineStore("server", () => {
   const profiles = ref<ServerProfile[]>([]);
   const activeServerId = ref<string | null>(null);
@@ -65,8 +89,31 @@ export const useServerStore = defineStore("server", () => {
     () => profiles.value.find((p) => p.id === activeServerId.value) ?? null,
   );
 
+  // Lazy-imported (like useAnalytics below) to avoid a cycle with the settings
+  // store and analytics composable. Consent-gated, deduped, enums only.
+  async function reportFailure(
+    event: "credential_error",
+    props: Record<string, string>,
+  ): Promise<void> {
+    const mod = await import("../lib/failureReport");
+    mod.reportFailure(event, props);
+  }
+
+  /** Report (consent-gated, deduped) that a profile's stored secret could not be read. */
+  function reportUnreadableCredentials() {
+    const unreadable = profiles.value.find((p) => p.credentials_unavailable);
+    if (!unreadable) return;
+    void reportFailure("credential_error", {
+      operation: "read",
+      backend: classifyCredentialBackend(unreadable.credential_backend),
+    });
+  }
+
   async function loadProfiles() {
     profiles.value = await invoke<ServerProfile[]>("list_server_profiles");
+    // Before settings load, consent still holds its default (off) and the event
+    // would be dropped. App.vue calls `reportUnreadableCredentials` once they have.
+    if (useSettingsStore().loaded) reportUnreadableCredentials();
     if (profiles.value.length > 0 && !activeServerId.value) {
       const defaultProfile = profiles.value.find((p) => p.is_default);
       activeServerId.value = defaultProfile?.id ?? profiles.value[0].id;
@@ -74,7 +121,18 @@ export const useServerStore = defineStore("server", () => {
   }
 
   async function saveProfile(profile: ServerProfileInput) {
-    profiles.value = await invoke<ServerProfile[]>("save_server_profile", { profile });
+    try {
+      profiles.value = await invoke<ServerProfile[]>("save_server_profile", { profile });
+    } catch (e) {
+      if (isCredentialError(e)) {
+        const backend = await invoke<string>("get_credential_backend").catch(() => null);
+        void reportFailure("credential_error", {
+          operation: "store",
+          backend: classifyCredentialBackend(backend),
+        });
+      }
+      throw e;
+    }
     if (!activeServerId.value) {
       activeServerId.value = profile.id;
     }
@@ -87,26 +145,41 @@ export const useServerStore = defineStore("server", () => {
     }
   }
 
+  // Coarse analytics only — the CDR platform type and its major.minor version,
+  // never the URL, host, or credentials. Runs detached so the (extra) version
+  // request never delays the connection result. Lazy-imported to avoid a cycle
+  // between the server store and the analytics composable.
+  async function trackConnected(profile: ServerProfile) {
+    const version = await fetchServerVersion(profile.id);
+    const serverVersion = majorMinor(version?.ehrbase_version ?? version?.server_version);
+    const { useAnalytics } = await import("../composables/useAnalytics");
+    void useAnalytics().track("server_connected", {
+      server_type: profile.server_type,
+      auth_method: profile.auth_method.type,
+      ...(serverVersion ? { server_version: serverVersion } : {}),
+    });
+  }
+
   async function testConnection(profileId: string): Promise<string> {
+    const profile = profiles.value.find((p) => p.id === profileId);
     try {
       const result = await invoke<string>("test_server_connection", { profileId });
       connectionStatus.value[profileId] = "connected";
-      fetchServerVersion(profileId);
 
-      // Fire a coarse-grained analytics event recording only the CDR platform
-      // type — never the URL, host, or credentials. Lazy-imported to avoid a
-      // cycle between the server store and the analytics composable.
-      const profile = profiles.value.find((p) => p.id === profileId);
-      if (profile) {
-        const { useAnalytics } = await import("../composables/useAnalytics");
-        void useAnalytics().track("server_connected", {
-          server_type: profile.server_type,
-        });
-      }
+      if (profile) void trackConnected(profile);
+      else void fetchServerVersion(profileId);
 
       return result;
     } catch (e) {
       connectionStatus.value[profileId] = "error";
+      if (profile) {
+        const { useAnalytics } = await import("../composables/useAnalytics");
+        void useAnalytics().track("server_connection_failed", {
+          server_type: profile.server_type,
+          auth_method: profile.auth_method.type,
+          reason: classifyConnectionError(e),
+        });
+      }
       throw e;
     }
   }
@@ -141,7 +214,7 @@ export const useServerStore = defineStore("server", () => {
   // event to keep the sidebar connection indicator live: any successful
   // response marks its server "connected", any 4xx marks it "error", without
   // requiring every command to separately report connection health.
-  function updateConnectionFromRequest(url: string, status: number) {
+  function findProfileForUrl(url: string): ServerProfile | null {
     // Avoid a `+`-quantified regex here (flagged by static analysis as
     // superlinear-backtracking-prone) — a simple loop strips the same
     // trailing slashes in linear time.
@@ -162,6 +235,11 @@ export const useServerStore = defineStore("server", () => {
         matchedBaseLength = base.length;
       }
     }
+    return matched;
+  }
+
+  function updateConnectionFromRequest(url: string, status: number) {
+    const matched = findProfileForUrl(url);
     if (!matched) return;
 
     if (status >= 400 && status < 500) {
@@ -171,18 +249,53 @@ export const useServerStore = defineStore("server", () => {
     }
   }
 
+  // `api_error` (OEH-154): one event per distinct (server type, endpoint
+  // category, method, status class) per session, capped overall, so a failing
+  // CDR can't burn through the Aptabase quota. Carries only enum values.
+  const MAX_API_ERROR_EVENTS = 20;
+  const seenApiErrors = new Set<string>();
+
+  async function trackApiError(entry: {
+    url: string;
+    method?: string;
+    status: number;
+    state: string;
+  }) {
+    const statusClass = errorStatusClass(entry.state, entry.status);
+    if (!statusClass) return;
+    const profile = findProfileForUrl(entry.url);
+    if (!profile) return;
+    const category = endpointCategory(entry.url);
+    const method = (entry.method ?? "").toUpperCase();
+    const key = [profile.server_type, category, method, statusClass].join("|");
+    if (seenApiErrors.has(key) || seenApiErrors.size >= MAX_API_ERROR_EVENTS) return;
+    seenApiErrors.add(key);
+    const { useAnalytics } = await import("../composables/useAnalytics");
+    void useAnalytics().track("api_error", {
+      server_type: profile.server_type,
+      category,
+      method: ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"].includes(method) ? method : "OTHER",
+      status_class: statusClass,
+    });
+  }
+
   let unlistenRequests: UnlistenFn | null = null;
 
   async function startTrackingRequests() {
     if (unlistenRequests) return;
-    unlistenRequests = await listen<{ url: string; status: number; state: string }>(
-      "cdr-inspector-entry",
-      (event) => {
-        // In-flight and transport-failed entries carry no HTTP status.
-        if (event.payload.state !== "complete") return;
-        updateConnectionFromRequest(event.payload.url, event.payload.status);
-      },
-    );
+    unlistenRequests = await listen<{
+      url: string;
+      method?: string;
+      status: number;
+      state: string;
+    }>("cdr-inspector-entry", (event) => {
+      // Transport failures are errors for analytics, but carry no HTTP status.
+      if (event.payload.state === "failed") void trackApiError(event.payload);
+      // In-flight and transport-failed entries carry no HTTP status.
+      if (event.payload.state !== "complete") return;
+      updateConnectionFromRequest(event.payload.url, event.payload.status);
+      void trackApiError(event.payload);
+    });
   }
 
   function stopTrackingRequests() {
@@ -199,10 +312,12 @@ export const useServerStore = defineStore("server", () => {
     connectionStatus,
     versionInfo,
     loadProfiles,
+    reportUnreadableCredentials,
     saveProfile,
     deleteProfile,
     testConnection,
     testUnsavedConnection,
+    detectServerType,
     setActiveServer,
     setDefaultProfile,
     fetchServerVersion,

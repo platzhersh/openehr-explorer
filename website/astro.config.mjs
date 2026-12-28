@@ -1,5 +1,6 @@
 import { defineConfig } from "astro/config";
 import vue from "@astrojs/vue";
+import llmsFull from "./integrations/llms-full.mjs";
 
 // This site is published as a GitHub Pages site under the custom domain
 // https://openehr-explorer.dev, so it's served from the domain root (no
@@ -13,5 +14,11 @@ export default defineConfig({
   build: {
     format: "file",
   },
-  integrations: [vue()],
+  // Guide code blocks use the site's own CodeBlock styling, not a highlighter theme.
+  markdown: { syntaxHighlight: false },
+  integrations: [
+    // <ms-store-badge> is Microsoft's web component (loaded on demand in InstallTabs).
+    vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === "ms-store-badge" } } }),
+    llmsFull(),
+  ],
 });

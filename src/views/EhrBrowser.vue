@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoTip from "../components/InfoTip.vue";
 import { ref, watch, computed, onMounted, provide } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { invoke } from "@tauri-apps/api/core";
@@ -10,7 +11,7 @@ import {
   type EhrSearchCriteria,
   type EhrSortField,
 } from "../stores/ehr";
-import { useAnalytics } from "../composables/useAnalytics";
+import { useAnalytics, type AnalyticsProps } from "../composables/useAnalytics";
 import EhrCreateDialog from "../components/EhrCreateDialog.vue";
 import EhrFilterModal from "../components/EhrFilterModal.vue";
 import DirectoryTree from "../components/DirectoryTree.vue";
@@ -19,11 +20,23 @@ import TourReplayButton from "../components/TourReplayButton.vue";
 import FilterIcon from "../components/FilterIcon.vue";
 import PlusIcon from "../components/PlusIcon.vue";
 import DismissibleError from "../components/DismissibleError.vue";
+import EmptyState from "../components/EmptyState.vue";
+import NoServerState from "../components/NoServerState.vue";
+import FirstSteps from "../components/FirstSteps.vue";
+import TemplateUploadModal from "../components/TemplateUploadModal.vue";
+import { requestNewComposition } from "../composables/useNewComposition";
+import { useDashboardStore } from "../stores/dashboard";
 import JsonViewer from "../components/JsonViewer.vue";
+import SearchableJsonViewer from "../components/SearchableJsonViewer.vue";
 import CopyButton from "../components/CopyButton.vue";
 import EhrListItem from "../components/EhrListItem.vue";
 import { useEscapeKey } from "../composables/useEscapeKey";
 import RefreshButton from "../components/RefreshButton.vue";
+import TrashIcon from "../components/TrashIcon.vue";
+import PencilIcon from "../components/PencilIcon.vue";
+import ClockIcon from "../components/ClockIcon.vue";
+import { useFocusTrap } from "../composables/useFocusTrap";
+import { vListKeyboard } from "../directives/listKeyboard";
 import {
   addItem as addDirectoryItem,
   addSubfolder as addDirectorySubfolder,
@@ -36,6 +49,9 @@ import {
   toWireFolder,
   type EditableFolder,
 } from "../lib/directoryEdit";
+import ReadableTime from "../components/ReadableTime.vue";
+import { localDay, readableTimestamp } from "../lib/timestamps";
+import { itemStructureRows } from "../lib/item-structure";
 
 const route = useRoute();
 const router = useRouter();
@@ -49,6 +65,8 @@ onMounted(() => {
   void analytics.track("ehr_browsed");
 });
 
+const dashboardStore = useDashboardStore();
+const showUploadModal = ref(false);
 const searchQuery = ref("");
 const currentPage = ref(0);
 const showCreateDialog = ref(false);
@@ -56,6 +74,10 @@ const showDeleteDialog = ref(false);
 const deleteConfirmText = ref("");
 const deleting = ref(false);
 const deleteError = ref<string | null>(null);
+const otherDetailsRows = computed(() =>
+  itemStructureRows(ehrStore.selectedEhr?.ehr_status?.other_details),
+);
+
 const activeTab = ref<
   "detail" | "directory" | "status" | "compositions" | "json" | "contributions"
 >("detail");
@@ -221,7 +243,7 @@ function selectStatusHistoryTab() {
     !statusVersionsLoaded.value &&
     !statusVersionsLoading.value
   ) {
-    fetchStatusVersions();
+    void fetchStatusVersions();
   }
 }
 
@@ -579,7 +601,7 @@ function selectContributionsTab() {
     !contributionRowsLoaded.value &&
     !contributionRowsLoading.value
   ) {
-    loadContributions();
+    void loadContributions();
   }
 }
 
@@ -602,14 +624,14 @@ function viewContributionForRow(row: ContributionRow) {
   });
 }
 
-/** Rows bucketed by calendar day (UTC date portion of the ISO timestamp) for
+/** Rows bucketed by calendar day (in the viewer's time zone) for
  *  the lightweight activity chart — a simple count-per-day view of when
  *  contributions landed, not a replacement for the table above. */
 const activityByDay = computed(() => {
   const counts = new Map<string, number>();
   for (const row of contributionRows.value) {
     if (!row.time_committed) continue;
-    const day = row.time_committed.slice(0, 10);
+    const day = localDay(row.time_committed);
     counts.set(day, (counts.get(day) ?? 0) + 1);
   }
   const days = [...counts.entries()].sort(([a], [b]) => a.localeCompare(b));
@@ -652,10 +674,10 @@ function clearCompositionFilters() {
 }
 
 // Filtered compositions, grouped by template_id — the Compositions tab's
-// list. Date filtering compares just the YYYY-MM-DD portion of
+// list. Date filtering compares the local day of
 // time_committed against the (inclusive) from/to bounds, so a composition
 // committed at any time during the "to" day is still included.
-/** Whether `timeCommitted`'s date portion falls within the inclusive
+/** Whether `timeCommitted`'s local day falls within the inclusive
  *  [from, to] bound — either side empty means unbounded on that side. A
  *  composition with no time_committed can never match a non-empty range. */
 function compositionMatchesDateRange(
@@ -664,7 +686,7 @@ function compositionMatchesDateRange(
   to: string,
 ): boolean {
   if (!from && !to) return true;
-  const day = timeCommitted?.slice(0, 10);
+  const day = timeCommitted ? localDay(timeCommitted) : null;
   if (!day) return false;
   if (from && day < from) return false;
   return !(to && day > to);
@@ -742,10 +764,8 @@ watch(
     // The route's :ehrId doesn't change on a server switch, so without this
     // the DIRECTORY tab would keep showing data fetched from the
     // now-abandoned server for whatever EHR ID happens to still be selected.
-    // Fetched unconditionally (not gated to the Directory tab being active)
-    // so the Detail tab's "Directory items" stat card has a real count
-    // without requiring a visit to the Directory tab first — it's a single
-    // cheap GET, unlike the Contributions reconstruction below.
+    // Fetched even when the Directory tab isn't active — it's a single cheap
+    // GET, unlike the Contributions reconstruction below.
     ehrStore.clearDirectory();
     cancelEditDirectory();
     resetDirectoryHistoryUi();
@@ -763,7 +783,7 @@ watch(
     clearContributions();
     clearCompositionFilters();
     if (activeTab.value === "status" && ehrId.value && id) {
-      fetchStatusVersions();
+      void fetchStatusVersions();
     }
   },
   { immediate: true },
@@ -795,7 +815,7 @@ watch(ehrId, (id) => {
   clearContributions();
   clearCompositionFilters();
   if (activeTab.value === "status" && id && serverStore.activeServerId) {
-    fetchStatusVersions();
+    void fetchStatusVersions();
   }
 });
 
@@ -811,10 +831,60 @@ watch(
       !contributionRowsLoaded.value &&
       !contributionRowsLoading.value
     ) {
-      loadContributions();
+      void loadContributions();
     }
   },
 );
+
+// A server without a single EHR: the right pane then shows the first steps.
+const ehrListEmpty = computed(
+  () =>
+    !!serverStore.activeServerId &&
+    !ehrStore.searchActive &&
+    !ehrStore.loading &&
+    !ehrStore.error &&
+    currentPage.value === 0 &&
+    ehrStore.ehrs.length === 0,
+);
+
+function fetchFirstStepCounts() {
+  if (!serverStore.activeServerId) return;
+  dashboardStore.clear();
+  void dashboardStore.fetchCounts(serverStore.activeServerId);
+}
+
+watch(ehrListEmpty, (empty) => {
+  if (empty) fetchFirstStepCounts();
+});
+
+function closeUploadModal() {
+  showUploadModal.value = false;
+  fetchFirstStepCounts();
+}
+
+// The header's "New EHR" steps back while the view offers its own main action.
+const emptyStateHasAction = computed(() => {
+  if (!serverStore.activeServerId) return true;
+  const ehr = ehrStore.selectedEhr;
+  if (!ehr) return ehrListEmpty.value;
+  if (activeTab.value === "compositions") {
+    return ehr.compositions.length === 0 && ehr.is_modifiable !== false;
+  }
+  return (
+    activeTab.value === "directory" &&
+    !directoryEditMode.value &&
+    !previewLabel.value &&
+    !ehrStore.directoryLoading &&
+    !ehrStore.directoryError &&
+    !ehrStore.directory
+  );
+});
+
+function retryDirectory() {
+  if (serverStore.activeServerId && ehrId.value) {
+    void ehrStore.fetchDirectory(serverStore.activeServerId, ehrId.value);
+  }
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -1000,7 +1070,8 @@ interface FilterChip {
  *  of filterChips' many `if` branches to a flat structural cost instead of
  *  a nested one, which otherwise pushes its Cognitive Complexity over the
  *  usual gate (SonarCloud flagged this at 17 for the original version). */
-function yesNo(value: boolean): string {
+function yesNo(value: boolean | null | undefined): string {
+  if (value === null || value === undefined) return "unknown";
   return value ? "Yes" : "No";
 }
 
@@ -1062,6 +1133,21 @@ function clearSearch() {
     ehrStore.fetchEhrs(serverStore.activeServerId, currentPage.value);
   }
 }
+
+// Command palette hand-off (Ctrl/Cmd+K → "Search EHRs"): `?search=<term>` fills
+// the search box and runs it as if typed. The param is dropped once consumed so
+// a reload or a repeat of the same search starts clean.
+watch(
+  () => route.query.search,
+  (term) => {
+    if (typeof term !== "string") return;
+    const { search: _consumed, ...rest } = route.query;
+    void router.replace({ query: rest });
+    searchQuery.value = term;
+    executeSearch();
+  },
+  { immediate: true },
+);
 
 function hideHistoryDelayed() {
   setTimeout(() => (showHistory.value = false), 200);
@@ -1293,6 +1379,10 @@ async function saveDirectory() {
   // Which editor the user had open when saving — tells us whether the raw
   // JSON editor earns its place next to the tree editor.
   const editor = showJsonEditor.value ? "json" : "tree";
+  // Capture the server type now: the user may switch servers while the save is
+  // in flight, and the event must be attributed to the server that got the write.
+  const serverType = serverStore.activeServer?.server_type;
+  const trackProps: AnalyticsProps = serverType ? { editor, server_type: serverType } : { editor };
   try {
     if (existingVersionUid) {
       await ehrStore.updateDirectory(
@@ -1301,10 +1391,10 @@ async function saveDirectory() {
         wireFolder,
         existingVersionUid,
       );
-      void analytics.track("directory_updated", { editor });
+      void analytics.track("directory_updated", trackProps);
     } else {
       await ehrStore.createDirectory(serverStore.activeServerId, ehrId.value, wireFolder);
-      void analytics.track("directory_created", { editor });
+      void analytics.track("directory_created", trackProps);
     }
     directoryEditMode.value = false;
     editableDirectory.value = null;
@@ -1343,9 +1433,11 @@ async function handleDeleteDirectory() {
 
   deletingDirectory.value = true;
   deleteDirectoryError.value = null;
+  // Capture now: the user may switch servers while the request is in flight.
+  const serverType = serverStore.activeServer?.server_type;
   try {
     await ehrStore.deleteDirectory(serverStore.activeServerId, ehrId.value, existingVersionUid);
-    void analytics.track("directory_deleted");
+    void analytics.track("directory_deleted", serverType ? { server_type: serverType } : undefined);
     showDeleteDirectoryDialog.value = false;
     backToCurrentDirectory();
     refreshDirectoryRevisionHistoryIfOpen();
@@ -1412,7 +1504,7 @@ function onToggleSortDir() {
 
 function handleEhrCreated(newEhrId: string) {
   showCreateDialog.value = false;
-  void analytics.track("ehr_created");
+  void analytics.track("ehr_created", { outcome: "success" });
   refresh();
   // Navigate to the new EHR
   router.push({ name: "ehr-detail", params: { ehrId: newEhrId } });
@@ -1428,11 +1520,16 @@ async function handleDeleteEhr() {
 
   deleting.value = true;
   deleteError.value = null;
+  // Capture now: the user may switch servers while the request is in flight.
+  const serverType = serverStore.activeServer?.server_type;
   try {
     await ehrStore.deleteEhr(serverStore.activeServerId, ehrId.value);
     showDeleteDialog.value = false;
     deleteConfirmText.value = "";
-    void analytics.track("ehr_deleted");
+    void analytics.track("ehr_deleted", {
+      outcome: "success",
+      ...(serverType ? { server_type: serverType } : {}),
+    });
     // Clear detail pane and navigate back to EHR list
     ehrStore.selectedEhr = null;
     router.push({ name: "ehrs" });
@@ -1440,6 +1537,10 @@ async function handleDeleteEhr() {
     refresh();
   } catch (e) {
     deleteError.value = String(e);
+    void analytics.track("ehr_deleted", {
+      outcome: "error",
+      ...(serverType ? { server_type: serverType } : {}),
+    });
   } finally {
     deleting.value = false;
   }
@@ -1474,65 +1575,10 @@ function lookupContribution() {
   });
 }
 
-// --- Detail-tab overview cards (OEH-47) ---
-// Dashboard-style stat cards, scoped to the selected EHR: Compositions,
-// Directory, Contributions — each a live count linking straight to that
-// tab, mirroring Dashboard.vue's .stat-grid/.stat-card pattern.
-//
-// Compositions and Directory counts are cheap (already-fetched composition
-// list; a single DIRECTORY GET, eagerly fetched by the watchers above) so
-// they're always live. Contributions is deliberately NOT eagerly computed
-// here — reconstructing it resolves a CONTRIBUTION per version across every
-// composition/EHR_STATUS/DIRECTORY revision, which is the kind of N+1 cost
-// that shouldn't fire just from opening the Detail tab. Its card shows a
-// real count once the Contributions tab has been visited (and caches it,
-// same as the tab itself), and just "—" before that.
-const statNumberFormatter = new Intl.NumberFormat();
-function formatStatCount(n: number | undefined): string {
-  return n === undefined ? "—" : statNumberFormatter.format(n);
-}
-
-/** Recursively counts DIRECTORY items (composition references) across every
- *  folder — the number shown on the "Directory" stat card. */
-function countDirectoryItems(folder: unknown): number {
-  if (!folder || typeof folder !== "object") return 0;
-  const f = folder as { items?: unknown[]; folders?: unknown[] };
-  const items = Array.isArray(f.items) ? f.items.length : 0;
-  const subfolders = Array.isArray(f.folders) ? f.folders : [];
-  return items + subfolders.reduce((sum: number, sub) => sum + countDirectoryItems(sub), 0);
-}
-
-const directoryItemCount = computed(() =>
-  ehrStore.directoryLoaded ? countDirectoryItems(ehrStore.directory) : undefined,
-);
-
-const contributionsCount = computed(() =>
-  contributionRowsLoaded.value ? contributionRows.value.length : undefined,
-);
-
-interface EhrStatCard {
-  label: string;
-  value: number | undefined;
-  onClick: () => void;
-}
-
-const ehrStatCards = computed<EhrStatCard[]>(() => [
-  {
-    label: "Compositions",
-    value: ehrStore.selectedEhr?.compositions.length,
-    onClick: () => selectTab("compositions"),
-  },
-  {
-    label: "Directory items",
-    value: directoryItemCount.value,
-    onClick: selectDirectoryTab,
-  },
-  {
-    label: "Contributions",
-    value: contributionsCount.value,
-    onClick: selectContributionsTab,
-  },
-]);
+const deleteEhrOverlayEl = ref<HTMLElement | null>(null);
+const deleteDirectoryOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(deleteEhrOverlayEl);
+useFocusTrap(deleteDirectoryOverlayEl);
 </script>
 
 <template>
@@ -1547,8 +1593,10 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           <TourReplayButton tour-id="ehrs" view-label="EHR Browser" />
           <button
             type="button"
-            class="btn btn-primary"
+            class="btn"
+            :class="{ 'btn-primary': !emptyStateHasAction }"
             data-tour="ehr-create"
+            :disabled="!serverStore.activeServerId"
             @click="showCreateDialog = true"
           >
             <PlusIcon />
@@ -1583,16 +1631,18 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
             type="button"
             class="clear-btn"
             @click="clearSearch"
-            title="Clear search"
+            aria-label="Clear search"
+            data-tooltip="Clear search"
           >
             &times;
           </button>
           <button
             type="button"
             class="filter-btn"
+            aria-label="Filters"
             data-tour="ehr-search-filters"
             @click="showFilterModal = true"
-            title="Build filters — includes a shortcut-syntax reference"
+            data-tooltip="Build filters — includes a shortcut-syntax reference"
           >
             <FilterIcon />
             <span v-if="filterChips.length" class="filter-count-badge">{{
@@ -1621,7 +1671,8 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
               type="button"
               class="chip-remove"
               @click="removeFilterChip(chip.key)"
-              :title="`Remove filter: ${chip.label}`"
+              :aria-label="`Remove filter: ${chip.label}`"
+              :data-tooltip="`Remove filter: ${chip.label}`"
             >
               &times;
             </button>
@@ -1662,21 +1713,19 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
       >
         {{ ehrStore.error }}
       </DismissibleError>
-      <div v-else-if="!serverStore.activeServerId" class="empty-state">
-        <h3>No server selected</h3>
-        <p>Configure a server in the Servers tab.</p>
-      </div>
+      <NoServerState v-else-if="!serverStore.activeServerId" purpose="to see its EHRs." />
 
       <!-- Search results -->
       <div v-else-if="ehrStore.searchActive">
-        <div
+        <EmptyState
           v-if="ehrStore.searchResults.length === 0 && !ehrStore.searchLoading"
-          class="empty-state"
+          title="No EHRs match your search"
         >
-          <h3>No EHRs match your search.</h3>
-          <p><a href="#" @click.prevent="clearSearch">Clear search</a></p>
-        </div>
-        <div v-else class="ehr-list">
+          <template #actions>
+            <button type="button" class="btn" @click="clearSearch">Clear search</button>
+          </template>
+        </EmptyState>
+        <div v-else v-list-keyboard class="ehr-list">
           <EhrListItem
             v-for="ehr in ehrStore.searchResults"
             :key="ehr.ehr_id"
@@ -1687,6 +1736,8 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
         </div>
       </div>
 
+      <EmptyState v-else-if="ehrListEmpty" quiet title="No EHRs yet" />
+
       <!-- Normal paginated list -->
       <div v-else>
         <div class="sort-bar">
@@ -1696,7 +1747,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
             class="input sort-select"
             :value="ehrStore.sortBy"
             :disabled="!ehrStore.sortApplied"
-            :title="!ehrStore.sortApplied ? sortUnsupportedTitle : undefined"
+            :data-tooltip="!ehrStore.sortApplied ? sortUnsupportedTitle : undefined"
             @change="onSortFieldChange(($event.target as HTMLSelectElement).value)"
           >
             <option v-for="opt in sortFieldOptions" :key="opt.value" :value="opt.value">
@@ -1707,7 +1758,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
             type="button"
             class="btn btn-sm sort-dir-btn"
             :disabled="!ehrStore.sortApplied"
-            :title="
+            :data-tooltip="
               !ehrStore.sortApplied
                 ? sortUnsupportedTitle
                 : ehrStore.sortDir === 'asc'
@@ -1724,7 +1775,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           Sorting isn't supported by this server — showing default order.
         </div>
 
-        <div class="ehr-list">
+        <div v-list-keyboard class="ehr-list">
           <EhrListItem
             v-for="ehr in ehrStore.ehrs"
             :key="ehr.ehr_id"
@@ -1748,7 +1799,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 
     <!-- Detail panel -->
     <div class="panel-right">
-      <template v-if="ehrStore.selectedEhr">
+      <template v-if="ehrId && ehrStore.selectedEhr">
         <div class="panel-header">
           <h2>EHR Detail</h2>
           <div class="header-actions">
@@ -1803,8 +1854,15 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 Contributions
               </button>
             </div>
-            <button type="button" class="btn btn-sm btn-danger" @click="openDeleteDialog">
-              Delete EHR
+            <button
+              type="button"
+              class="btn btn-sm btn-danger delete-ehr-btn"
+              data-tooltip="Delete EHR"
+              aria-label="Delete EHR"
+              @click="openDeleteDialog"
+            >
+              <TrashIcon />
+              <span class="delete-ehr-label">Delete EHR</span>
             </button>
           </div>
         </div>
@@ -1819,7 +1877,9 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           </div>
           <div class="detail-row" v-if="ehrStore.selectedEhr.time_created">
             <span class="detail-label">Created</span>
-            <span class="detail-value">{{ ehrStore.selectedEhr.time_created }}</span>
+            <span class="detail-value"
+              ><ReadableTime :value="ehrStore.selectedEhr.time_created"
+            /></span>
           </div>
           <div class="detail-row" v-if="ehrStore.selectedEhr.system_id">
             <span class="detail-label">System ID</span>
@@ -1827,11 +1887,11 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           </div>
           <div class="detail-row">
             <span class="detail-label">Modifiable</span>
-            <span class="detail-value">{{ ehrStore.selectedEhr.is_modifiable ?? "unknown" }}</span>
+            <span class="detail-value">{{ yesNo(ehrStore.selectedEhr.is_modifiable) }}</span>
           </div>
           <div class="detail-row">
             <span class="detail-label">Queryable</span>
-            <span class="detail-value">{{ ehrStore.selectedEhr.is_queryable ?? "unknown" }}</span>
+            <span class="detail-value">{{ yesNo(ehrStore.selectedEhr.is_queryable) }}</span>
           </div>
           <div class="detail-row" v-if="ehrStore.selectedEhr.subject_id">
             <span class="detail-label">Subject ID</span>
@@ -1841,24 +1901,28 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
             <span class="detail-label">Subject Namespace</span>
             <span class="detail-value">{{ ehrStore.selectedEhr.subject_namespace }}</span>
           </div>
-
-          <div class="stat-grid">
-            <button
-              v-for="card in ehrStatCards"
-              :key="card.label"
-              type="button"
-              class="stat-card"
-              @click="card.onClick"
+          <template v-if="otherDetailsRows.length">
+            <h3 class="section-title other-details-title">Other details</h3>
+            <div
+              v-for="(row, i) in otherDetailsRows"
+              :key="i"
+              class="detail-row"
+              :style="{ paddingLeft: `${row.depth * 16}px` }"
             >
-              <div class="stat-value">{{ formatStatCount(card.value) }}</div>
-              <div class="stat-label">{{ card.label }}</div>
-            </button>
-          </div>
+              <span class="detail-label">{{ row.label }}</span>
+              <span v-if="row.value !== null" class="detail-value">{{ row.value }}</span>
+            </div>
+          </template>
         </div>
 
         <!-- JSON View -->
         <div v-if="activeTab === 'json'" class="json-view">
-          <JsonViewer v-if="ehrStore.selectedEhr" :value="ehrStore.selectedEhr" />
+          <SearchableJsonViewer
+            v-if="ehrStore.selectedEhr"
+            :key="ehrStore.selectedEhr.ehr_id"
+            :value="ehrStore.selectedEhr"
+            analytics-view="ehr"
+          />
         </div>
 
         <!-- Directory View (OEH-27) -->
@@ -1919,10 +1983,8 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 class="btn btn-sm"
                 @click="startEditDirectory"
               >
+                <PencilIcon />
                 Edit Directory
-              </button>
-              <button v-else type="button" class="btn btn-sm" @click="startCreateDirectory">
-                Create Directory
               </button>
               <button
                 type="button"
@@ -1930,6 +1992,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 :class="{ active: showDirectoryHistoryPanel }"
                 @click="toggleDirectoryHistoryPanel"
               >
+                <ClockIcon />
                 Version history
               </button>
               <button
@@ -1938,6 +2001,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 :class="{ active: showDirectoryAtTimePanel }"
                 @click="toggleDirectoryAtTimePanel"
               >
+                <ClockIcon />
                 At time
               </button>
               <button
@@ -1946,6 +2010,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 class="btn btn-sm btn-danger"
                 @click="openDeleteDirectoryDialog"
               >
+                <TrashIcon />
                 Delete Directory
               </button>
             </div>
@@ -1958,9 +2023,11 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
               <div v-else-if="ehrStore.directoryRevisionHistoryError" class="error-msg">
                 {{ ehrStore.directoryRevisionHistoryError }}
               </div>
-              <div v-else-if="usableDirectoryRevisions.length === 0" class="empty-versions">
-                No version history available for this directory.
-              </div>
+              <EmptyState
+                v-else-if="usableDirectoryRevisions.length === 0"
+                quiet
+                title="This directory has no version history."
+              />
               <template v-else>
                 <div
                   v-for="rev in usableDirectoryRevisions"
@@ -1973,13 +2040,13 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                       <span v-if="directoryRevisionIsCurrent(rev)" class="badge badge-primary"
                         >current</span
                       >
-                      <span v-if="rev.commit_audit?.change_type" class="badge">{{
+                      <span v-if="rev.commit_audit?.change_type" class="change-type">{{
                         rev.commit_audit.change_type
                       }}</span>
                       <span v-if="rev.commit_audit?.committer_name">{{
                         rev.commit_audit.committer_name
                       }}</span>
-                      <span v-if="rev.time_committed">{{ rev.time_committed }}</span>
+                      <ReadableTime v-if="rev.time_committed" :value="rev.time_committed" />
                     </div>
                   </div>
                   <button type="button" class="btn btn-sm" @click="previewDirectoryRevision(rev)">
@@ -2020,9 +2087,12 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
               <div v-if="ehrStore.directoryVersionPreviewLoading" class="loading">
                 <span class="spinner"></span> Loading...
               </div>
-              <div v-else-if="ehrStore.directoryVersionPreviewError" class="empty-state">
-                <h3>Failed to load that version</h3>
-                <p class="error-detail">{{ ehrStore.directoryVersionPreviewError }}</p>
+              <div
+                v-else-if="ehrStore.directoryVersionPreviewError"
+                class="error-msg load-error"
+                role="alert"
+              >
+                Failed to load that version: {{ ehrStore.directoryVersionPreviewError }}
               </div>
               <template v-else-if="ehrStore.directoryVersionPreview">
                 <div class="directory-stats">
@@ -2036,22 +2106,20 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 <DirectoryTree
                   :folder="ehrStore.directoryVersionPreview"
                   :depth="0"
+                  :compositions="ehrStore.selectedEhr?.compositions"
                   @open-item="openCompositionRef"
                 />
               </template>
-              <div v-else class="empty-state">
-                <h3>No directory at that point</h3>
-                <p>There was no DIRECTORY set for this EHR at that time/version.</p>
-              </div>
+              <EmptyState v-else quiet title="This EHR had no directory at that point." />
             </template>
 
             <template v-else>
               <div v-if="ehrStore.directoryLoading" class="loading">
                 <span class="spinner"></span> Loading directory...
               </div>
-              <div v-else-if="ehrStore.directoryError" class="empty-state">
-                <h3>Failed to load directory</h3>
-                <p class="error-detail">{{ ehrStore.directoryError }}</p>
+              <div v-else-if="ehrStore.directoryError" class="error-msg load-error" role="alert">
+                <span>Failed to load directory: {{ ehrStore.directoryError }}</span>
+                <button type="button" class="btn btn-sm" @click="retryDirectory">Retry</button>
               </div>
               <template v-else-if="ehrStore.directory">
                 <div class="directory-stats">
@@ -2061,24 +2129,27 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 <DirectoryTree
                   :folder="ehrStore.directory"
                   :depth="0"
+                  :compositions="ehrStore.selectedEhr?.compositions"
                   @open-item="openCompositionRef"
                 />
               </template>
-              <div v-else class="empty-state">
-                <h3>No directory set</h3>
-                <p>This EHR doesn't have a DIRECTORY folder structure.</p>
-              </div>
+              <EmptyState
+                v-else
+                title="No directory yet"
+                description="A directory groups this EHR's compositions into folders."
+              >
+                <template #actions>
+                  <button type="button" class="btn btn-primary" @click="startCreateDirectory">
+                    Create directory
+                  </button>
+                </template>
+              </EmptyState>
             </template>
           </template>
         </div>
 
         <!-- Status History View (OEH-47) -->
         <div v-if="activeTab === 'status'" class="status-history-view">
-          <p class="contributions-hint">
-            EHR_STATUS is versioned the same way compositions are. Browse its revision history
-            below, or jump straight to the version in effect at a specific point in time.
-          </p>
-
           <div class="at-time-picker">
             <label for="status-at-time" class="visually-hidden">At a point in time</label>
             <input
@@ -2104,26 +2175,27 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           <div v-if="statusVersionsLoading" class="loading">
             <span class="spinner"></span> Loading status history...
           </div>
-          <div v-else-if="statusVersionsError" class="empty-state">
-            <h3>Failed to load status history</h3>
-            <p class="error-detail">{{ statusVersionsError }}</p>
+          <div v-else-if="statusVersionsError" class="error-msg load-error" role="alert">
+            <span>Failed to load status history: {{ statusVersionsError }}</span>
+            <button type="button" class="btn btn-sm" @click="fetchStatusVersions">Retry</button>
           </div>
-          <div v-else-if="statusVersions.length === 0" class="empty-state">
-            <h3>No version history available</h3>
-            <p>This server did not report a revision history for the EHR_STATUS.</p>
-          </div>
+          <EmptyState
+            v-else-if="statusVersions.length === 0"
+            quiet
+            title="This server reports no revision history for the EHR_STATUS."
+          />
           <div v-else class="version-list">
             <div v-for="v in statusVersions" :key="v.version_id" class="version-row">
               <div class="version-row-main">
                 <div class="version-row-id mono">{{ v.version_id }}</div>
                 <div class="version-row-meta">
-                  <span v-if="v.commit_audit?.change_type" class="badge">{{
+                  <span v-if="v.commit_audit?.change_type" class="change-type">{{
                     v.commit_audit.change_type
                   }}</span>
                   <span v-if="v.commit_audit?.committer_name">{{
                     v.commit_audit.committer_name
                   }}</span>
-                  <span v-if="v.time_committed">{{ v.time_committed }}</span>
+                  <ReadableTime v-if="v.time_committed" :value="v.time_committed" />
                 </div>
               </div>
               <div class="version-row-actions">
@@ -2152,8 +2224,8 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
             <div v-if="statusPreviewLoading" class="loading">
               <span class="spinner"></span> Loading version...
             </div>
-            <div v-else-if="statusPreviewError" class="empty-state">
-              <p class="error-detail">{{ statusPreviewError }}</p>
+            <div v-else-if="statusPreviewError" class="error-msg load-error" role="alert">
+              {{ statusPreviewError }}
             </div>
             <JsonViewer v-else-if="statusPreview" :value="statusPreview" />
           </div>
@@ -2161,19 +2233,12 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 
         <!-- Contributions View (OEH-28 / OEH-47) -->
         <div v-if="activeTab === 'contributions'" class="contributions-view">
-          <p class="contributions-hint">
-            Reconstructed by unioning the revision histories of every composition, EHR_STATUS, and
-            DIRECTORY under this EHR — openEHR has no single "list contributions for an EHR"
-            endpoint. A contribution whose component versions were all deleted or purged won't show
-            up here; look it up by UID below as a fallback.
-          </p>
-
           <div v-if="contributionRowsLoading" class="loading">
             <span class="spinner"></span> Loading contributions...
           </div>
-          <div v-else-if="contributionRowsError" class="empty-state">
-            <h3>Failed to load contributions</h3>
-            <p class="error-detail">{{ contributionRowsError }}</p>
+          <div v-else-if="contributionRowsError" class="error-msg load-error" role="alert">
+            <span>Failed to load contributions: {{ contributionRowsError }}</span>
+            <button type="button" class="btn btn-sm" @click="loadContributions">Retry</button>
           </div>
           <template v-else>
             <div v-if="contributionRowsPartialWarning" class="limit-banner">
@@ -2186,15 +2251,12 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                   :key="bucket.day"
                   type="button"
                   class="activity-bar"
-                  :aria-label="`${bucket.day}: ${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
+                  :aria-label="`${readableTimestamp(bucket.day)}: ${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
+                  :data-tooltip="`${bucket.count} commit${bucket.count === 1 ? '' : 's'}`"
+                  :data-tooltip-desc="readableTimestamp(bucket.day)"
+                  data-tooltip-placement="top"
                 >
                   <div class="activity-bar-fill" :style="{ height: bucket.pct + '%' }"></div>
-                  <div class="activity-bar-tooltip" role="tooltip">
-                    <span class="activity-bar-tooltip-value"
-                      >{{ bucket.count }} commit{{ bucket.count === 1 ? "" : "s" }}</span
-                    >
-                    <span class="activity-bar-tooltip-day">{{ bucket.day }}</span>
-                  </div>
                 </button>
               </div>
               <div class="version-list">
@@ -2208,7 +2270,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                       <span
                         v-for="comp in row.components"
                         :key="comp.version_id"
-                        class="badge badge-source"
+                        class="comp-source"
                       >
                         {{ comp.source
                         }}<template v-if="comp.sourceDetail"> — {{ comp.sourceDetail }}</template>
@@ -2218,9 +2280,9 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                       {{ row.contribution_uid ?? "Contribution not resolved" }}
                     </div>
                     <div class="version-row-meta">
-                      <span v-if="row.change_type" class="badge">{{ row.change_type }}</span>
+                      <span v-if="row.change_type" class="change-type">{{ row.change_type }}</span>
                       <span v-if="row.committer_name">{{ row.committer_name }}</span>
-                      <span v-if="row.time_committed">{{ row.time_committed }}</span>
+                      <ReadableTime v-if="row.time_committed" :value="row.time_committed" />
                     </div>
                   </div>
                   <button
@@ -2234,16 +2296,20 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
                 </div>
               </div>
             </template>
-            <div v-else class="empty-state">
-              <h3>No contributions found</h3>
-              <p>
-                No revision history was reported for this EHR's compositions, EHR_STATUS, or
-                DIRECTORY.
-              </p>
-            </div>
+            <EmptyState
+              v-else
+              quiet
+              title="No revision history was reported for this EHR's compositions, EHR_STATUS, or DIRECTORY."
+            />
           </template>
 
-          <h3 class="section-title contribution-lookup-title">Look up by UID</h3>
+          <div class="contribution-lookup-heading">
+            <h3 class="section-title contribution-lookup-title">Look up by UID</h3>
+            <InfoTip
+              label="Missing a contribution?"
+              text="openEHR can't list an EHR's contributions, so the list is rebuilt from revision histories. A contribution whose versions were all deleted or purged isn't listed. Look it up by UID."
+            />
+          </div>
           <div class="contribution-lookup">
             <label for="contribution-lookup-uid" class="visually-hidden">Contribution UID</label>
             <input
@@ -2267,7 +2333,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 
         <!-- Compositions View (OEH-47) -->
         <div v-if="activeTab === 'compositions'" class="compositions-tab-view">
-          <h3 class="section-title">
+          <h3 v-if="ehrStore.selectedEhr.compositions.length > 0" class="section-title">
             Compositions ({{
               compositionFiltersActive
                 ? `${filteredCompositionCount} of ${ehrStore.selectedEhr.compositions.length}`
@@ -2275,7 +2341,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
             }})
           </h3>
 
-          <div class="composition-filters">
+          <div v-if="ehrStore.selectedEhr.compositions.length > 0" class="composition-filters">
             <label for="comp-filter-template" class="visually-hidden">Template</label>
             <input
               id="comp-filter-template"
@@ -2296,15 +2362,19 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
               autocorrect="off"
               spellcheck="false"
             />
-            <label for="comp-filter-from" class="visually-hidden">From date</label>
-            <input
-              id="comp-filter-from"
-              type="date"
-              class="input"
-              v-model="compositionFilterFrom"
-            />
-            <label for="comp-filter-to" class="visually-hidden">To date</label>
-            <input id="comp-filter-to" type="date" class="input" v-model="compositionFilterTo" />
+            <label for="comp-filter-from" class="date-filter">
+              <span>From<span class="visually-hidden"> date</span></span>
+              <input
+                id="comp-filter-from"
+                type="date"
+                class="input"
+                v-model="compositionFilterFrom"
+              />
+            </label>
+            <label for="comp-filter-to" class="date-filter">
+              <span>To<span class="visually-hidden"> date</span></span>
+              <input id="comp-filter-to" type="date" class="input" v-model="compositionFilterTo" />
+            </label>
             <button
               type="button"
               class="btn btn-sm"
@@ -2333,27 +2403,58 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
               <div class="comp-name">{{ comp.name ?? comp.uid.substring(0, 8) }}</div>
               <div class="comp-meta">
                 <span v-if="comp.composer">{{ comp.composer }}</span>
-                <span v-if="comp.time_committed">{{ comp.time_committed }}</span>
+                <ReadableTime v-if="comp.time_committed" :value="comp.time_committed" />
               </div>
             </div>
           </div>
 
-          <div
-            v-if="Object.keys(compositionsByTemplate).length === 0 && !compositionFiltersActive"
-            class="empty-state"
+          <EmptyState
+            v-if="ehrStore.selectedEhr.compositions.length === 0"
+            title="No compositions yet"
+            :description="
+              ehrStore.selectedEhr.is_modifiable === false
+                ? 'This EHR is not modifiable.'
+                : 'Compositions are the clinical documents in this EHR.'
+            "
           >
-            <p>No compositions found for this EHR.</p>
-          </div>
-          <div v-else-if="Object.keys(compositionsByTemplate).length === 0" class="empty-state">
-            <p>No compositions match these filters.</p>
-          </div>
+            <template v-if="ehrStore.selectedEhr.is_modifiable !== false" #actions>
+              <button
+                type="button"
+                class="btn btn-primary"
+                @click="requestNewComposition(ehrStore.selectedEhr!.ehr_id)"
+              >
+                New composition
+              </button>
+            </template>
+          </EmptyState>
+          <EmptyState
+            v-else-if="Object.keys(compositionsByTemplate).length === 0"
+            title="No compositions match these filters"
+          >
+            <template #actions>
+              <button type="button" class="btn" @click="clearCompositionFilters">
+                Clear filters
+              </button>
+            </template>
+          </EmptyState>
         </div>
       </template>
 
-      <div v-else class="empty-state">
-        <h3>Select an EHR</h3>
-        <p>Click on an EHR from the list to view its details and compositions.</p>
+      <div v-else-if="ehrListEmpty" class="first-steps-pane">
+        <div v-if="dashboardStore.error" class="error-msg load-error" role="alert">
+          <span>Failed to load counts: {{ dashboardStore.error }}</span>
+          <button type="button" class="btn" @click="fetchFirstStepCounts">Retry</button>
+        </div>
+        <FirstSteps
+          v-else-if="dashboardStore.counts && !dashboardStore.loading"
+          :server-name="serverStore.activeServer?.name ?? ''"
+          :ehr-count="0"
+          :template-count="dashboardStore.counts.template_count"
+          @create-ehr="showCreateDialog = true"
+          @upload-template="showUploadModal = true"
+        />
       </div>
+      <EmptyState v-else-if="serverStore.activeServerId" quiet title="Select an EHR" />
     </div>
 
     <!-- EHR Create Dialog -->
@@ -2362,6 +2463,8 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
       @close="showCreateDialog = false"
       @created="handleEhrCreated"
     />
+
+    <TemplateUploadModal :open="showUploadModal" @close="closeUploadModal" />
 
     <!-- Filters Modal — structured filter builder, no syntax to remember -->
     <EhrFilterModal
@@ -2374,12 +2477,19 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
     <!-- EHR Delete Confirmation Dialog -->
     <div
       v-if="showDeleteDialog"
+      ref="deleteEhrOverlayEl"
       class="dialog-overlay"
-      @click="showDeleteDialog = false"
+      @click.self="showDeleteDialog = false"
       @keydown.esc.prevent="showDeleteDialog = false"
     >
-      <div class="dialog" @click.stop @keydown.esc.stop.prevent="showDeleteDialog = false">
-        <h3>Delete EHR</h3>
+      <div
+        class="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-ehr-title"
+        @keydown.esc.stop.prevent="showDeleteDialog = false"
+      >
+        <h3 id="delete-ehr-title">Delete EHR</h3>
         <p>
           This action cannot be undone. This will permanently delete the EHR and all its
           compositions.
@@ -2393,6 +2503,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           type="text"
           class="input"
           placeholder="Enter EHR ID to confirm"
+          aria-label="EHR ID to confirm deletion"
           :disabled="deleting"
         />
         <div v-if="deleteError" class="delete-error">
@@ -2407,6 +2518,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           <button
             type="button"
             class="btn btn-sm"
+            data-autofocus
             @click="showDeleteDialog = false"
             :disabled="deleting"
           >
@@ -2427,12 +2539,19 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
     <!-- Directory Delete Confirmation Dialog -->
     <div
       v-if="showDeleteDirectoryDialog"
+      ref="deleteDirectoryOverlayEl"
       class="dialog-overlay"
-      @click="showDeleteDirectoryDialog = false"
+      @click.self="showDeleteDirectoryDialog = false"
       @keydown.esc.prevent="showDeleteDirectoryDialog = false"
     >
-      <div class="dialog" @click.stop @keydown.esc.stop.prevent="showDeleteDirectoryDialog = false">
-        <h3>Delete Directory</h3>
+      <div
+        class="dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-directory-title"
+        @keydown.esc.stop.prevent="showDeleteDirectoryDialog = false"
+      >
+        <h3 id="delete-directory-title">Delete Directory</h3>
         <p>
           This removes the entire DIRECTORY folder structure for this EHR. This action cannot be
           undone. The compositions it references are not deleted.
@@ -2445,6 +2564,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
           <button
             type="button"
             class="btn btn-sm"
+            data-autofocus
             @click="showDeleteDirectoryDialog = false"
             :disabled="deletingDirectory"
           >
@@ -2471,8 +2591,8 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 }
 
 .panel-left {
-  width: 380px;
-  min-width: 380px;
+  width: clamp(360px, 30vw, 380px);
+  min-width: clamp(360px, 30vw, 380px);
   border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
@@ -2483,6 +2603,20 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   flex: 1;
   overflow-y: auto;
   padding: 0 24px 24px;
+  /* Lets the header's Delete EHR button collapse to its icon when the panel is narrow. */
+  container-type: inline-size;
+}
+
+.delete-ehr-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Keep the header on one line: icon only (the button keeps its title and aria-label). */
+@container (max-width: 760px) {
+  .delete-ehr-label {
+    display: none;
+  }
 }
 
 .panel-header {
@@ -2497,7 +2631,14 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   z-index: 1;
 }
 .panel-right .panel-header {
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 16px 0;
+}
+.panel-right .header-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
 }
 .panel-header h2 {
   font-size: 16px;
@@ -2512,11 +2653,16 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 
 .tab-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--color-border);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   overflow: hidden;
 }
 .tab {
+  flex: 1 0 auto;
+  white-space: nowrap;
   padding: 4px 12px;
   background: var(--color-surface);
   color: var(--color-text-secondary);
@@ -2525,12 +2671,33 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   cursor: pointer;
   transition: all 0.15s;
 }
-.tab:not(:last-child) {
-  border-right: 1px solid var(--color-border);
-}
 .tab.active {
   background: var(--color-primary-dim);
   color: #fff;
+}
+
+/* Tighter tabs keep the header on one line at the default window size. */
+@container (max-width: 640px) {
+  .tab {
+    padding: 4px 8px;
+  }
+}
+
+/* Narrower still: Delete stays beside the title and the tabs take their own row. */
+@container (max-width: 540px) {
+  .panel-right .header-actions {
+    display: contents;
+  }
+  .panel-right .delete-ehr-btn {
+    margin-left: auto;
+  }
+  .panel-right .tab-bar {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .tab {
+    padding: 4px 6px;
+  }
 }
 
 .json-view,
@@ -2603,7 +2770,6 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   resize: vertical;
 }
 .json-editor-textarea:focus {
-  outline: none;
   border-color: var(--color-primary-dim);
 }
 .json-editor-textarea.mono {
@@ -2618,12 +2784,6 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
-}
-
-.empty-versions {
-  font-size: 12px;
-  color: var(--color-text-muted);
-  font-style: italic;
 }
 
 /* .version-row / .version-row-main / .version-row-meta are shared with the
@@ -2708,7 +2868,9 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: all 0.15s;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
 }
 .filter-btn:hover {
   background: var(--color-border);
@@ -2860,29 +3022,21 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   flex: 1;
 }
 
-.empty-state {
+.first-steps-pane {
   flex: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 48px 24px;
-  color: var(--color-text-muted);
+  padding: 24px;
+  overflow: auto;
 }
-.empty-state h3 {
-  font-size: 14px;
-  font-weight: 500;
-  margin-bottom: 8px;
-}
-.empty-state p {
-  font-size: 13px;
-}
-.empty-state a {
-  color: var(--color-primary);
-  text-decoration: none;
-}
-.empty-state a:hover {
-  text-decoration: underline;
+.load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
 }
 
 .pagination {
@@ -2910,7 +3064,7 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 }
 .sort-select {
   font-size: 12px;
-  padding: 4px 8px;
+  padding: 4px 26px 4px 8px;
   width: auto;
 }
 .sort-dir-btn {
@@ -2921,43 +3075,8 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   margin-bottom: 24px;
 }
 
-/* Detail-tab overview cards (OEH-47) — same visual language as
-   Dashboard.vue's .stat-grid/.stat-card, but <button>s (they switch a local
-   activeTab, not a route) rather than router-links. */
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 12px;
-  margin-top: 20px;
-}
-.stat-card {
-  display: block;
-  width: 100%;
-  padding: 16px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.stat-card:hover {
-  border-color: var(--color-primary-dim);
-  background: var(--color-surface-hover);
-}
-.stat-value {
-  font-size: 26px;
-  font-weight: 700;
-  font-family: var(--font-mono);
-  color: var(--color-primary);
-  line-height: 1.2;
-}
-.stat-label {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
+.other-details-title {
+  margin-top: 24px;
 }
 
 .detail-row {
@@ -2967,6 +3086,9 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 }
 .detail-label {
   width: 120px;
+  flex-shrink: 0;
+  padding-right: 8px;
+  overflow-wrap: anywhere;
   font-size: 12px;
   font-weight: 600;
   color: var(--color-text-secondary);
@@ -2991,12 +3113,6 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 .contributions-view {
   margin-bottom: 24px;
 }
-.contributions-hint {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--color-text-secondary);
-  margin-bottom: 16px;
-}
 .contribution-lookup {
   display: flex;
   gap: 8px;
@@ -3005,10 +3121,16 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   flex: 1;
   font-family: var(--font-mono);
 }
-.contribution-lookup-title {
-  margin-top: 24px;
+.contribution-lookup-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 24px 0 12px;
   padding-top: 16px;
   border-top: 1px solid var(--color-border);
+}
+.contribution-lookup-title {
+  margin: 0;
 }
 
 /* Status history (OEH-47) */
@@ -3079,8 +3201,12 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
   font-size: 11px;
   font-weight: 600;
 }
-.badge-source {
-  background: var(--color-surface-hover, var(--color-border));
+.change-type {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.comp-source {
+  font-size: 12px;
   color: var(--color-text-secondary);
 }
 
@@ -3120,7 +3246,6 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 .activity-bar:hover,
 .activity-bar:focus-visible {
   background: var(--color-surface-hover);
-  outline: none;
 }
 .activity-bar-fill {
   width: 100%;
@@ -3135,66 +3260,6 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 .activity-bar:focus-visible .activity-bar-fill {
   background: var(--color-primary);
   box-shadow: 0 0 0 1px var(--color-primary-dim);
-}
-
-.activity-bar-tooltip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 6px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-bg);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
-  white-space: nowrap;
-  opacity: 0;
-  transform: translate(-50%, 4px);
-  transition:
-    opacity 0.12s ease,
-    transform 0.12s ease;
-  pointer-events: none;
-  z-index: 5;
-}
-/* Both pointer triangles share position/transform/border-style; only size,
-   vertical offset, and color actually differ between the border ring
-   (::after) and the fill on top of it (::before). */
-.activity-bar-tooltip::after,
-.activity-bar-tooltip::before {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  border-style: solid;
-  border-color: transparent;
-}
-.activity-bar-tooltip::after {
-  border-width: 5px;
-  border-top-color: var(--color-border);
-}
-.activity-bar-tooltip::before {
-  top: calc(100% - 1px);
-  border-width: 4px;
-  border-top-color: var(--color-bg);
-  z-index: 1;
-}
-.activity-bar:hover .activity-bar-tooltip,
-.activity-bar:focus-visible .activity-bar-tooltip {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-.activity-bar-tooltip-value {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text);
-}
-.activity-bar-tooltip-day {
-  font-size: 11px;
-  color: var(--color-text-muted);
 }
 
 /* Visually hidden but still reachable by screen readers — pairs the
@@ -3218,15 +3283,23 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 
 .composition-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 16px;
 }
-.composition-filters .input {
+.composition-filters > .input {
   flex: 1;
-  min-width: 0;
+  min-width: 80px;
 }
-.composition-filters input[type="date"] {
-  flex: 0 1 160px;
+.date-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.date-filter .input {
+  width: 132px;
 }
 
 .template-group {
@@ -3251,7 +3324,6 @@ const ehrStatCards = computed<EhrStatCard[]>(() => [
 }
 .composition-item:hover {
   background: var(--color-surface);
-  border-left-color: var(--color-primary);
 }
 
 .comp-name {

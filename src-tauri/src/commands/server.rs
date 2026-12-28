@@ -64,12 +64,35 @@ pub fn join_api_root(base_url: &str, prefix: Option<&str>) -> String {
     }
 }
 
+/// The server root that vendor-specific (non-openEHR) endpoints hang off, e.g. EHRbase's
+/// `/rest/admin` or Better's `/rest/v1`.
+///
+/// That is `base_url`, except when the profile sets an explicit empty prefix: then
+/// `base_url` is documented to be the openEHR API root itself, so the default openEHR
+/// path is stripped from it (if present). `None` and a custom prefix both leave
+/// `base_url` as the root, because the prefix is appended to it to reach the API root.
+pub fn join_server_root(base_url: &str, prefix: Option<&str>) -> String {
+    let base = base_url.trim_end_matches('/');
+    match prefix {
+        Some(p) if p.trim().trim_matches('/').is_empty() => base
+            .strip_suffix(DEFAULT_API_PATH_PREFIX)
+            .unwrap_or(base)
+            .to_string(),
+        _ => base.to_string(),
+    }
+}
+
 impl ServerProfile {
     /// The openEHR REST API root (e.g. `https://host/rest/openehr/v1`), with no
     /// trailing slash. Spec-defined resource paths (`/ehr`, `/query/aql`, …) are
     /// appended to this.
     pub fn api_root(&self) -> String {
         join_api_root(&self.base_url, self.api_path_prefix.as_deref())
+    }
+
+    /// The server root vendor-specific endpoints hang off (see `join_server_root`).
+    pub fn server_root(&self) -> String {
+        join_server_root(&self.base_url, self.api_path_prefix.as_deref())
     }
 }
 
@@ -117,6 +140,11 @@ pub struct ServerProfilePublic {
     pub credential_backend: String,
     #[serde(default)]
     pub is_default: bool,
+    /// True when the stored secret could not be read (keychain access denied,
+    /// cancelled or otherwise failing). The profile is still listed, with
+    /// `has_password`/`has_token` false, so the user can re-enter credentials.
+    #[serde(default)]
+    pub credentials_unavailable: bool,
 }
 
 /// Inbound profile from the frontend when saving (credentials included).
@@ -137,7 +165,7 @@ pub struct ServerProfileInput {
     pub api_path_prefix: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum ServerType {
     Ehrbase,
@@ -234,17 +262,7 @@ fn get_profiles_path() -> PathBuf {
 }
 
 pub fn get_config_dir() -> PathBuf {
-    dirs_config_dir().join("openehr-explorer")
-}
-
-fn dirs_config_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
-        PathBuf::from(dir)
-    } else if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home).join(".config")
-    } else {
-        PathBuf::from(".config")
-    }
+    crate::paths::config_dir()
 }
 
 // ---------------------------------------------------------------------------
@@ -293,12 +311,8 @@ fn store_auth_secrets(
         AuthMethod::Bearer { token } => {
             // Only update if a non-empty token was provided (empty = keep existing)
             if !token.is_empty() {
-                mgr.store_secret(
-                    profile_id,
-                    &format!("{prefix}token"),
-                    token.clone(),
-                    config_dir,
-                )?;
+                let token = normalize_bearer_token(token)?;
+                mgr.store_secret(profile_id, &format!("{prefix}token"), token, config_dir)?;
             }
             mgr.delete_secret(profile_id, &format!("{prefix}password"), config_dir)?;
         }
@@ -404,7 +418,11 @@ fn save_stored_profiles(profiles: &[StoredProfile]) -> Result<(), String> {
         profiles: profiles.to_vec(),
     };
     let data = serde_json::to_string_pretty(&store).map_err(|e| e.to_string())?;
-    fs::write(&path, &data).map_err(|e| e.to_string())?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("cannot create config dir {}: {e}", parent.display()))?;
+    }
+    fs::write(&path, &data).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
     harden_file_permissions(&path);
     Ok(())
 }
@@ -452,6 +470,37 @@ fn to_public_profile(profile: &ServerProfile, backend: &StorageBackend) -> Serve
         api_path_prefix: profile.api_path_prefix.clone(),
         credential_backend: backend_str.to_string(),
         is_default: profile.is_default,
+        credentials_unavailable: false,
+    }
+}
+
+/// An auth method with the secret left empty (what the UI shows when the
+/// secret could not be read).
+fn empty_auth(stored: &StoredAuthMethod) -> AuthMethod {
+    match stored {
+        StoredAuthMethod::None => AuthMethod::None,
+        StoredAuthMethod::Basic { username } => AuthMethod::Basic {
+            username: username.clone(),
+            password: String::new(),
+        },
+        StoredAuthMethod::Bearer => AuthMethod::Bearer {
+            token: String::new(),
+        },
+    }
+}
+
+/// A profile without secrets, used when its secrets are unreadable.
+fn profile_without_secrets(stored: &StoredProfile) -> ServerProfile {
+    ServerProfile {
+        id: stored.id.clone(),
+        name: stored.name.clone(),
+        base_url: stored.base_url.clone(),
+        server_type: stored.server_type.clone(),
+        auth_method: empty_auth(&stored.auth_method),
+        admin_auth_method: stored.admin_auth_method.as_ref().map(empty_auth),
+        terminology_url: stored.terminology_url.clone(),
+        api_path_prefix: stored.api_path_prefix.clone(),
+        is_default: stored.is_default,
     }
 }
 
@@ -535,6 +584,10 @@ fn has_plaintext_secret(val: &serde_json::Value, field: &str) -> bool {
 // HTTP client helpers
 // ---------------------------------------------------------------------------
 
+/// `User-Agent` sent on CDR requests, e.g. `openehr-explorer/0.4.2`, unless the
+/// user turned it off in the global settings (`send_user_agent`).
+const USER_AGENT: &str = concat!("openehr-explorer/", env!("CARGO_PKG_VERSION"));
+
 fn build_client(_profile: &ServerProfile) -> reqwest::Client {
     reqwest::Client::builder()
         .danger_accept_invalid_certs(false)
@@ -544,13 +597,45 @@ fn build_client(_profile: &ServerProfile) -> reqwest::Client {
         .unwrap_or_default()
 }
 
+/// Clean up a pasted bearer token and reject values that can never be a valid
+/// HTTP header value. Browser devtools truncate long headers with `…`, and
+/// users often copy the `Bearer ` prefix too; either breaks the request
+/// (servers answer with 400/500 "header value not allowed").
+fn normalize_bearer_token(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    let token = match trimmed.get(..7) {
+        Some(prefix) if prefix.eq_ignore_ascii_case("bearer ") => trimmed[7..].trim(),
+        _ => trimmed,
+    };
+    if token.contains('\u{2026}') || token.contains("...") {
+        return Err("The bearer token contains an ellipsis (… or ...): your browser's devtools truncated it. Copy the full value (e.g. right-click the header > Copy Value, or use the Network tab's \"Copy as cURL\").".to_string());
+    }
+    if token.chars().any(|c| !c.is_ascii_graphic()) {
+        return Err("The bearer token contains whitespace or non-ASCII characters and is not a valid token. Paste only the token itself.".to_string());
+    }
+    Ok(token.to_string())
+}
+
+/// Set the app `User-Agent` on the request itself (not as a client default) so
+/// the Request Inspector, which captures headers before sending, shows it.
+fn apply_user_agent(req: reqwest::RequestBuilder, enabled: bool) -> reqwest::RequestBuilder {
+    if enabled {
+        req.header(reqwest::header::USER_AGENT, USER_AGENT)
+    } else {
+        req
+    }
+}
+
 fn build_request(
     client: &reqwest::Client,
     method: reqwest::Method,
     url: &str,
     auth: &AuthMethod,
 ) -> reqwest::RequestBuilder {
-    let req = client.request(method, url);
+    let req = apply_user_agent(
+        client.request(method, url),
+        crate::settings::send_user_agent_enabled(),
+    );
     match auth {
         AuthMethod::None => req,
         AuthMethod::Basic { username, password } => req.basic_auth(username, Some(password)),
@@ -560,17 +645,52 @@ fn build_request(
 
 /// Resolve secrets for each stored profile and convert to the IPC-safe public
 /// representation. Shared by every command that returns the profile list.
+///
+/// Never fails because of a secret: a profile whose secrets can't be read is
+/// still listed, flagged `credentials_unavailable`. After the first failure
+/// the remaining profiles are flagged without further attempts, so a denied
+/// keychain prompt is not repeated once per profile.
 fn to_public_profiles(
     mgr: &CredentialManager,
     profiles: &[StoredProfile],
     config_dir: &std::path::Path,
-) -> Result<Vec<ServerProfilePublic>, String> {
-    let mut public = Vec::with_capacity(profiles.len());
-    for sp in profiles {
-        let resolved = load_resolved_profile(mgr, sp, config_dir)?;
-        public.push(to_public_profile(&resolved, mgr.backend()));
-    }
-    Ok(public)
+) -> Vec<ServerProfilePublic> {
+    let backend = mgr.backend();
+    public_profiles_tolerant(profiles, &backend, |sp| {
+        load_resolved_profile(mgr, sp, config_dir)
+    })
+}
+
+fn public_profiles_tolerant(
+    profiles: &[StoredProfile],
+    backend: &StorageBackend,
+    mut resolve: impl FnMut(&StoredProfile) -> Result<ServerProfile, String>,
+) -> Vec<ServerProfilePublic> {
+    let mut storage_failed = false;
+    profiles
+        .iter()
+        .map(|sp| {
+            let needs_secret = !matches!(sp.auth_method, StoredAuthMethod::None)
+                || matches!(
+                    sp.admin_auth_method,
+                    Some(StoredAuthMethod::Basic { .. } | StoredAuthMethod::Bearer)
+                );
+            let resolved = if storage_failed && needs_secret {
+                Err("skipped after earlier credential storage failure".to_string())
+            } else {
+                resolve(sp)
+            };
+            match resolved {
+                Ok(p) => to_public_profile(&p, backend),
+                Err(_) => {
+                    storage_failed = true;
+                    let mut public = to_public_profile(&profile_without_secrets(sp), backend);
+                    public.credentials_unavailable = true;
+                    public
+                }
+            }
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -582,7 +702,7 @@ pub async fn list_server_profiles() -> Result<Vec<ServerProfilePublic>, String> 
     let config_dir = get_config_dir();
     let mgr = cred_manager();
     let stored = load_stored_profiles();
-    to_public_profiles(mgr, &stored, &config_dir)
+    Ok(to_public_profiles(mgr, &stored, &config_dir))
 }
 
 #[tauri::command]
@@ -631,7 +751,7 @@ pub async fn save_server_profile(
     }
     save_stored_profiles(&profiles)?;
 
-    to_public_profiles(mgr, &profiles, &config_dir)
+    Ok(to_public_profiles(mgr, &profiles, &config_dir))
 }
 
 #[tauri::command]
@@ -646,7 +766,7 @@ pub async fn delete_server_profile(id: String) -> Result<Vec<ServerProfilePublic
     profiles.retain(|p| p.id != id);
     save_stored_profiles(&profiles)?;
 
-    to_public_profiles(mgr, &profiles, &config_dir)
+    Ok(to_public_profiles(mgr, &profiles, &config_dir))
 }
 
 #[tauri::command]
@@ -667,7 +787,7 @@ pub async fn set_default_server_profile(id: String) -> Result<Vec<ServerProfileP
     }
     save_stored_profiles(&profiles)?;
 
-    to_public_profiles(mgr, &profiles, &config_dir)
+    Ok(to_public_profiles(mgr, &profiles, &config_dir))
 }
 
 #[tauri::command]
@@ -707,6 +827,9 @@ pub async fn test_unsaved_connection(
     full.auth_method = keep_stored_secret(full.auth_method, |key| {
         mgr.load_secret(&profile_id, key, &config_dir)
     })?;
+    if let AuthMethod::Bearer { token } = &mut full.auth_method {
+        *token = normalize_bearer_token(token)?;
+    }
     let client = build_client(&full);
     let url = connection_test_url(&full);
 
@@ -816,10 +939,10 @@ fn parse_version_xml(xml_body: &str) -> Result<ServerVersionInfo, String> {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
-                current_tag = String::from_utf8_lossy(e.name().as_ref()).to_string();
+                current_tag = e.name().as_ref().to_string();
             }
             Ok(Event::Text(e)) => {
-                let text = e.decode().unwrap_or_default();
+                let text = e.xml10_content();
                 let text = unescape(&text).unwrap_or_default().into_owned();
                 match current_tag.as_str() {
                     "ehrbase_version" => {
@@ -874,12 +997,234 @@ fn parse_ferroehr_status_json(body: &str) -> Result<ServerVersionInfo, String> {
     Ok(info)
 }
 
+// ---------------------------------------------------------------------------
+// Server type auto-detection (see ADR-0036)
+// ---------------------------------------------------------------------------
+
+/// Result of probing a CDR to work out which vendor it is.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct DetectedServerType {
+    pub server_type: ServerType,
+    /// `"high"` (vendor-specific body), `"medium"` (indirect signal) or
+    /// `"low"` (an openEHR API answers, but no vendor fingerprint matched).
+    pub confidence: &'static str,
+    /// Human-readable explanation of the signal that decided the result.
+    pub evidence: String,
+    pub version: Option<String>,
+}
+
+/// `GET {server_root}/rest/status`: EHRBase answers XML with `<ehrbase_version>`,
+/// FerroEHR answers JSON with `server_version` + `openehr_rest_api_version`.
+fn classify_status_probe(status: u16, body: &str) -> Option<DetectedServerType> {
+    if !(200..300).contains(&status) {
+        return None;
+    }
+    if body.contains("<ehrbase_version>") {
+        return Some(DetectedServerType {
+            server_type: ServerType::Ehrbase,
+            confidence: "high",
+            evidence: "/rest/status reports <ehrbase_version>".to_string(),
+            version: parse_version_xml(body).ok().and_then(|v| v.ehrbase_version),
+        });
+    }
+    let json: serde_json::Value = serde_json::from_str(body).ok()?;
+    let obj = json.as_object()?;
+    if obj.contains_key("server_version") && obj.contains_key("openehr_rest_api_version") {
+        return Some(DetectedServerType {
+            server_type: ServerType::FerroEhr,
+            confidence: "high",
+            evidence: "/rest/status reports server_version and openehr_rest_api_version"
+                .to_string(),
+            version: obj
+                .get("server_version")
+                .and_then(|v| v.as_str())
+                .map(String::from),
+        });
+    }
+    None
+}
+
+/// `OPTIONS {server_root}/rest/v1`: Better Platform answers JSON with `solutionVersion`.
+fn classify_better_probe(status: u16, body: &str) -> Option<DetectedServerType> {
+    if !(200..300).contains(&status) {
+        return None;
+    }
+    let info = parse_version_json(body).ok()?;
+    let version = info.server_version?;
+    Some(DetectedServerType {
+        server_type: ServerType::BetterPlatform,
+        confidence: "high",
+        evidence: "/rest/v1 reports solutionVersion".to_string(),
+        version: Some(version),
+    })
+}
+
+/// An unauthenticated openEHR request that is redirected to a `/sign-in` page
+/// is how FerroEHR gates its API (its `/rest/status` can be gated the same way).
+fn classify_redirect_probe(status: u16, location: Option<&str>) -> Option<DetectedServerType> {
+    if (300..400).contains(&status) && location?.contains("/sign-in") {
+        return Some(DetectedServerType {
+            server_type: ServerType::FerroEhr,
+            confidence: "medium",
+            evidence: "unauthenticated API requests are redirected to /sign-in".to_string(),
+            version: None,
+        });
+    }
+    None
+}
+
+/// An openEHR endpoint that exists (even if it demands credentials) but matched
+/// no vendor fingerprint.
+fn classify_generic_probe(status: u16) -> Option<DetectedServerType> {
+    matches!(status, 200..=299 | 401 | 403).then(|| DetectedServerType {
+        server_type: ServerType::Generic,
+        confidence: "low",
+        evidence: format!("openEHR REST API answered (HTTP {status}) but no vendor matched"),
+        version: None,
+    })
+}
+
+#[tauri::command]
+pub async fn detect_server_type(
+    app: tauri::AppHandle,
+    profile: ServerProfileInput,
+) -> Result<DetectedServerType, String> {
+    let mut full = ServerProfile::from(profile);
+    let config_dir = get_config_dir();
+    let mgr = cred_manager();
+    let profile_id = full.id.clone();
+    full.auth_method = keep_stored_secret(full.auth_method, |key| {
+        mgr.load_secret(&profile_id, key, &config_dir)
+    })?;
+    if let AuthMethod::Bearer { token } = &mut full.auth_method {
+        *token = normalize_bearer_token(token)?;
+    }
+
+    // Redirects are signals here, not something to follow.
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(10))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .build()
+        .unwrap_or_default();
+    let root = full.server_root();
+
+    // 1. Vendor status endpoint, without credentials.
+    let url = format!("{root}/rest/status");
+    let status_probe = send_instrumented(
+        &app,
+        &client,
+        build_request(&client, reqwest::Method::GET, &url, &AuthMethod::None),
+    )
+    .await
+    .map_err(|e| format!("Could not reach the server: {e}"))?;
+    if let Some(found) = classify_status_probe(status_probe.status, &status_probe.body) {
+        return Ok(found);
+    }
+
+    // 2. Better Platform's version endpoint (needs credentials when it has any).
+    let url = format!("{root}/rest/v1");
+    if let Ok(resp) = send_instrumented(
+        &app,
+        &client,
+        build_request(&client, reqwest::Method::OPTIONS, &url, &full.auth_method),
+    )
+    .await
+    {
+        if let Some(found) = classify_better_probe(resp.status, &resp.body) {
+            return Ok(found);
+        }
+    }
+
+    // 3. The standard openEHR API, without credentials.
+    let url = format!("{}/definition/template/adl1.4", full.api_root());
+    let api_probe = send_instrumented(
+        &app,
+        &client,
+        build_request(&client, reqwest::Method::GET, &url, &AuthMethod::None),
+    )
+    .await
+    .map_err(|e| format!("Could not reach the openEHR API: {e}"))?;
+    let location = api_probe
+        .headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+        .map(|(_, v)| v.as_str());
+    classify_redirect_probe(api_probe.status, location)
+        .or_else(|| classify_generic_probe(api_probe.status))
+        .ok_or_else(|| {
+            format!(
+                "No openEHR API found at {} (HTTP {}). Check the Base URL and API Path Prefix.",
+                full.api_root(),
+                api_probe.status
+            )
+        })
+}
+
+// ---------------------------------------------------------------------------
+// Re-export helpers for other command modules
+// ---------------------------------------------------------------------------
+
+pub fn get_profile_by_id(id: &str) -> Result<ServerProfile, String> {
+    let config_dir = get_config_dir();
+    let mgr = cred_manager();
+    let stored = load_stored_profiles();
+    let sp = stored
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| format!("Server profile '{}' not found", id))?;
+    load_resolved_profile(mgr, &sp, &config_dir)
+}
+
+pub fn make_request(
+    client: &reqwest::Client,
+    method: reqwest::Method,
+    url: &str,
+    auth: &AuthMethod,
+) -> reqwest::RequestBuilder {
+    build_request(client, method, url, auth)
+}
+
+pub fn create_client(profile: &ServerProfile) -> reqwest::Client {
+    build_client(profile)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn apply_user_agent_respects_toggle() {
+        let client = reqwest::Client::new();
+        let on = super::apply_user_agent(client.get("http://localhost/"), true)
+            .build()
+            .unwrap();
+        assert_eq!(
+            on.headers().get(reqwest::header::USER_AGENT).unwrap(),
+            super::USER_AGENT
+        );
+        let off = super::apply_user_agent(client.get("http://localhost/"), false)
+            .build()
+            .unwrap();
+        assert!(off.headers().get(reqwest::header::USER_AGENT).is_none());
+    }
+
+    #[test]
+    fn normalize_bearer_token_cleans_and_rejects() {
+        use super::normalize_bearer_token;
+        assert_eq!(
+            normalize_bearer_token("  Bearer abc.def.ghi \n").unwrap(),
+            "abc.def.ghi"
+        );
+        assert_eq!(normalize_bearer_token("abc.def").unwrap(), "abc.def");
+        assert!(normalize_bearer_token("abc\u{2026}def").is_err());
+        assert!(normalize_bearer_token("abc...def").is_err());
+        assert!(normalize_bearer_token("abc def").is_err());
+        assert!(normalize_bearer_token("abc\u{00e9}").is_err());
+    }
+
     use super::{
-        connection_test_url, join_api_root, keep_stored_secret, normalize_api_path_prefix,
-        to_public_profile, AuthMethod, ServerProfile, ServerProfileInput, ServerType,
-        StoredProfile, DEFAULT_API_PATH_PREFIX,
+        connection_test_url, join_api_root, join_server_root, keep_stored_secret,
+        normalize_api_path_prefix, to_public_profile, AuthMethod, ServerProfile,
+        ServerProfileInput, ServerType, StoredProfile, DEFAULT_API_PATH_PREFIX,
     };
     use crate::credentials::StorageBackend;
 
@@ -1096,6 +1441,33 @@ mod tests {
     }
 
     #[test]
+    fn server_root_is_base_url_with_the_default_or_a_custom_prefix() {
+        // The prefix is appended to base_url to reach the API root, so base_url is the root.
+        assert_eq!(
+            join_server_root("https://cdr.example.com/ehrbase/", None),
+            "https://cdr.example.com/ehrbase"
+        );
+        assert_eq!(
+            join_server_root("https://cdr.example.com", Some("/openehr/v1")),
+            "https://cdr.example.com"
+        );
+    }
+
+    #[test]
+    fn server_root_strips_the_api_root_when_the_prefix_is_empty() {
+        // An empty prefix means base_url is itself the API root: vendor endpoints hang
+        // off the server root above it.
+        assert_eq!(
+            join_server_root("https://cdr.example.com/ehrbase/rest/openehr/v1/", Some("")),
+            "https://cdr.example.com/ehrbase"
+        );
+        assert_eq!(
+            join_server_root("https://cdr.example.com/ehrbase", Some("")),
+            "https://cdr.example.com/ehrbase"
+        );
+    }
+
+    #[test]
     fn normalize_prefix_cleans_user_input() {
         assert_eq!(normalize_api_path_prefix(None), None);
         // An explicit empty/"/" prefix means "base URL is the API root" and must
@@ -1116,6 +1488,34 @@ mod tests {
             normalize_api_path_prefix(Some("/".into())),
             Some(String::new())
         );
+    }
+
+    /// OEH-30: the standard openEHR resources (EHR, COMPOSITION, DIRECTORY, ...) sit
+    /// under the same default root for every vendor. Better's own `/rest/v1` is a
+    /// proprietary API reached through `server_root()`, not the openEHR root; a
+    /// different mount point is a per-profile `api_path_prefix`, not a `server_type`.
+    #[test]
+    fn standard_api_root_is_the_same_for_every_server_type() {
+        for server_type in [
+            ServerType::Ehrbase,
+            ServerType::BetterPlatform,
+            ServerType::FerroEhr,
+            ServerType::Generic,
+        ] {
+            let p = ServerProfile {
+                id: "p".into(),
+                name: "p".into(),
+                base_url: "https://cdr.example.com/".into(),
+                server_type,
+                auth_method: AuthMethod::None,
+                admin_auth_method: None,
+                terminology_url: None,
+                api_path_prefix: None,
+                is_default: false,
+            };
+            assert_eq!(p.api_root(), "https://cdr.example.com/rest/openehr/v1");
+            assert_eq!(p.server_root(), "https://cdr.example.com");
+        }
     }
 
     #[test]
@@ -1140,32 +1540,121 @@ mod tests {
     fn parse_ferroehr_status_json_rejects_invalid_json() {
         assert!(parse_ferroehr_status_json("not json").is_err());
     }
-}
 
-// ---------------------------------------------------------------------------
-// Re-export helpers for other command modules
-// ---------------------------------------------------------------------------
+    fn stored(id: &str, auth: StoredAuthMethod) -> StoredProfile {
+        StoredProfile {
+            id: id.to_string(),
+            name: id.to_string(),
+            base_url: "http://localhost".to_string(),
+            server_type: ServerType::Generic,
+            auth_method: auth,
+            admin_auth_method: None,
+            terminology_url: None,
+            api_path_prefix: None,
+            is_default: false,
+        }
+    }
 
-pub fn get_profile_by_id(id: &str) -> Result<ServerProfile, String> {
-    let config_dir = get_config_dir();
-    let mgr = cred_manager();
-    let stored = load_stored_profiles();
-    let sp = stored
-        .into_iter()
-        .find(|p| p.id == id)
-        .ok_or_else(|| format!("Server profile '{}' not found", id))?;
-    load_resolved_profile(mgr, &sp, &config_dir)
-}
+    #[test]
+    fn listing_survives_a_failing_secret_loader() {
+        let profiles = vec![
+            stored("open", StoredAuthMethod::None),
+            stored(
+                "a",
+                StoredAuthMethod::Basic {
+                    username: "u".into(),
+                },
+            ),
+            stored("b", StoredAuthMethod::Bearer),
+        ];
+        let mut attempted = Vec::new();
+        let out = public_profiles_tolerant(&profiles, &StorageBackend::OsKeychain, |sp| {
+            attempted.push(sp.id.clone());
+            if matches!(sp.auth_method, StoredAuthMethod::None) {
+                return Ok(profile_without_secrets(sp));
+            }
+            Err(format!("denied {}", sp.id))
+        });
+        assert_eq!(out.len(), 3);
+        // Every profile is still listed; those needing a secret are flagged.
+        assert!(!out[0].credentials_unavailable);
+        assert!(out[1].credentials_unavailable && out[2].credentials_unavailable);
+        // ...but after the first failure the keychain is not asked again for
+        // profiles that need a secret.
+        assert_eq!(attempted, vec!["open", "a"]);
+        match &out[1].auth_method {
+            AuthMethodPublic::Basic {
+                username,
+                has_password,
+            } => {
+                assert_eq!(username, "u");
+                assert!(!has_password);
+            }
+            _ => panic!("expected basic auth"),
+        }
+    }
 
-pub fn make_request(
-    client: &reqwest::Client,
-    method: reqwest::Method,
-    url: &str,
-    auth: &AuthMethod,
-) -> reqwest::RequestBuilder {
-    build_request(client, method, url, auth)
-}
+    #[test]
+    fn listing_flags_only_failing_profiles_when_loader_works() {
+        let profiles = vec![stored("a", StoredAuthMethod::Bearer)];
+        let out = public_profiles_tolerant(&profiles, &StorageBackend::EncryptedFile, |sp| {
+            Ok(profile_without_secrets(sp))
+        });
+        assert!(!out[0].credentials_unavailable);
+    }
 
-pub fn create_client(profile: &ServerProfile) -> reqwest::Client {
-    build_client(profile)
+    #[test]
+    fn detects_ehrbase_from_status_xml() {
+        let body =
+            "<?xml version='1.0'?><status><ehrbase_version>2.33.0</ehrbase_version></status>";
+        let d = classify_status_probe(200, body).unwrap();
+        assert_eq!(d.server_type, ServerType::Ehrbase);
+        assert_eq!(d.confidence, "high");
+        assert_eq!(d.version.as_deref(), Some("2.33.0"));
+    }
+
+    #[test]
+    fn detects_ferroehr_from_status_json() {
+        let body = r#"{"status":"ok","server_version":"0.4.1","openehr_rest_api_version":"1.0.3"}"#;
+        let d = classify_status_probe(200, body).unwrap();
+        assert_eq!(d.server_type, ServerType::FerroEhr);
+        assert_eq!(d.version.as_deref(), Some("0.4.1"));
+    }
+
+    #[test]
+    fn status_probe_ignores_errors_and_unknown_bodies() {
+        assert!(classify_status_probe(404, "{}").is_none());
+        assert!(classify_status_probe(200, r#"{"status":"UP"}"#).is_none());
+        assert!(classify_status_probe(200, "<html></html>").is_none());
+    }
+
+    #[test]
+    fn detects_better_from_solution_version() {
+        let d = classify_better_probe(200, r#"{"solutionVersion":"2024.1"}"#).unwrap();
+        assert_eq!(d.server_type, ServerType::BetterPlatform);
+        assert_eq!(d.version.as_deref(), Some("2024.1"));
+        assert!(classify_better_probe(401, r#"{"solutionVersion":"1"}"#).is_none());
+        assert!(classify_better_probe(200, "{}").is_none());
+    }
+
+    #[test]
+    fn sign_in_redirect_means_ferroehr_with_medium_confidence() {
+        let d = classify_redirect_probe(302, Some("/sign-in?next=%2Frest")).unwrap();
+        assert_eq!(d.server_type, ServerType::FerroEhr);
+        assert_eq!(d.confidence, "medium");
+        assert!(classify_redirect_probe(302, Some("/login")).is_none());
+        assert!(classify_redirect_probe(302, None).is_none());
+        assert!(classify_redirect_probe(200, Some("/sign-in")).is_none());
+    }
+
+    #[test]
+    fn generic_fallback_only_for_existing_api() {
+        for status in [200, 401, 403] {
+            let d = classify_generic_probe(status).unwrap();
+            assert_eq!(d.server_type, ServerType::Generic);
+            assert_eq!(d.confidence, "low");
+        }
+        assert!(classify_generic_probe(404).is_none());
+        assert!(classify_generic_probe(500).is_none());
+    }
 }

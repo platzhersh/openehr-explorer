@@ -1,28 +1,32 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { storeToRefs } from "pinia";
 import {
   useInspectorStore,
   extractPath,
-  generateCurl,
   formatTimestamp,
   entryStatusClass,
   entryStatusLabel,
   methodClass,
 } from "../stores/inspector";
-import type { RequestLogEntry } from "../stores/inspector";
+import type { DrawerState, RequestLogEntry } from "../stores/inspector";
 import { useAnalytics } from "../composables/useAnalytics";
 import { useTourStore } from "../stores/tour";
 import JsonTreeNode from "./JsonTreeNode.vue";
 import JsonViewer from "./JsonViewer.vue";
 import XmlViewer from "./XmlViewer.vue";
+import CodeViewer from "./CodeViewer.vue";
 import BashViewer from "./BashViewer.vue";
+import { generateSnippet, SNIPPET_LANGUAGES, type SnippetLanguage } from "../lib/snippets";
+import { useSettingsStore } from "../stores/settings";
 import CompassIcon from "./CompassIcon.vue";
+import TrashIcon from "./TrashIcon.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
 import DrawerStateIcon from "./DrawerStateIcon.vue";
 import CopyButton from "./CopyButton.vue";
 import { useModifierHeld } from "../composables/useModifierHeld";
 import { isMacPlatform } from "../lib/navShortcuts";
-
-type DrawerState = "collapsed" | "half" | "expanded";
+import ReadableTime from "./ReadableTime.vue";
 
 const DRAWER_STATES: { state: DrawerState; label: string }[] = [
   { state: "collapsed", label: "Collapse" },
@@ -38,9 +42,8 @@ const { held: modifierHeld } = useModifierHeld(isMac);
 const analytics = useAnalytics();
 const tourStore = useTourStore();
 
-const drawerState = ref<DrawerState>(
-  (localStorage.getItem("inspector-drawer-state") as DrawerState) || "collapsed",
-);
+// Shared with the command palette, which can toggle the drawer and ask to clear it.
+const { drawerState, clearRequested } = storeToRefs(store);
 const detailTab = ref<"request" | "response">("response");
 const bodyViewTab = ref(localStorage.getItem("inspector-body-tab") || "tree");
 const treeSearch = ref("");
@@ -86,10 +89,15 @@ onUnmounted(() => {
 });
 
 function toggleDrawer() {
-  if (drawerState.value === "collapsed") drawerState.value = "half";
-  else if (drawerState.value === "half") drawerState.value = "expanded";
-  else drawerState.value = "collapsed";
+  store.cycleDrawer();
 }
+
+// "Clear Request Inspector history" from the command palette: same confirmation as the Clear button.
+watch(clearRequested, (requested) => {
+  if (!requested) return;
+  clearRequested.value = false;
+  showClearConfirm.value = true;
+});
 
 function setDrawerState(state: DrawerState) {
   drawerState.value = state;
@@ -140,6 +148,14 @@ function isXmlResponse(entry: RequestLogEntry | null): boolean {
   return contentType.includes("application/xml") || contentType.includes("text/xml");
 }
 
+// Check if response is HTML (e.g. a proxy/servlet error page)
+function isHtmlResponse(entry: RequestLogEntry | null): boolean {
+  if (!entry) return false;
+  const contentType = (entry.response_headers["content-type"] || "").toLowerCase();
+  if (contentType.includes("text/html") || contentType.includes("application/xhtml")) return true;
+  return /^\s*<(!doctype\s+html|html[\s>])/i.test(entry.response_body || "");
+}
+
 const responseJson = computed(() =>
   selected.value ? tryParseJson(selected.value.response_body) : undefined,
 );
@@ -147,9 +163,42 @@ const requestJson = computed(() =>
   selected.value ? tryParseJson(selected.value.request_body) : undefined,
 );
 
-const isResponseXml = computed(() => isXmlResponse(selected.value));
+const isResponseHtml = computed(() => isHtmlResponse(selected.value));
+// XML and HTML share the markup viewer / "xml" tab.
+const isResponseXml = computed(() => isXmlResponse(selected.value) || isResponseHtml.value);
 
-const curlCommand = computed(() => (selected.value ? generateCurl(selected.value) : ""));
+// Request body markup detection: by content-type header, falling back to a
+// body sniff (an XML declaration / root element, or an HTML doctype).
+const requestMarkupKind = computed<"xml" | "html" | null>(() => {
+  const entry = selected.value;
+  if (!entry?.request_body) return null;
+  const headerKey = Object.keys(entry.request_headers).find(
+    (k) => k.toLowerCase() === "content-type",
+  );
+  const contentType = (headerKey ? entry.request_headers[headerKey] : "").toLowerCase();
+  if (contentType.includes("html")) return "html";
+  if (contentType.includes("xml")) return "xml";
+  if (contentType.includes("json") || requestJson.value !== undefined) return null;
+  const body = entry.request_body;
+  if (/^\s*<(!doctype\s+html|html[\s>])/i.test(body)) return "html";
+  if (/^\s*<(\?xml\s|[A-Za-z_][\w:.-]*[\s>/])/.test(body)) return "xml";
+  return null;
+});
+
+const settingsStore = useSettingsStore();
+const storedLanguage = localStorage.getItem("inspector-snippet-language");
+const snippetLanguage = ref<SnippetLanguage>(
+  SNIPPET_LANGUAGES.find((l) => l.id === storedLanguage)?.id ?? "curl",
+);
+watch(snippetLanguage, (v) => localStorage.setItem("inspector-snippet-language", v));
+
+const snippet = computed(() =>
+  selected.value
+    ? generateSnippet(snippetLanguage.value, selected.value, {
+        attribution: settingsStore.settings.snippet_attribution,
+      })
+    : "",
+);
 
 // Auto-switch to XML tab when XML response is detected
 watch(isResponseXml, (isXml) => {
@@ -233,19 +282,39 @@ function doClear() {
         <button
           type="button"
           class="tour-trigger-btn"
-          title="Take a tour of the Request Inspector"
+          aria-label="Take a tour of the Request Inspector"
+          data-tooltip="Take a tour of the Request Inspector"
           @click="replayTour"
         >
           <CompassIcon />
         </button>
-        <button v-if="store.entries.length > 0" class="btn btn-sm" @click="confirmClear">
+        <button
+          v-if="store.entries.length > 0"
+          type="button"
+          class="btn btn-sm clear-btn"
+          data-tooltip="Clear request history"
+          data-tooltip-desc="Remove all logged requests from the inspector (asks first)"
+          data-tooltip-placement="top"
+          @click="confirmClear"
+        >
+          <TrashIcon />
           Clear
         </button>
-        <div v-if="showClearConfirm" class="clear-confirm">
-          <span>Clear request history?</span>
-          <button class="btn btn-sm btn-danger" @click="doClear">Yes</button>
-          <button class="btn btn-sm" @click="showClearConfirm = false">No</button>
-        </div>
+        <ConfirmDialog
+          v-if="showClearConfirm"
+          title="Clear request history?"
+          confirm-label="Clear history"
+          id-prefix="inspector-clear"
+          @confirm="doClear"
+          @cancel="showClearConfirm = false"
+        >
+          <p class="clear-text">
+            This removes all {{ store.entries.length }} logged request{{
+              store.entries.length === 1 ? "" : "s"
+            }}
+            from the inspector. It can't be undone.
+          </p>
+        </ConfirmDialog>
         <fieldset class="drawer-state-group">
           <legend class="sr-only">Panel height</legend>
           <button
@@ -254,7 +323,8 @@ function doClear() {
             type="button"
             class="state-btn"
             :class="{ active: drawerState === option.state }"
-            :title="option.label"
+            :aria-label="option.label"
+            :data-tooltip="option.label"
             :aria-pressed="drawerState === option.state"
             @click="setDrawerState(option.state)"
           >
@@ -286,12 +356,12 @@ function doClear() {
             <span :class="['method-badge', methodClass(entry.method)]">
               {{ entry.method }}
             </span>
-            <span class="entry-path" :title="entry.url">
+            <span class="entry-path" :data-tooltip="entry.url">
               {{ extractPath(entry.url) }}
             </span>
             <span
               :class="['entry-status', entryStatusClass(entry)]"
-              :title="entry.error ?? entryStatusLabel(entry)"
+              :data-tooltip="entry.error ?? entryStatusLabel(entry)"
             >
               {{ entryStatusLabel(entry) }}
             </span>
@@ -341,7 +411,9 @@ function doClear() {
                     selected.state === "pending" ? "In progress…" : `${selected.duration_ms}ms`
                   }}</span>
                   <span class="summary-label">Time</span>
-                  <span class="summary-value">{{ formatTimestamp(selected.timestamp_ms) }}</span>
+                  <span class="summary-value"
+                    ><ReadableTime :value="formatTimestamp(selected.timestamp_ms)" seconds
+                  /></span>
                 </div>
               </div>
 
@@ -365,7 +437,10 @@ function doClear() {
 
               <div v-if="selected.request_body" class="detail-section">
                 <div class="section-header">Request Body</div>
-                <div class="body-view-tabs">
+                <div v-if="requestMarkupKind" class="xml-container">
+                  <XmlViewer :xml="selected.request_body" :html="requestMarkupKind === 'html'" />
+                </div>
+                <div v-if="!requestMarkupKind" class="body-view-tabs">
                   <button
                     :class="['tab-btn-sm', { active: bodyViewTab === 'tree' }]"
                     @click="bodyViewTab = 'tree'"
@@ -380,27 +455,56 @@ function doClear() {
                   </button>
                 </div>
                 <div
-                  v-if="bodyViewTab === 'tree' && requestJson !== undefined"
+                  v-if="!requestMarkupKind && bodyViewTab === 'tree' && requestJson !== undefined"
                   class="tree-container"
                 >
                   <JsonTreeNode label="root" :value="requestJson" :depth="0" />
                 </div>
                 <div
-                  v-else-if="bodyViewTab === 'raw' && requestJson !== undefined"
+                  v-else-if="
+                    !requestMarkupKind && bodyViewTab === 'raw' && requestJson !== undefined
+                  "
                   class="raw-container"
                 >
                   <JsonViewer :value="requestJson" />
                 </div>
-                <pre v-else class="raw-body">{{ selected.request_body }}</pre>
+                <pre v-else-if="!requestMarkupKind" class="raw-body">{{
+                  selected.request_body
+                }}</pre>
               </div>
 
               <div class="detail-section">
-                <div class="section-header">cURL Command</div>
+                <div class="section-header">Copy as code</div>
+                <fieldset class="snippet-tabs">
+                  <legend class="visually-hidden">Snippet language</legend>
+                  <button
+                    v-for="language in SNIPPET_LANGUAGES"
+                    :key="language.id"
+                    type="button"
+                    :class="['tab-btn-sm', { active: snippetLanguage === language.id }]"
+                    :aria-pressed="snippetLanguage === language.id"
+                    @click="snippetLanguage = language.id"
+                  >
+                    {{ language.label }}
+                  </button>
+                </fieldset>
                 <div class="curl-container">
                   <BashViewer
-                    :code="curlCommand"
-                    copy-title="Copy as curl"
-                    @copied="analytics.track('inspector_curl_copied')"
+                    v-if="snippetLanguage === 'curl'"
+                    :code="snippet"
+                    copy-title="Copy snippet"
+                    @copied="
+                      analytics.track('inspector_snippet_copied', { language: snippetLanguage })
+                    "
+                  />
+                  <CodeViewer
+                    v-else
+                    :code="snippet"
+                    :language="snippetLanguage === 'fetch' ? 'javascript' : 'python'"
+                    copy-title="Copy snippet"
+                    @copied="
+                      analytics.track('inspector_snippet_copied', { language: snippetLanguage })
+                    "
                   />
                 </div>
               </div>
@@ -464,7 +568,7 @@ function doClear() {
                     :class="['tab-btn-sm', { active: bodyViewTab === 'xml' }]"
                     @click="bodyViewTab = 'xml'"
                   >
-                    XML
+                    {{ isResponseHtml ? "HTML" : "XML" }}
                   </button>
                   <button
                     :class="['tab-btn-sm', { active: bodyViewTab === 'raw' }]"
@@ -505,7 +609,7 @@ function doClear() {
 
                 <!-- XML View -->
                 <div v-else-if="bodyViewTab === 'xml'" class="xml-container">
-                  <XmlViewer :xml="selected.response_body || ''" />
+                  <XmlViewer :xml="selected.response_body || ''" :html="isResponseHtml" />
                 </div>
 
                 <!-- Raw View -->
@@ -634,12 +738,14 @@ function doClear() {
   gap: 4px;
 }
 
-.clear-confirm {
-  display: flex;
+.clear-btn {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
+}
+
+.clear-text {
+  margin: 0 0 12px;
 }
 
 /* Drawer height state buttons — collapsed / half / expanded, each a
@@ -743,8 +849,7 @@ function doClear() {
 }
 
 .log-entry.selected {
-  background: var(--color-bg-tertiary);
-  border-left: 2px solid var(--color-primary);
+  background: var(--color-surface-selected);
 }
 
 .method-badge {
@@ -882,10 +987,8 @@ function doClear() {
 .section-header {
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
   color: var(--color-text-muted);
   margin-bottom: 6px;
-  letter-spacing: 0.5px;
 }
 
 .header-count {
@@ -1101,7 +1204,23 @@ function doClear() {
   overflow: hidden;
 }
 
-/* cURL command view */
+/* Copy as code view */
+.snippet-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 0;
+  border: none;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .curl-container {
   border: 1px solid var(--color-border);
   border-radius: 4px;

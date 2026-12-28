@@ -1,22 +1,53 @@
 <script setup lang="ts">
+import { columnHeaders } from "../lib/aql/columns";
+import { vListKeyboard } from "../directives/listKeyboard";
 import { ref, computed, watch, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import { useServerStore } from "../stores/server";
-import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stores/query";
+import {
+  DEFAULT_AQL_QUERY,
+  useQueryStore,
+  type SavedQuery,
+  type StoredQuerySummary,
+} from "../stores/query";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
+import { usePaletteCommands } from "../composables/usePaletteCommands";
+import { parseCollection, serializeCollection } from "../lib/deepLink";
+import FormatIcon from "../components/FormatIcon.vue";
+import PlayIcon from "../components/PlayIcon.vue";
+import SaveIcon from "../components/SaveIcon.vue";
+import ShareIcon from "../components/ShareIcon.vue";
+import { buildShareUrl, SharedQueryTooLargeError } from "../lib/shareLink";
+import { bucketDurationMs, bucketRowCount } from "../lib/analyticsProps";
 import { useVirtualList } from "../composables/useVirtualList";
+import { isMacPlatform } from "../lib/navShortcuts";
 import AqlEditor from "../components/AqlEditor.vue";
 import TourReplayButton from "../components/TourReplayButton.vue";
 import JsonViewer from "../components/JsonViewer.vue";
 import DeleteButton from "../components/DeleteButton.vue";
 import SearchableSelect, { type SearchableSelectOption } from "../components/SearchableSelect.vue";
-import { extractAqlPathIndex, extractAqlPathsForArchetype } from "../lib/aql/aqlPathIndex";
+import { extractAqlPathIndex, buildArchetypePathMap } from "../lib/aql/aqlPathIndex";
 import type { AqlPathEntry } from "../lib/aql/aqlPathIndex";
 import DismissibleError from "../components/DismissibleError.vue";
+import CopyButton from "../components/CopyButton.vue";
+import DownloadToast from "../components/DownloadToast.vue";
+import EmptyState from "../components/EmptyState.vue";
+import NoServerState from "../components/NoServerState.vue";
+import DownloadIcon from "../components/DownloadIcon.vue";
+import { useFileDownload } from "../composables/useFileDownload";
 
 const analytics = useAnalytics();
+const {
+  toast: downloadToast,
+  dismissToast: dismissDownloadToast,
+  revealDownload,
+  saveTextFile,
+} = useFileDownload();
 
+const route = useRoute();
+const router = useRouter();
 const serverStore = useServerStore();
 const queryStore = useQueryStore();
 const templateStore = useTemplateStore();
@@ -40,6 +71,9 @@ const isResizing = ref(false);
 // Template path index for Layer 3 completions
 const templatePaths = ref<Map<string, AqlPathEntry[]>>(new Map());
 const allTemplatePaths = ref<AqlPathEntry[]>([]);
+
+// Matches the editor's "Mod-Enter" binding: Cmd on macOS, Ctrl elsewhere.
+const runShortcut = isMacPlatform() ? "Cmd+Enter" : "Ctrl+Enter";
 
 // Reference to AqlEditor component
 const editorRef = ref<InstanceType<typeof AqlEditor> | null>(null);
@@ -72,6 +106,10 @@ const {
   storedListEl,
   { rowHeight: QUERY_ROW_HEIGHT },
 );
+
+function retryStoredQueries() {
+  if (serverStore.activeServerId) queryStore.loadStoredQueries(serverStore.activeServerId);
+}
 
 // Load data after component is mounted to avoid blocking render
 onMounted(() => {
@@ -147,7 +185,9 @@ async function runStoredQuery() {
 }
 
 // Build path index when context template changes
+let pathIndexRun = 0;
 watch(contextTemplateId, async (templateId) => {
+  const run = ++pathIndexRun;
   if (!templateId || !serverStore.activeServerId) {
     templatePaths.value = new Map();
     allTemplatePaths.value = [];
@@ -155,45 +195,63 @@ watch(contextTemplateId, async (templateId) => {
   }
 
   await templateStore.fetchWebTemplate(serverStore.activeServerId, templateId);
+  // The selection changed, or was cleared, while this template was loading.
+  if (run !== pathIndexRun) return;
 
   if (templateStore.selectedWebTemplate) {
-    const allPaths = extractAqlPathIndex(templateStore.selectedWebTemplate);
-    allTemplatePaths.value = allPaths;
-
-    // Also build per-archetype maps by finding archetype nodes in the web template
-    const pathMap = new Map<string, AqlPathEntry[]>();
-    const tree = templateStore.selectedWebTemplate.tree as Record<string, unknown> | undefined;
-    if (tree) {
-      collectArchetypePaths(tree, pathMap);
-    }
-    templatePaths.value = pathMap;
+    allTemplatePaths.value = extractAqlPathIndex(templateStore.selectedWebTemplate);
+    templatePaths.value = buildArchetypePathMap(templateStore.selectedWebTemplate);
   }
 });
 
-function collectArchetypePaths(
-  node: Record<string, unknown>,
-  pathMap: Map<string, AqlPathEntry[]>,
-): void {
-  const nodeId = node.id as string | undefined;
-  if (nodeId && nodeId.startsWith("openEHR-") && templateStore.selectedWebTemplate) {
-    const paths = extractAqlPathsForArchetype(templateStore.selectedWebTemplate, nodeId);
-    if (paths.length > 0) {
-      pathMap.set(nodeId, paths);
-    }
-  }
-  const children = node.children as Record<string, unknown>[] | undefined;
-  if (children) {
-    for (const child of children) {
-      collectArchetypePaths(child, pathMap);
-    }
+async function runQuery() {
+  if (!serverStore.activeServerId || !queryText.value.trim()) return;
+  const startedAt = performance.now();
+  await queryStore.executeAql(serverStore.activeServerId, queryText.value);
+  const duration = bucketDurationMs(performance.now() - startedAt);
+  // Feature-adoption ping only — NEVER include the query text itself. Result
+  // size and duration are bucketed, never exact.
+  if (queryStore.error) {
+    void analytics.track("aql_executed", { outcome: "error", duration });
+  } else {
+    void analytics.track("aql_executed", {
+      outcome: "success",
+      row_count: bucketRowCount(queryStore.result?.rows.length ?? 0),
+      duration,
+    });
   }
 }
 
-async function runQuery() {
-  if (!serverStore.activeServerId || !queryText.value.trim()) return;
-  await queryStore.executeAql(serverStore.activeServerId, queryText.value);
-  // Feature-adoption ping only — NEVER include the query text itself.
-  void analytics.track("aql_executed");
+// Command palette hand-off ("Run saved query"): the query is already in the
+// editor; `?run=1` executes it once, then the param is dropped so a reload
+// doesn't run it again.
+watch(
+  () => route.query.run,
+  (run) => {
+    if (run === undefined) return;
+    const { run: _consumed, ...rest } = route.query;
+    void router.replace({ query: rest });
+    void runQuery();
+  },
+  { immediate: true },
+);
+
+const exportError = ref<string | null>(null);
+const shareState = ref<"idle" | "copied" | "failed" | "toolong">("idle");
+let shareTimer: ReturnType<typeof setTimeout> | undefined;
+
+// The link holds the query text only: no server, credentials or results (OEH-176).
+async function shareQuery() {
+  if (!queryText.value.trim()) return;
+  try {
+    await navigator.clipboard.writeText(await buildShareUrl({ aql: queryText.value }));
+    shareState.value = "copied";
+    void analytics.track("aql_query_shared");
+  } catch (error) {
+    shareState.value = error instanceof SharedQueryTooLargeError ? "toolong" : "failed";
+  }
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(() => (shareState.value = "idle"), 2500);
 }
 
 function formatQuery() {
@@ -216,6 +274,10 @@ async function saveCurrentQuery() {
   void analytics.track("aql_query_saved");
 }
 
+function loadExampleQuery() {
+  queryText.value = DEFAULT_AQL_QUERY;
+}
+
 function loadQuery(query: SavedQuery) {
   queryText.value = query.query;
   void analytics.track("aql_query_loaded");
@@ -226,33 +288,91 @@ async function deleteSavedQuery(id: string) {
   void analytics.track("aql_query_deleted");
 }
 
-function exportCsv() {
-  if (!queryStore.result) return;
+function cellToString(cell: unknown): string {
+  if (cell === null || cell === undefined) return "";
+  return typeof cell === "string" ? cell : JSON.stringify(cell);
+}
+
+const resultHeaders = computed(() => columnHeaders(queryStore.result?.columns ?? []));
+
+// The path behind an alias. Nothing to add when the header already is the path.
+function pathTooltip(column: number): string | undefined {
+  const path = queryStore.result?.columns[column]?.path;
+  return path && path !== resultHeaders.value[column] ? path : undefined;
+}
+
+type ResultFormat = "csv" | "json" | "tsv";
+
+function serializeResults(format: ResultFormat): string | null {
+  const result = queryStore.result;
+  if (!result) return null;
+
+  const headers = columnHeaders(result.columns);
+  if (format === "csv") {
+    const quote = (cell: unknown) => `"${cellToString(cell).replace(/"/g, '""')}"`;
+    const rows = result.rows.map((row, idx) => [String(idx + 1), ...row.map(quote)].join(","));
+    return [["#", ...headers].join(","), ...rows].join("\n");
+  }
+  if (format === "tsv") {
+    // Tabs/newlines inside a cell would break the grid when pasted into a spreadsheet.
+    const clean = (cell: unknown) => cellToString(cell).replace(/[\t\r\n]+/g, " ");
+    const rows = result.rows.map((row) => row.map(clean).join("\t"));
+    return [headers.join("\t"), ...rows].join("\n");
+  }
+  // Array of objects keyed by column header, keeping nested values as-is.
+  const objects = result.rows.map((row) =>
+    Object.fromEntries(headers.map((h, i) => [h, row[i] ?? null])),
+  );
+  return JSON.stringify(objects, null, 2);
+}
+
+async function exportResults(format: "csv" | "json") {
+  const content = serializeResults(format);
+  if (content === null) return;
+
+  // Native Save As: anchor/Blob downloads are silently ignored by the Tauri
+  // webview, which is why export used to do nothing.
+  const path = await saveTextFile(content, {
+    defaultFileName: `aql_results.${format}`,
+    filterName: format === "csv" ? "CSV Files" : "JSON Files",
+    extensions: [format],
+  });
   // Feature-usage signal only — row counts intentionally omitted because
   // they correlate with dataset size on customer servers.
-  void analytics.track("aql_results_exported");
-
-  const headers = queryStore.result.columns.map((c) => c.path || c.name);
-  const rows = queryStore.result.rows.map((row, idx) => {
-    const rowWithNumber = [
-      String(idx + 1),
-      ...row.map((cell) => {
-        const val = typeof cell === "object" ? JSON.stringify(cell) : String(cell ?? "");
-        return `"${val.replace(/"/g, '""')}"`;
-      }),
-    ];
-    return rowWithNumber;
-  });
-
-  const csv = [["#", ...headers].join(","), ...rows.map((r) => r.join(","))].join("\n");
-  const blob = new Blob([csv], { type: "text/csv" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "aql_results.csv";
-  a.click();
-  URL.revokeObjectURL(url);
+  if (path) void analytics.track("aql_results_exported");
 }
+
+// Writes the saved queries as an `openehr-explorer.json` collection (OEH-179): the
+// file a team commits to git, and what the "Open in openEHR Explorer" badge imports.
+async function exportCollection() {
+  if (queryStore.savedQueries.length === 0) return;
+  const content = serializeCollection("Query collection", queryStore.savedQueries);
+  // Don't write a file the importer would reject: an empty query, too many
+  // queries or an oversized file would fail the whole import for a teammate.
+  if (!parseCollection(content)) {
+    exportError.value =
+      "Can't export: every saved query needs a name and a query (up to 20,000 characters), and a collection holds at most 200 queries.";
+    return;
+  }
+  // Import strips invisible characters (zero-width, bidi marks) from query text,
+  // so a query holding one would change silently for every teammate. Refuse and name it.
+  const imported = parseCollection(content);
+  const altered = queryStore.savedQueries.find((q, i) => imported?.queries[i]?.query !== q.query);
+  if (altered) {
+    exportError.value = `Can't export "${altered.name}": its query contains invisible or control characters that the import would remove. Delete them (or retype the query) and export again.`;
+    return;
+  }
+  exportError.value = null;
+  const path = await saveTextFile(content, {
+    defaultFileName: "openehr-explorer.json",
+    filterName: "Query collection",
+    extensions: ["json"],
+  });
+  if (path) void analytics.track("aql_collection_exported");
+}
+
+// Tab-separated so it pastes straight into Excel / Google Sheets as a grid.
+const copyResultsText = () => serializeResults("tsv");
 
 function formatCellValue(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -288,6 +408,60 @@ function startResize(event: MouseEvent) {
 const editorStyle = computed(() => ({
   height: `${editorHeight.value}px`,
 }));
+
+// Ctrl/Cmd+K quick actions that only apply while the AQL Runner is open.
+usePaletteCommands(() => [
+  {
+    id: "aql:run",
+    label: "AQL: Run query",
+    keywords: ["execute", "query", "aql"],
+    run: () => runQuery(),
+  },
+  {
+    id: "aql:format",
+    label: "AQL: Format query",
+    keywords: ["prettify", "beautify", "indent", "query"],
+    run: formatQuery,
+  },
+  {
+    id: "aql:save",
+    label: "AQL: Save query",
+    keywords: ["store", "bookmark", "query"],
+    run: () => {
+      showSaveDialog.value = true;
+    },
+  },
+  {
+    id: "aql:share",
+    label: "AQL: Copy share link",
+    keywords: ["url", "link", "clipboard", "query"],
+    run: shareQuery,
+  },
+  {
+    id: "aql:clear",
+    label: "AQL: Clear editor",
+    keywords: ["empty", "reset", "query"],
+    run: () => {
+      queryText.value = "";
+    },
+  },
+  ...(queryStore.result
+    ? [
+        {
+          id: "aql:export-csv",
+          label: "AQL: Export results as CSV",
+          keywords: ["download", "save", "results", "table"],
+          run: () => exportResults("csv"),
+        },
+        {
+          id: "aql:export-json",
+          label: "AQL: Export results as JSON",
+          keywords: ["download", "save", "results"],
+          run: () => exportResults("json"),
+        },
+      ]
+    : []),
+]);
 </script>
 
 <template>
@@ -297,8 +471,18 @@ const editorStyle = computed(() => ({
       <div class="saved-panel" data-tour="aql-saved-queries">
         <div class="panel-header">
           <h3>Saved Queries <span class="panel-header-qualifier">(local)</span></h3>
+          <button
+            v-if="queryStore.savedQueries.length > 0"
+            type="button"
+            class="btn btn-sm"
+            data-tooltip="Save these queries as openehr-explorer.json, to commit to git and share"
+            @click="exportCollection"
+          >
+            Export
+          </button>
         </div>
-        <div ref="savedListEl" class="saved-list" @scroll="onSavedScroll">
+        <p v-if="exportError" class="export-error" role="alert">{{ exportError }}</p>
+        <div ref="savedListEl" v-list-keyboard class="saved-list" @scroll="onSavedScroll">
           <div
             class="saved-list-inner"
             :style="{
@@ -307,7 +491,12 @@ const editorStyle = computed(() => ({
             }"
           >
             <div v-for="sq in visibleSavedQueries" :key="sq.id" class="saved-item">
-              <button type="button" class="saved-name row-action" @click="loadQuery(sq)">
+              <button
+                type="button"
+                class="saved-name row-action"
+                data-list-item
+                @click="loadQuery(sq)"
+              >
                 {{ sq.name }}
               </button>
               <DeleteButton
@@ -317,20 +506,39 @@ const editorStyle = computed(() => ({
               />
             </div>
           </div>
-          <div v-if="queryStore.savedQueries.length === 0" class="empty-state">
-            <p>No saved queries yet.</p>
-          </div>
+          <EmptyState
+            v-if="queryStore.savedQueries.length === 0"
+            title="No saved queries yet"
+            description="Saved queries stay on this computer."
+          >
+            <template #actions>
+              <button
+                v-if="queryText.trim()"
+                type="button"
+                class="btn btn-sm"
+                @click="showSaveDialog = true"
+              >
+                Save current query
+              </button>
+              <button v-else type="button" class="btn btn-sm" @click="loadExampleQuery">
+                Load example query
+              </button>
+            </template>
+          </EmptyState>
         </div>
 
         <div class="panel-header" data-tour="aql-stored-queries">
           <h3>Stored Queries <span class="panel-header-qualifier">(server)</span></h3>
         </div>
-        <div ref="storedListEl" class="saved-list" @scroll="onStoredScroll">
-          <div v-if="queryStore.storedQueriesLoading" class="empty-state">
-            <p>Loading…</p>
-          </div>
-          <div v-else-if="queryStore.storedQueriesError" class="empty-state">
-            <p>Not available on this server.</p>
+        <div ref="storedListEl" v-list-keyboard class="saved-list" @scroll="onStoredScroll">
+          <EmptyState v-if="queryStore.storedQueriesLoading" quiet title="Loading…" />
+          <div
+            v-else-if="queryStore.storedQueriesError"
+            class="error-msg stored-error"
+            role="alert"
+          >
+            <span>Failed to load stored queries: {{ queryStore.storedQueriesError }}</span>
+            <button type="button" class="btn" @click="retryStoredQueries">Retry</button>
           </div>
           <template v-else>
             <div
@@ -351,15 +559,23 @@ const editorStyle = computed(() => ({
                     queryStore.selectedStoredQuery?.version === sq.version,
                 }"
               >
-                <button type="button" class="saved-name row-action" @click="selectStoredQuery(sq)">
-                  {{ sq.qualified_query_name }}
+                <button
+                  type="button"
+                  class="saved-name row-action"
+                  data-list-item
+                  :data-tooltip="sq.qualified_query_name"
+                  @click="selectStoredQuery(sq)"
+                >
+                  <span class="stored-name">{{ sq.qualified_query_name }}</span>
                   <span v-if="sq.version" class="stored-version">v{{ sq.version }}</span>
                 </button>
               </div>
             </div>
-            <div v-if="queryStore.storedQueries.length === 0" class="empty-state">
-              <p>No stored queries on this server.</p>
-            </div>
+            <EmptyState
+              v-if="queryStore.storedQueries.length === 0"
+              quiet
+              title="No stored queries on this server."
+            />
           </template>
         </div>
       </div>
@@ -413,6 +629,7 @@ const editorStyle = computed(() => ({
             </div>
             <div class="stored-query-actions">
               <button type="button" class="btn btn-sm btn-primary" @click="runStoredQuery">
+                <PlayIcon />
                 Execute
               </button>
             </div>
@@ -430,12 +647,31 @@ const editorStyle = computed(() => ({
                 class="btn btn-sm"
                 data-tour="aql-format"
                 @click="formatQuery"
-                title="Format query (Shift+Alt+F)"
+                data-tooltip="Format query (Shift+Alt+F)"
               >
+                <FormatIcon />
                 Format
               </button>
               <button type="button" class="btn btn-sm" @click="showSaveDialog = !showSaveDialog">
+                <SaveIcon />
                 Save
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm"
+                data-tooltip="Copy a link to this query (the query text only, no server or results)"
+                @click="shareQuery"
+              >
+                <ShareIcon />
+                {{
+                  shareState === "copied"
+                    ? "Link copied"
+                    : shareState === "toolong"
+                      ? "Query too long to share"
+                      : shareState === "failed"
+                        ? "Copy failed"
+                        : "Share"
+                }}
               </button>
               <button
                 type="button"
@@ -443,7 +679,8 @@ const editorStyle = computed(() => ({
                 data-tour="aql-run"
                 @click="runQuery"
               >
-                Run (Ctrl+Enter)
+                <PlayIcon />
+                Run ({{ runShortcut }})
               </button>
             </div>
           </div>
@@ -502,7 +739,23 @@ const editorStyle = computed(() => ({
                 {{ queryStore.result.total_count }} rows in
                 {{ queryStore.result.execution_time_ms }}ms
               </span>
-              <button type="button" class="btn btn-sm" @click="exportCsv">Export CSV</button>
+              <div class="export-actions">
+                <CopyButton
+                  :text="copyResultsText"
+                  title="Copy results (tab-separated, pastes into spreadsheets)"
+                  size="md"
+                  variant="bordered"
+                  @copied="analytics.track('aql_results_copied')"
+                />
+                <button type="button" class="btn btn-sm" @click="exportResults('csv')">
+                  <DownloadIcon />
+                  Export CSV
+                </button>
+                <button type="button" class="btn btn-sm" @click="exportResults('json')">
+                  <DownloadIcon />
+                  Export JSON
+                </button>
+              </div>
             </div>
 
             <div class="results-table-wrapper">
@@ -510,8 +763,12 @@ const editorStyle = computed(() => ({
                 <thead>
                   <tr>
                     <th class="row-number-header">#</th>
-                    <th v-for="col in queryStore.result.columns" :key="col.name">
-                      {{ col.path || col.name }}
+                    <th
+                      v-for="(header, i) in resultHeaders"
+                      :key="header"
+                      :data-tooltip="pathTooltip(i)"
+                    >
+                      {{ header }}
                     </th>
                   </tr>
                 </thead>
@@ -535,13 +792,30 @@ const editorStyle = computed(() => ({
             </div>
           </div>
 
-          <div v-else class="empty-state">
-            <h3>Run a query</h3>
-            <p>Write an AQL query above and press Ctrl+Enter to execute.</p>
-          </div>
+          <NoServerState v-else-if="!serverStore.activeServerId" purpose="to run queries on it." />
+          <EmptyState
+            v-else
+            title="No results yet"
+            :description="`Run the query to see its rows here (${runShortcut}).`"
+          >
+            <template #actions>
+              <button v-if="queryText.trim()" type="button" class="btn" @click="runQuery">
+                Run query
+              </button>
+              <button v-else type="button" class="btn" @click="loadExampleQuery">
+                Load example query
+              </button>
+            </template>
+          </EmptyState>
         </div>
       </div>
     </div>
+
+    <DownloadToast
+      :toast="downloadToast"
+      @reveal="revealDownload"
+      @dismiss="dismissDownloadToast"
+    />
   </div>
 </template>
 
@@ -565,6 +839,10 @@ const editorStyle = computed(() => ({
 }
 
 .panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 16px;
   border-bottom: 1px solid var(--color-border);
 }
@@ -611,13 +889,21 @@ const editorStyle = computed(() => ({
   background: var(--color-surface);
 }
 .saved-item.active {
-  background: var(--color-surface);
-  box-shadow: inset 2px 0 0 var(--color-primary);
+  background: var(--color-surface-selected);
 }
 .saved-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   font-size: 13px;
 }
+.stored-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .stored-version {
+  flex-shrink: 0;
   margin-left: 6px;
   padding: 1px 6px;
   font-size: 10px;
@@ -658,10 +944,6 @@ const editorStyle = computed(() => ({
   border: 1px dashed var(--color-border);
   border-radius: var(--radius);
   cursor: default;
-}
-.stored-readonly {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 /* Let the read-only editor size to its content instead of AqlEditor's
    120px minimum; the wrapper above scrolls past 160px. */
@@ -716,6 +998,8 @@ const editorStyle = computed(() => ({
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 12px 24px;
   border-bottom: 1px solid var(--color-border);
 }
@@ -725,6 +1009,9 @@ const editorStyle = computed(() => ({
 }
 .editor-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
   gap: 8px;
 }
 
@@ -764,8 +1051,6 @@ const editorStyle = computed(() => ({
   font-weight: 500;
   color: var(--color-text-muted);
   white-space: nowrap;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   cursor: pointer;
 }
 
@@ -826,6 +1111,10 @@ const editorStyle = computed(() => ({
   position: sticky;
   top: 0;
   z-index: 1;
+}
+.export-actions {
+  display: flex;
+  gap: 8px;
 }
 .results-info {
   font-size: 12px;
@@ -892,5 +1181,20 @@ const editorStyle = computed(() => ({
   font-size: 11px;
   max-height: 200px;
   overflow-y: auto;
+}
+.export-error {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--color-error);
+}
+
+.stored-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px;
+  overflow-wrap: anywhere;
 }
 </style>

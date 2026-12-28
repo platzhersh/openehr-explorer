@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { terminologySystemAnalyticsKey } from "./terminology";
+import { isLookupableProperty, terminologySystemAnalyticsKey } from "./terminology";
 
 describe("terminologySystemAnalyticsKey", () => {
   it("maps known shortcuts case-insensitively", () => {
@@ -15,5 +15,19 @@ describe("terminologySystemAnalyticsKey", () => {
   it("never leaks custom system identifiers", () => {
     expect(terminologySystemAnalyticsKey("http://example.org/private-codes")).toBe("other");
     expect(terminologySystemAnalyticsKey("")).toBe("other");
+  });
+});
+
+describe("isLookupableProperty", () => {
+  it("follows hierarchy properties and numeric values", () => {
+    expect(isLookupableProperty({ code: "parent", value: "75367002" })).toBe(true);
+    expect(isLookupableProperty({ code: "child", value: "A00.1" })).toBe(true);
+    expect(isLookupableProperty({ code: "363698007", value: "123456" })).toBe(true);
+  });
+
+  it("leaves booleans and free text alone", () => {
+    expect(isLookupableProperty({ code: "inactive", value: "false" })).toBe(false);
+    expect(isLookupableProperty({ code: "normalForm", value: "a b" })).toBe(false);
+    expect(isLookupableProperty({ code: "parent", value: "" })).toBe(false);
   });
 });

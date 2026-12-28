@@ -16,12 +16,14 @@
     "check": "astro check"
   },
   "dependencies": {
-    "@astrojs/vue": "7.0.2",
-    "astro": "7.2.9",
-    "vue": "3.5.31"
+    "@astrojs/rss": "4.0.20",
+    "@astrojs/vue": "7.1.7",
+    "astro": "7.5.2",
+    "turndown": "7.2.5",
+    "vue": "3.5.48"
   },
   "devDependencies": {
-    "@astrojs/check": "0.9.10",
-    "typescript": "5.6.3"
+    "@astrojs/check": "0.9.12",
+    "typescript": "6.0.3"
   }
 }

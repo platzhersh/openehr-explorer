@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import ServerTypeBadge from "../components/ServerTypeBadge.vue";
 import { computed, onMounted, ref, watch } from "vue";
+import { requestNewComposition } from "../composables/useNewComposition";
 import { useRouter } from "vue-router";
 import { useServerStore } from "../stores/server";
 import { useDashboardStore } from "../stores/dashboard";
@@ -10,6 +12,9 @@ import DatabaseIcon from "../components/DatabaseIcon.vue";
 import DismissibleError from "../components/DismissibleError.vue";
 import DocumentIcon from "../components/DocumentIcon.vue";
 import TemplateIcon from "../components/TemplateIcon.vue";
+import FirstSteps from "../components/FirstSteps.vue";
+import EhrCreateDialog from "../components/EhrCreateDialog.vue";
+import TemplateUploadModal from "../components/TemplateUploadModal.vue";
 
 const router = useRouter();
 const serverStore = useServerStore();
@@ -18,7 +23,6 @@ const analytics = useAnalytics();
 
 // Timestamp of the last successful count fetch, shown next to the refresh
 // button so "live" doesn't silently mean "however stale this happens to be".
-const lastUpdated = ref<Date | null>(null);
 
 const numberFormatter = new Intl.NumberFormat();
 
@@ -27,18 +31,26 @@ function formatCount(n: number | undefined): string {
 }
 
 const statCards = computed(() => [
-  { label: "EHRs", value: dashboardStore.counts?.ehr_count, to: "/ehrs", icon: DatabaseIcon },
+  {
+    label: "EHRs",
+    value: dashboardStore.counts?.ehr_count,
+    to: "/ehrs",
+    icon: DatabaseIcon,
+    hint: "Open the EHR Browser to browse all EHRs",
+  },
   {
     label: "Compositions",
     value: dashboardStore.counts?.composition_count,
     to: "/ehrs",
     icon: DocumentIcon,
+    hint: "Open the EHR Browser — compositions live inside EHRs",
   },
   {
     label: "Templates",
     value: dashboardStore.counts?.template_count,
     to: "/templates",
     icon: TemplateIcon,
+    hint: "Open the Template Browser to inspect, upload or retire templates",
   },
 ]);
 
@@ -49,7 +61,20 @@ async function loadAll(serverId: string) {
     dashboardStore.fetchCounts(serverId),
     serverStore.fetchServerVersion(serverId),
   ]);
-  if (!dashboardStore.error) lastUpdated.value = new Date();
+}
+
+const showCreateDialog = ref(false);
+const showUploadModal = ref(false);
+
+function handleEhrCreated() {
+  showCreateDialog.value = false;
+  void analytics.track("ehr_created", { outcome: "success" });
+  if (serverStore.activeServerId) void loadAll(serverStore.activeServerId);
+}
+
+function closeUploadModal() {
+  showUploadModal.value = false;
+  if (serverStore.activeServerId) void loadAll(serverStore.activeServerId);
 }
 
 async function refresh() {
@@ -71,7 +96,6 @@ watch(
   () => serverStore.activeServerId,
   async (serverId) => {
     dashboardStore.clear();
-    lastUpdated.value = null;
     if (serverId) await loadAll(serverId);
   },
   { immediate: true },
@@ -84,9 +108,6 @@ watch(
       <h2>Overview</h2>
       <div class="header-actions">
         <TourReplayButton tour-id="dashboard" view-label="Overview" />
-        <span v-if="lastUpdated" class="last-updated">
-          Updated {{ lastUpdated.toLocaleTimeString() }}
-        </span>
         <RefreshButton
           data-tour="dashboard-refresh"
           variant="bordered"
@@ -108,6 +129,10 @@ watch(
         <button type="button" class="btn btn-primary" @click="router.push('/servers')">
           + Add Your First Server
         </button>
+        <p>
+          No CDR yet? <router-link to="/servers">Try a sandbox</router-link> and run your first
+          query in a couple of minutes.
+        </p>
       </template>
       <template v-else>
         <h3>No server selected</h3>
@@ -123,11 +148,25 @@ watch(
         Failed to load counts: {{ dashboardStore.error }}
       </DismissibleError>
 
+      <FirstSteps
+        v-if="dashboardStore.counts && dashboardStore.counts.composition_count === 0"
+        class="dashboard-first-steps"
+        :server-name="serverStore.activeServer.name"
+        :ehr-count="dashboardStore.counts.ehr_count"
+        :template-count="dashboardStore.counts.template_count"
+        @create-ehr="showCreateDialog = true"
+        @upload-template="showUploadModal = true"
+        @new-composition="requestNewComposition()"
+      />
+
       <div class="stat-grid" data-tour="dashboard-stats">
         <router-link
           v-for="card in statCards"
           :key="card.label"
           :to="card.to"
+          :data-tooltip="`Go to ${card.to === '/templates' ? 'Templates' : 'EHR Browser'}`"
+          :data-tooltip-desc="card.hint"
+          data-tooltip-placement="bottom"
           class="stat-card"
           :class="{ loading: dashboardStore.loading && card.value === undefined }"
         >
@@ -141,7 +180,15 @@ watch(
         </router-link>
       </div>
 
-      <router-link to="/servers" class="server-info-card" data-tour="dashboard-server-info">
+      <router-link
+        to="/servers"
+        class="server-info-card"
+        data-tour="dashboard-server-info"
+        data-tooltip="Go to Servers"
+        data-tooltip-desc="Open the server manager to edit, test or switch this connection"
+        data-tooltip-keys="Mod+6"
+        data-tooltip-placement="bottom"
+      >
         <h3>Connected Server</h3>
         <dl class="server-info-grid">
           <dt>Name</dt>
@@ -152,18 +199,7 @@ watch(
 
           <dt>Type</dt>
           <dd>
-            <span class="badge">{{ serverStore.activeServer.server_type }}</span>
-          </dd>
-
-          <dt>Status</dt>
-          <dd>
-            <span
-              class="connection-indicator"
-              :class="serverStore.connectionStatus[serverStore.activeServer.id] ?? 'unknown'"
-            >
-              <span class="dot"></span>
-              {{ serverStore.connectionStatus[serverStore.activeServer.id] ?? "unknown" }}
-            </span>
+            <ServerTypeBadge :server-type="serverStore.activeServer.server_type" />
           </dd>
 
           <template v-if="serverStore.versionInfo[serverStore.activeServer.id]?.server_version">
@@ -173,10 +209,20 @@ watch(
         </dl>
       </router-link>
     </template>
+
+    <EhrCreateDialog
+      :open="showCreateDialog"
+      @close="showCreateDialog = false"
+      @created="handleEhrCreated"
+    />
+    <TemplateUploadModal :open="showUploadModal" @close="closeUploadModal" />
   </div>
 </template>
 
 <style scoped>
+.dashboard-first-steps {
+  margin-bottom: 24px;
+}
 .dashboard {
   padding: 24px;
 }
@@ -195,12 +241,6 @@ watch(
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.last-updated {
-  font-size: 12px;
-  color: var(--color-text-muted);
-  white-space: nowrap;
 }
 
 .onboarding-card {
@@ -223,6 +263,14 @@ watch(
   color: var(--color-text-secondary);
   line-height: 1.6;
 }
+.onboarding-card .btn + p {
+  margin-top: 16px;
+}
+/* Underlined at rest so the link does not rely on colour alone (WCAG 1.4.1). */
+.onboarding-card a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
 
 .stat-grid {
   display: grid;
@@ -242,7 +290,9 @@ watch(
   border-radius: var(--radius);
   text-decoration: none;
   color: inherit;
-  transition: all 0.15s;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
 }
 .stat-card:hover {
   border-color: var(--color-primary-dim);
@@ -287,7 +337,9 @@ watch(
   max-width: 560px;
   text-decoration: none;
   color: inherit;
-  transition: all 0.15s;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
 }
 .server-info-card:hover {
   border-color: var(--color-primary-dim);
@@ -317,21 +369,11 @@ watch(
   font-family: var(--font-mono);
   font-size: 12px;
 }
-
-.connection-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  text-transform: capitalize;
-}
 .dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--color-text-muted);
-}
-.connection-indicator.connected .dot {
-  background: var(--color-success);
 }
 .connection-indicator.error .dot {
   background: var(--color-error);

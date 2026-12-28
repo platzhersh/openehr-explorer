@@ -14,7 +14,7 @@ import SimpleFooter from "../components/SimpleFooter.astro";
   <div class="container">
     <div class="page-title">
       <h1>Privacy Policy</h1>
-      <p>Last updated: 11 October 2026</p>
+      <p>Last updated: 26 December 2026</p>
     </div>
 
     <section>
@@ -31,7 +31,7 @@ import SimpleFooter from "../components/SimpleFooter.astro";
       <h2>Data stored on your machine</h2>
       <ul>
         <li>
-          <strong>Server profiles</strong> (name, URL, server type, authentication method) are stored in a local configuration file, for example
+          <strong>Server profiles</strong> (name, URL, server type, authentication method) are stored in a local configuration file, for example{" "}
           <code>~/.config/openehr-explorer/profiles.json</code> on Linux and macOS or <code>%APPDATA%\openehr-explorer\profiles.json</code> on Windows.
         </li>
         <li>
@@ -53,7 +53,7 @@ import SimpleFooter from "../components/SimpleFooter.astro";
         </li>
         <li>
           <strong>Update checks.</strong> The app checks <a href="https://github.com/platzhersh/openehr-explorer/releases">GitHub Releases</a> for a newer
-          version. GitHub receives the request as it would from any download, including your IP address, under
+          version. GitHub receives the request as it would from any download, including your IP address, under{" "}
           <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer"
             >GitHub's privacy statement</a
           >.
@@ -86,8 +86,13 @@ import SimpleFooter from "../components/SimpleFooter.astro";
       <ul>
         <li>
           <strong>Usage data</strong>: an <code>app_launched</code> event with the app version and your platform string; which features you use (for
-          example that an AQL query was run or a composition was viewed); and the CDR platform type (<code>ehrbase</code>,
+          example that an AQL query was run or a composition was viewed); and the CDR platform type (<code>ehrbase</code>,{" "}
           <code>better_platform</code>, <code>ferro_ehr</code> or <code>generic</code>). These events carry the same system information as above.
+        </li>
+        <li>
+          <strong>How people find the app</strong>: which kind of link opened the app (a fixed label such as <code>badge</code> or <code>share</code>,
+          never the link's content), and, once, your optional answer to "How did you hear about openEHR Explorer?". The answer is one of a fixed list;
+          if you pick "Somewhere else" you may type a few words, which are sent as you wrote them. You can skip the question.
         </li>
         <li>
           <strong>Crash and error reports</strong>: an error category and a scrubbed code location (a file name and line number). Error messages are
@@ -98,19 +103,49 @@ import SimpleFooter from "../components/SimpleFooter.astro";
       <h3>Never sent</h3>
       <p>
         Analytics events never contain server URLs, credentials, patient data, EHR IDs, composition content, query text, template content or anything
-        you type. The design is documented in
+        you type, except the few words you may enter in the optional "How did you hear about us?" question. The design is documented in{" "}
         <a href="https://github.com/platzhersh/openehr-explorer/blob/main/docs/adr/ADR-0018-aptabase-opt-in-usage-analytics.md">ADR-0018</a> and the
-        source code is open for inspection. How Aptabase handles data it receives is described in
+        source code is open for inspection. How Aptabase handles data it receives is described in{" "}
         <a href="https://aptabase.com/legal/privacy" target="_blank" rel="noopener noreferrer">its privacy policy</a>.
+      </p>
+    </section>
+
+    <section id="website">
+      <h2>This website</h2>
+      <p>
+        The sections above are about the app. This website, openehr-explorer.dev, counts visits with{" "}
+        <a href="https://matomo.org" target="_blank" rel="noopener noreferrer">Matomo</a>, to learn which pages help people and which links lead to an
+        install. The data is stored by Matomo Cloud in Frankfurt, Germany.
+      </p>
+      <ul>
+        <li>
+          <strong>Recorded:</strong> the page you visit, the page you came from, campaign labels in the link, clicks on download, GitHub and "Open in
+          app" links, and copied install commands. As with any web request, Matomo also receives your IP address and what your browser sends about
+          itself, such as its type and language.
+        </li>
+        <li>
+          <strong>Never recorded:</strong> shared queries, server addresses or anything else inside an "Open in openEHR Explorer" or shared query link.
+          They are removed in your browser before anything is sent. Only the kind of link and its source label, such as <code>badge</code>, are counted.
+        </li>
+        <li>
+          <strong>No cookies, and no script from Matomo.</strong> Nothing is stored on your device to count you. Matomo groups the page views of one
+          visit by your IP address and browser details.
+        </li>
+      </ul>
+      <p>
+        Nothing is sent if your browser asks not to be tracked (Do Not Track or Global Privacy Control). You can also turn counting off here; the choice
+        is saved in this browser only.
+      </p>
+      <p>
+        <button type="button" id="analytics-toggle" class="toggle" hidden></button>
+        <span id="analytics-status" role="status"></span>
       </p>
     </section>
 
     <section>
       <h2>Code signing</h2>
       <p>
-        Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer">SignPath.io</a>, certificate by
-        <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer">SignPath Foundation</a>, where signing is enabled for a release.
-        Releases without a signature may show a Windows SmartScreen warning. Signing does not involve any user data.
+        Windows releases are Authenticode-signed, though Windows SmartScreen may still show a warning until download reputation builds. Code signing does not involve any user data.
       </p>
     </section>
 
@@ -126,7 +161,43 @@ import SimpleFooter from "../components/SimpleFooter.astro";
   <SimpleFooter />
 </Layout>
 
+<script>
+  import { browserAsksNotToTrack, isOptedOut, setOptedOut } from "../lib/analytics";
+
+  const button = document.getElementById("analytics-toggle") as HTMLButtonElement;
+  const status = document.getElementById("analytics-status")!;
+  const label = () => (button.textContent = isOptedOut() ? "Count my visits again" : "Don't count my visits");
+
+  label();
+  button.hidden = false;
+  button.addEventListener("click", () => {
+    const optOut = !isOptedOut();
+    if (!setOptedOut(optOut)) {
+      status.textContent = "Your browser blocked saving this choice.";
+      return;
+    }
+    label();
+    const resumed = browserAsksNotToTrack()
+      ? "Opt-out removed. Your visits still aren't counted, because your browser asks not to be tracked."
+      : "Your visits are counted from the next page on.";
+    status.textContent = optOut ? "Your visits are no longer counted." : resumed;
+  });
+</script>
+
 <style>
+  #website ul {
+    margin-bottom: 16px;
+  }
+  .toggle {
+    margin-right: 12px;
+    padding: 8px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
   .container {
     max-width: 800px;
     margin: 0 auto;

@@ -4,6 +4,7 @@ import LifecycleBadge from "./LifecycleBadge.vue";
 import CopyButton from "./CopyButton.vue";
 import CaretIcon from "./CaretIcon.vue";
 import CollapsibleSection from "./CollapsibleSection.vue";
+import ReadableTime from "./ReadableTime.vue";
 
 interface OptMetadata {
   originalAuthor: {
@@ -21,6 +22,8 @@ interface OptMetadata {
 
 const props = defineProps<{
   optXml: string;
+  /** Template ID, shown as the first metadata row with a copy button. */
+  templateId?: string;
 }>();
 
 const metadataExpanded = ref(true);
@@ -225,6 +228,12 @@ const descriptionPreview = computed(() => {
         <template v-if="metadataExpanded">
           <!-- Primary Metadata -->
           <div class="metadata-section">
+            <div v-if="templateId" class="metadata-row">
+              <span class="metadata-label">Template ID:</span>
+              <span class="metadata-value template-id-value">{{ templateId }}</span>
+              <CopyButton :text="templateId" title="Copy template ID" />
+            </div>
+
             <div v-if="metadata.lifecycleStatePresent" class="metadata-row">
               <span class="metadata-label">Lifecycle:</span>
               <LifecycleBadge :value="metadata.lifecycleState" />
@@ -249,7 +258,9 @@ const descriptionPreview = computed(() => {
 
             <div v-if="metadata.originalAuthor.date" class="metadata-row">
               <span class="metadata-label">Date:</span>
-              <span class="metadata-value">{{ metadata.originalAuthor.date }}</span>
+              <span class="metadata-value"
+                ><ReadableTime :value="metadata.originalAuthor.date"
+              /></span>
             </div>
 
             <div v-if="metadata.otherContributors.length > 0" class="metadata-row">
@@ -397,6 +408,12 @@ const descriptionPreview = computed(() => {
   color: var(--color-text);
 }
 
+.template-id-value {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  word-break: break-all;
+}
+
 .author-link {
   color: var(--color-primary);
   text-decoration: none;
@@ -416,7 +433,6 @@ const descriptionPreview = computed(() => {
   padding: 12px;
   background: rgba(0, 0, 0, 0.2);
   border-radius: var(--radius);
-  border-left: 3px solid var(--color-primary);
 }
 
 .description-text {

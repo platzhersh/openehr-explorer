@@ -27,6 +27,344 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.16.1",
+    date: "2026-12-27",
+    highlights: [
+      {
+        title: "More EHR details",
+        description:
+          "Modifiable and Queryable show their values on EHRBase, and the EHR Detail tab lists the status's other details.",
+        tourId: "ehrs",
+        routePath: "/ehrs",
+      },
+      {
+        title: "EHR search",
+        description:
+          "Searching by subject ID works on EHRBase, and values with an apostrophe no longer break the search.",
+      },
+      {
+        title: "Search the EHR JSON",
+        description: "Press Ctrl/Cmd+F on an EHR's JSON tab to find a key or value.",
+      },
+      {
+        title: "Easier template selection",
+        description: "Click anywhere on a template in the list to select it.",
+      },
+    ],
+  },
+  {
+    version: "0.16.0",
+    date: "2026-12-27",
+    highlights: [
+      {
+        title: "Composition form fixes",
+        description:
+          "Invalid forms are no longer saved as empty compositions, the Time field is saved, updates work on EHRBase again and drafts come back with their values.",
+      },
+      {
+        title: "Guides",
+        description:
+          "Open the website guides from the sidebar or with Ctrl/Cmd+Shift+G, starting with a beginner's guide.",
+      },
+      {
+        title: "First steps",
+        description:
+          "Empty views now offer the next step, from adding a server to creating your first composition.",
+      },
+      {
+        title: "Cleaner screens",
+        description:
+          "Readable timestamps, composition names in the directory, fewer badges and explanations moved into tooltips. Views also fit small windows.",
+      },
+    ],
+  },
+  {
+    version: "0.15.1",
+    date: "2026-12-19",
+    highlights: [
+      {
+        title: "Keyboard navigation",
+        description:
+          "A clear focus ring, a skip-to-content link and arrow-key navigation in trees and lists let you work without a mouse. Dialogs keep focus inside them.",
+      },
+      {
+        title: "Shortcuts list",
+        description:
+          "Press ? at any time to see every keyboard shortcut, or open the list from the command palette.",
+      },
+      {
+        title: "Consistent tooltips",
+        description:
+          "Tooltips now look and behave the same everywhere: they appear after a short delay, stay inside the window and show the shortcut where there is one.",
+      },
+    ],
+  },
+  {
+    version: "0.15.0",
+    date: "2026-12-14",
+    highlights: [
+      {
+        title: "Command palette",
+        description:
+          "Press Ctrl/Cmd+K to jump to any view or action from the keyboard. Commands adapt to the view you are in, such as the AQL Runner or the Composition Viewer.",
+        tourId: "app-intro",
+        routePath: "/dashboard",
+      },
+      {
+        title: "Collapsible sidebar",
+        description:
+          "Collapse the sidebar to an icon-only rail when you want more room for the main view.",
+      },
+      {
+        title: "Colored server badges",
+        description:
+          "Server types now show in vendor colors, so you can tell your CDRs apart at a glance.",
+      },
+      {
+        title: "Choose whether to see tours",
+        description:
+          "The app now asks once whether you want product tours, and the app tour covers the new quick actions.",
+      },
+    ],
+  },
+  {
+    version: "0.14.2",
+    date: "2026-12-12",
+    highlights: [
+      {
+        title: "Parent and child codes",
+        description:
+          "The concept description modal now lists a code's parent and child codes, so you can see where it sits in the terminology.",
+        tourId: "terminology",
+        routePath: "/terminology",
+      },
+      {
+        title: "More terminology lookups succeed",
+        description:
+          "UCUM units, openEHR code sets and LOINC (LNC) tags now map to the right FHIR code system.",
+      },
+      {
+        title: "Linux polish",
+        description:
+          "Dropdown menus match the app's styling, and the updater no longer offers an in-app install on systems without dpkg.",
+      },
+    ],
+  },
+  {
+    version: "0.14.1",
+    date: "2026-12-11",
+    highlights: [
+      {
+        title: "Describe terminology concepts",
+        description:
+          "Open a modal with the details of a bound concept straight from the Template Browser or the Terminology Browser.",
+        tourId: "templates",
+        routePath: "/templates",
+      },
+      {
+        title: "Icons on toolbar buttons",
+        description:
+          "The AQL Runner, EHR Browser, Composition Viewer and Server Manager toolbars now show icons next to their actions.",
+      },
+      {
+        title: "Smoother server setup",
+        description:
+          "The server form no longer flickers while detecting the server type, and sandbox links tell you when they match a profile you already have.",
+      },
+    ],
+  },
+  {
+    version: "0.14.0",
+    date: "2026-12-11",
+    highlights: [
+      {
+        title: "Try a sandbox in one click",
+        description:
+          "Set up the EHRBase or FerroEHR sandbox, or a local Docker EHRBase, from the Servers view. Each comes with a few starter queries.",
+        tourId: "servers",
+        routePath: "/servers",
+      },
+      {
+        title: "Share queries and collections",
+        description:
+          "Copy a query as a link, export your saved queries as a collection, and open links to queries, servers and sandboxes straight in the app. It always asks before importing.",
+        tourId: "aql",
+        routePath: "/aql",
+      },
+      {
+        title: "Copy requests as code",
+        description: "The Request Inspector can copy any request as curl, Python or JavaScript.",
+        tourId: "inspector",
+      },
+      {
+        title: "Server type detected for you",
+        description:
+          "When you create a server profile, the app can work out whether it is EHRBase, Better, FerroEHR or generic.",
+      },
+      {
+        title: "Smoother first run",
+        description:
+          "Themed checkboxes and radio buttons, and the consent dialog no longer overlaps the app tour.",
+      },
+    ],
+  },
+  {
+    version: "0.13.0",
+    date: "2026-12-09",
+    highlights: [
+      {
+        title: "Example compositions for templates",
+        description:
+          "The Template Browser has a new Example tab that generates a sample composition for the selected template, in the format, data type and detail level you choose.",
+      },
+      {
+        title: "Sidebar icons",
+        description: "The sidebar navigation now uses line icons instead of letters.",
+      },
+      {
+        title: "Linux ARM64 and Arch support",
+        description:
+          "ARM64 Linux builds are now available, and Arch Linux and Omarchy are supported.",
+      },
+      {
+        title: "More resilient storage",
+        description:
+          "If the Windows config folder can't be created, the app tries another per-user folder, and a failed server-profile save now shows an error instead of failing silently.",
+      },
+    ],
+  },
+  {
+    version: "0.12.1",
+    date: "2026-12-04",
+    highlights: [
+      {
+        title: "Cleaner Overview on Windows",
+        description: "The Overview page no longer shows a stray horizontal scrollbar on Windows.",
+      },
+    ],
+  },
+  {
+    version: "0.12.0",
+    date: "2026-12-02",
+    highlights: [
+      {
+        title: "Manage Better Platform templates",
+        description:
+          "Delete, retire and unretire templates on Better Platform, and filter the Template Browser by tags.",
+        tourId: "templates",
+        routePath: "/templates",
+      },
+      {
+        title: "Restore and validate compositions",
+        description:
+          "Bring back deleted compositions on Better Platform, and validate a composition without saving it.",
+      },
+      {
+        title: "Pick a terminology server from a list",
+        description: "Search the HL7 terminology server registry instead of typing a URL by hand.",
+        tourId: "terminology",
+        routePath: "/terminology",
+      },
+      {
+        title: "Better AQL editing and export",
+        description:
+          "Template path autocomplete, AQL paths shown beside FLAT paths, and result export that works, now with JSON.",
+        tourId: "aql",
+        routePath: "/aql",
+      },
+      {
+        title: "More in the Request Inspector",
+        description:
+          "See the User-Agent on each request, and keep your request history when you switch server profile.",
+        tourId: "inspector",
+      },
+    ],
+  },
+  {
+    version: "0.11.0",
+    date: "2026-11-27",
+    highlights: [
+      {
+        title: "Overwrite templates on upload",
+        description:
+          "Uploading an OPT for a template that already exists can now replace it. On Better Platform, re-uploading an identical template is no longer reported as an error.",
+        tourId: "templates",
+        routePath: "/templates",
+      },
+      {
+        title: "RM type badges for Better Platform",
+        description:
+          "Web templates from Better Platform now show RM type badges in the Template Browser, just like on other servers.",
+      },
+      {
+        title: "Better Request Inspector",
+        description:
+          "XML and HTML request bodies are now syntax-highlighted, and Clear asks for confirmation before wiping the log.",
+        tourId: "inspector",
+      },
+      {
+        title: "Server list survives keychain problems",
+        description:
+          "Your servers are still listed when the OS keychain can't be read, and the app no longer probes the keychain at startup.",
+      },
+    ],
+  },
+  {
+    version: "0.10.3",
+    date: "2026-11-13",
+    highlights: [
+      {
+        title: "More accessible tours and What's New",
+        description:
+          "Feature tours and this What's New panel are now proper modal dialogs: keyboard focus stays inside, Escape closes them, and screen readers announce them correctly.",
+      },
+    ],
+  },
+  {
+    version: "0.10.2",
+    date: "2026-11-07",
+    highlights: [
+      {
+        title: "Copy a template's ID",
+        description:
+          "Template Metadata in the Template Browser now shows the template ID, with a copy button so you can paste it straight into a query or API call.",
+      },
+    ],
+  },
+  {
+    version: "0.10.1",
+    date: "2026-11-07",
+    highlights: [
+      {
+        title: "Run queries with Cmd/Ctrl+Enter",
+        description:
+          "The AQL run shortcut now works reliably: Cmd+Enter on macOS, Ctrl+Enter on Windows and Linux.",
+        tourId: "aql",
+        routePath: "/aql",
+      },
+      {
+        title: "Better Platform example compositions",
+        description:
+          "Templates on Better Platform servers now fall back to Better's own example endpoint when the standard one isn't available.",
+        tourId: "templates",
+        routePath: "/templates",
+      },
+      {
+        title: "HTML responses highlighted in the Inspector",
+        description:
+          "The Request Inspector now syntax-highlights HTML responses, making error pages easier to read.",
+        tourId: "inspector",
+      },
+      {
+        title: "Clearer server list",
+        description:
+          "An empty server list now links to the sandbox setup guide, and the auth badge shows a key icon with a tooltip.",
+        tourId: "servers",
+        routePath: "/servers",
+      },
+    ],
+  },
+  {
     version: "0.10.0",
     date: "2026-10-09",
     highlights: [

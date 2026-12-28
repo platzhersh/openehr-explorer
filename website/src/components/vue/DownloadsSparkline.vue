@@ -7,7 +7,8 @@
 // vanilla-JS IIFE that used to live at the bottom of index.html.
 import { computed, onMounted, ref } from "vue";
 
-const HISTORY_URL = "https://raw.githubusercontent.com/platzhersh/openehr-explorer/data/docs/downloads-history.json";
+const HISTORY_URL =
+  "https://raw.githubusercontent.com/platzhersh/openehr-explorer/data/docs/downloads-history.json";
 // A couple of days of noisy, near-flat snapshots isn't a curve worth
 // showing — wait for more than 3 days of history before the sparkline
 // appears.
@@ -19,7 +20,7 @@ const TOOLTIP_CLEARANCE = 40;
 
 interface Point {
   date: string;
-  total: number;
+  total: number; // installer downloads (mapped from `installers` on load)
 }
 
 interface Coord {
@@ -32,6 +33,7 @@ const linePath = ref("");
 const areaPath = ref("");
 const description = ref("");
 const caption = ref("");
+const rescaledBefore = ref(""); // ISO date of the first installers-only snapshot, "" if nothing was rescaled
 const points = ref<Point[]>([]);
 const coords = ref<Coord[]>([]);
 const hoverIndex = ref<number | null>(null);
@@ -68,6 +70,25 @@ function buildPaths(pts: Coord[]) {
   return { line, area };
 }
 
+// Snapshot dates are ISO (YYYY-MM-DD). Show them in the visitor's own
+// locale with a spelled-out month ("28 Aug 2026" / "Aug 28, 2026"), which
+// can't be misread as DD/MM vs MM/DD. Parsed and formatted in UTC so the
+// day never shifts with the visitor's timezone; falls back to the raw
+// string if it isn't a valid date.
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+function formatDate(iso: string): string {
+  const date = new Date(`${iso}T00:00:00Z`);
+  // JS rolls impossible dates over (2026-02-30 becomes 2 March), so also
+  // require the parsed date to round-trip to the same calendar day.
+  const valid = !Number.isNaN(date.getTime()) && date.toISOString().startsWith(iso);
+  return valid ? dateFormat.format(date) : iso;
+}
+
 // The history file comes from a cross-origin fetch, not a schema this
 // component controls — a malformed entry (missing/non-numeric `total`)
 // would otherwise flow into Math.min/max as NaN and silently draw
@@ -77,8 +98,49 @@ function isWellFormedPoint(value: unknown): value is Point {
   return typeof point?.date === "string" && Number.isFinite(point?.total);
 }
 
+// Snapshots from before the installers-only count only have `total`, which
+// also counted updater traffic (latest.json, .sig) and CI downloads. To keep
+// the long history, those entries are rescaled by the installers/total ratio
+// of the first snapshot that has both, so the curve joins up at the switch.
+// It is an estimate (flagged by the footnote), not a recorded figure.
+interface Entry {
+  date?: unknown;
+  total?: unknown;
+  installers?: unknown;
+}
+
+// Only finite totals are scaled: anything else (null, a string, missing) is passed
+// through unchanged so isWellFormedPoint rejects it, instead of multiplying to 0 and
+// drawing an invented zero.
+function rescale(total: unknown, ratio: number): unknown {
+  return typeof total === "number" && Number.isFinite(total) ? Math.round(total * ratio) : total;
+}
+
+function toSeries(rawPoints: unknown[]): { points: unknown[]; rescaledBefore: string } {
+  const entries = rawPoints as Entry[];
+  const switchIndex = entries.findIndex((e) => Number.isFinite(e?.installers));
+  // No installer figures recorded yet: plot the old totals unchanged.
+  if (switchIndex === -1)
+    return { points: entries.map((e) => ({ date: e?.date, total: e?.total })), rescaledBefore: "" };
+
+  const first = entries[switchIndex];
+  const ratio =
+    Number.isFinite(first.total) && (first.total as number) > 0
+      ? (first.installers as number) / (first.total as number)
+      : 1;
+  const points = entries.map((e, i) => ({
+    date: e?.date,
+    total: i < switchIndex ? rescale(e?.total, ratio) : e?.installers,
+  }));
+  return {
+    points,
+    rescaledBefore: switchIndex > 0 && typeof first.date === "string" ? first.date : "",
+  };
+}
+
 function render(rawPoints: unknown[]) {
-  const parsed = rawPoints.filter(isWellFormedPoint);
+  const series = toSeries(rawPoints);
+  const parsed = series.points.filter(isWellFormedPoint);
   if (parsed.length < MIN_POINTS) return;
 
   const pointCoords = buildCoords(parsed);
@@ -89,9 +151,10 @@ function render(rawPoints: unknown[]) {
   areaPath.value = paths.area;
 
   const first = parsed[0];
-  const last = parsed[parsed.length - 1];
-  description.value = `Total downloads grew from ${first.total} on ${first.date} to ${last.total} on ${last.date}.`;
-  caption.value = `since ${first.date}`;
+  const last = parsed.at(-1) ?? first;
+  description.value = `Total downloads grew from ${first.total} on ${formatDate(first.date)} to ${last.total} on ${formatDate(last.date)}.`;
+  caption.value = `downloads since ${formatDate(first.date)}`;
+  rescaledBefore.value = series.rescaledBefore;
   visible.value = true;
 }
 
@@ -150,7 +213,12 @@ onMounted(() => {
             y1="0"
             :y2="HEIGHT"
           ></line>
-          <circle class="downloads-sparkline-dot" :cx="hovered.coord.x" :cy="hovered.coord.y" r="2.5"></circle>
+          <circle
+            class="downloads-sparkline-dot"
+            :cx="hovered.coord.x"
+            :cy="hovered.coord.y"
+            r="2.5"
+          ></circle>
         </g>
         <!-- Transparent hit area: the paths alone leave gaps above the
              curve where pointermove would never fire. -->
@@ -164,14 +232,30 @@ onMounted(() => {
       >
         <strong>{{ hovered.point.total.toLocaleString() }}</strong>
         <span aria-hidden="true">·</span>
-        <span>{{ hovered.point.date }}</span>
+        <span>{{ formatDate(hovered.point.date) }}</span>
       </output>
     </div>
-    <span class="downloads-sparkline-caption">{{ caption }}</span>
+    <div class="downloads-sparkline-text">
+      <span class="downloads-sparkline-caption">{{ caption }}</span>
+      <span v-if="rescaledBefore" class="downloads-sparkline-note">
+        (Installers only; data before {{ formatDate(rescaledBefore) }} rescaled)
+      </span>
+    </div>
   </div>
 </template>
 
 <style>
+.downloads-sparkline-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.downloads-sparkline-note {
+  color: var(--text-muted);
+  font-size: 0.58rem;
+  letter-spacing: 0.01em;
+}
 .downloads-sparkline {
   margin-top: 10px;
   display: inline-flex;

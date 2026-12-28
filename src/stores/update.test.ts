@@ -1,11 +1,17 @@
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const { trackMock } = vi.hoisted(() => ({ trackMock: vi.fn() }));
+
 vi.mock("@tauri-apps/plugin-updater", () => ({
   check: vi.fn(),
 }));
 vi.mock("@tauri-apps/plugin-process", () => ({
   relaunch: vi.fn(),
+}));
+
+vi.mock("../composables/useAnalytics", () => ({
+  useAnalytics: () => ({ track: trackMock }),
 }));
 
 import { check, type Update } from "@tauri-apps/plugin-updater";
@@ -59,6 +65,7 @@ describe("useUpdateStore", () => {
     setActivePinia(createPinia());
     vi.mocked(check).mockReset();
     vi.mocked(relaunch).mockReset();
+    trackMock.mockReset();
   });
 
   it("marks an update available and keeps the raw instance (not a reactive proxy)", async () => {
@@ -110,5 +117,27 @@ describe("useUpdateStore", () => {
     // try/catch would land here as `status: "error"` instead.
     expect(store.error).toBeNull();
     expect(relaunch).toHaveBeenCalledOnce();
+  });
+
+  it("tracks update_install_clicked with from/to versions before installing", async () => {
+    vi.mocked(check).mockResolvedValue(new FakeUpdate(7) as unknown as Update);
+    vi.mocked(relaunch).mockResolvedValue(undefined);
+
+    const store = useUpdateStore();
+    await store.checkForUpdates();
+    expect(trackMock).not.toHaveBeenCalled();
+    await store.downloadAndInstall();
+
+    expect(trackMock).toHaveBeenCalledOnce();
+    expect(trackMock).toHaveBeenCalledWith("update_install_clicked", {
+      from_version: "0.4.2",
+      to_version: "0.4.3",
+    });
+  });
+
+  it("does not track an install click when no update is available", async () => {
+    const store = useUpdateStore();
+    await store.downloadAndInstall();
+    expect(trackMock).not.toHaveBeenCalled();
   });
 });

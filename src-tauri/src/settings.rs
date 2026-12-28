@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::commands::server::ServerProfile;
 
@@ -32,6 +33,11 @@ pub struct GlobalSettings {
     /// still trigger either manually. Defaults to `true`.
     #[serde(default = "default_tours_enabled")]
     pub tours_enabled: bool,
+    /// Whether the one-time "Show product tours?" question has been answered.
+    /// Until it is, no tour auto-starts; the frontend asks first and stores the
+    /// answer in `tours_enabled`.
+    #[serde(default)]
+    pub tours_preference_asked: bool,
     /// IDs of feature tours the user has completed or explicitly skipped.
     /// A tour whose ID appears here never auto-starts again, though it can
     /// still be replayed manually from Settings.
@@ -44,6 +50,41 @@ pub struct GlobalSettings {
     /// records the current version as the baseline.
     #[serde(default)]
     pub last_seen_version: Option<String>,
+    /// App version of the previous launch, updated on every launch (unlike
+    /// `last_seen_version`, which only moves when What's New is acknowledged).
+    /// Lets the frontend detect "first launch after an upgrade" for the
+    /// `app_updated` analytics event even when tours / What's New are off.
+    #[serde(default)]
+    pub last_launched_version: Option<String>,
+    /// Send `User-Agent: openehr-explorer/<version>` on requests to CDRs so
+    /// servers and proxies can identify the app. Defaults to `true`; users can
+    /// turn it off in Settings.
+    #[serde(default = "default_send_user_agent")]
+    pub send_user_agent: bool,
+    /// Start "Copy as code" snippets with a comment naming openEHR Explorer
+    /// (OEH-177). Defaults to `true`.
+    #[serde(default = "default_snippet_attribution")]
+    pub snippet_attribution: bool,
+    /// Whether the one-time "How did you hear about openEHR Explorer?" question
+    /// (OEH-178) has been shown. Only ever asked after analytics consent.
+    #[serde(default)]
+    pub heard_about_us_asked: bool,
+}
+
+fn default_snippet_attribution() -> bool {
+    true
+}
+
+fn default_send_user_agent() -> bool {
+    true
+}
+
+/// Mirror of `GlobalSettings::send_user_agent`, readable from the synchronous
+/// request builder without re-reading `settings.json` on every request.
+static SEND_USER_AGENT: AtomicBool = AtomicBool::new(true);
+
+pub fn send_user_agent_enabled() -> bool {
+    SEND_USER_AGENT.load(Ordering::Relaxed)
 }
 
 fn default_tours_enabled() -> bool {
@@ -67,33 +108,30 @@ impl Default for GlobalSettings {
             analytics_enabled: false,
             analytics_consent_asked: false,
             tours_enabled: true,
+            tours_preference_asked: false,
             completed_tours: Vec::new(),
             last_seen_version: None,
+            last_launched_version: None,
+            send_user_agent: true,
+            snippet_attribution: true,
+            heard_about_us_asked: false,
         }
     }
 }
 
 fn get_settings_path() -> PathBuf {
-    let config_dir = dirs_config_dir().join("openehr-explorer");
+    let config_dir = crate::paths::config_dir();
     fs::create_dir_all(&config_dir).ok();
     config_dir.join("settings.json")
-}
-
-fn dirs_config_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
-        PathBuf::from(dir)
-    } else if let Ok(home) = std::env::var("HOME") {
-        PathBuf::from(home).join(".config")
-    } else {
-        PathBuf::from(".config")
-    }
 }
 
 pub fn load_settings() -> GlobalSettings {
     let path = get_settings_path();
     if path.exists() {
         let data = fs::read_to_string(&path).unwrap_or_default();
-        serde_json::from_str::<GlobalSettings>(&data).unwrap_or_default()
+        let settings = serde_json::from_str::<GlobalSettings>(&data).unwrap_or_default();
+        SEND_USER_AGENT.store(settings.send_user_agent, Ordering::Relaxed);
+        settings
     } else {
         let settings = GlobalSettings::default();
         // Write defaults on first launch
@@ -107,7 +145,8 @@ pub fn load_settings() -> GlobalSettings {
 fn save_settings_to_disk(settings: &GlobalSettings) -> Result<(), String> {
     let path = get_settings_path();
     let data = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    fs::write(&path, data).map_err(|e| e.to_string())
+    // Same message shape as profile saves, so the UI can recognise a write failure.
+    fs::write(&path, data).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
 /// Resolve the effective terminology server URL using the two-level hierarchy:
@@ -124,7 +163,7 @@ pub fn effective_terminology_url(
 
 #[tauri::command]
 pub async fn get_config_dir() -> Result<String, String> {
-    let config_dir = dirs_config_dir().join("openehr-explorer");
+    let config_dir = crate::paths::config_dir();
     config_dir
         .to_str()
         .map(|s| s.to_string())
@@ -145,6 +184,7 @@ pub async fn get_settings() -> Result<GlobalSettings, String> {
 #[tauri::command]
 pub async fn save_settings(settings: GlobalSettings) -> Result<GlobalSettings, String> {
     save_settings_to_disk(&settings)?;
+    SEND_USER_AGENT.store(settings.send_user_agent, Ordering::Relaxed);
     crate::crash_report::set_enabled(settings.analytics_enabled);
     Ok(settings)
 }

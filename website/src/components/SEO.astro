@@ -7,13 +7,35 @@ interface Props {
   description: string;
   path: string; // e.g. "" for the homepage, "docs.html" for the docs page
   keywords?: string;
+  /** Set for articles (guides): adds Article structured data. */
+  article?: { headline: string; published: Date; updated?: Date; tags: string[] };
+  /** Social card, relative to the site root. */
+  image?: string;
 }
 
 const SITE_URL = "https://openehr-explorer.dev/";
 
-const { title, description, path, keywords } = Astro.props;
+const { title, description, path, keywords, article, image } = Astro.props;
 const canonical = `${SITE_URL}${path}`;
-const ogImage = `${SITE_URL}assets/og-image.png`;
+const ogImage = `${SITE_URL}${image ?? "assets/og-image.png"}`;
+const modified = article && (article.updated ?? article.published);
+const author = { "@type": "Person", name: "Christian Glatthard", url: "https://github.com/platzhersh" };
+// "<" is escaped so no title can close the script element.
+const jsonLd =
+  article &&
+  JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: article.headline,
+    description,
+    image: ogImage,
+    datePublished: article.published.toISOString(),
+    dateModified: modified!.toISOString(),
+    keywords: article.tags.join(", ") || undefined,
+    author,
+    publisher: author,
+    mainEntityOfPage: canonical,
+  }).replaceAll("<", "\\u003c");
 
 // Root-relative, base-prefixed — see SiteHeader.astro for why a plain
 // relative href like "favicon.ico" isn't safe here.
@@ -29,6 +51,8 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
 <meta name="description" content={description} />
 {keywords && <meta name="keywords" content={keywords} />}
 <link rel="canonical" href={canonical} />
+<link rel="alternate" type="application/rss+xml" title="openEHR Explorer Guides" href={`${BASE}rss.xml`} />
+{jsonLd && <script type="application/ld+json" is:inline set:html={jsonLd} />}
 <link rel="icon" href={`${BASE}favicon.ico`} sizes="any" />
 <link rel="icon" type="image/svg+xml" href={`${BASE}assets/favicon.svg`} />
 <link rel="icon" type="image/png" sizes="16x16" href={`${BASE}assets/favicon-16.png`} />
@@ -38,7 +62,9 @@ const BASE = import.meta.env.BASE_URL.replace(/\/*$/, "/");
 <link rel="manifest" href={`${BASE}site.webmanifest`} />
 
 <!-- Open Graph -->
-<meta property="og:type" content="website" />
+<meta property="og:type" content={article ? "article" : "website"} />
+{article && <meta property="article:published_time" content={article.published.toISOString()} />}
+{article && <meta property="article:modified_time" content={modified!.toISOString()} />}
 <meta property="og:site_name" content="openEHR Explorer" />
 <meta property="og:title" content={title} />
 <meta property="og:description" content={description} />

@@ -14,7 +14,7 @@ defineEmits<{ dismiss: [] }>();
       type="button"
       class="dismissible-error-close"
       aria-label="Dismiss error"
-      title="Dismiss"
+      data-tooltip="Dismiss"
       @click="$emit('dismiss')"
     >
       <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">

@@ -13,6 +13,7 @@ const navGroups = [
       { href: "#prerequisites", label: "Prerequisites" },
       { href: "#installation", label: "Installation" },
       { href: "#first-connection", label: "First Connection" },
+      { href: "#sandbox", label: "Setting Up a Sandbox" },
     ],
   },
   {
@@ -32,6 +33,9 @@ const navGroups = [
     title: "Configuration",
     links: [
       { href: "#server-profiles", label: "Server Profiles" },
+      { href: "#deep-links", label: "Links & Badge" },
+      { href: "#team-workflow", label: "Working as a Team" },
+      { href: "#terminology-servers", label: "Terminology Servers" },
       { href: "#keyboard-shortcuts", label: "Keyboard Shortcuts" },
     ],
   },
@@ -58,16 +62,19 @@ const navGroups = [
     <main class="docs-content">
       <!-- Getting Started -->
       <section id="prerequisites">
-        <h2>Prerequisites</h2>
+        <h2><a class="heading-anchor" href="#prerequisites">Prerequisites</a></h2>
         <p>
           openEHR Explorer is a native desktop application. There are no runtime dependencies — you do not need Java, Docker, Node.js, or
           any other runtime installed to use it.
         </p>
-        <h3>System Requirements</h3>
+        <h3 id="system-requirements"><a class="heading-anchor" href="#system-requirements">System Requirements</a></h3>
         <ul>
           <li><strong>macOS:</strong> macOS 12 (Monterey) or later</li>
           <li><strong>Windows:</strong> Windows 10 (version 1803) or later</li>
-          <li><strong>Linux:</strong> Ubuntu 22.04+, Fedora 37+, or equivalent (WebKit2GTK required)</li>
+          <li>
+            <strong>Linux:</strong> Ubuntu 22.04+, Fedora 37+, Arch / Omarchy, or equivalent (WebKit2GTK 4.1 required). Supported CPU architectures: x86_64 (amd64)
+            and ARM64 (aarch64)
+          </li>
           <li><strong>Disk space:</strong> ~10 MB</li>
         </ul>
         <p>
@@ -77,25 +84,25 @@ const navGroups = [
       </section>
 
       <section id="installation">
-        <h2>Installation</h2>
+        <h2><a class="heading-anchor" href="#installation">Installation</a></h2>
         <Callout title="Early Development">
           openEHR Explorer is currently in early development. Check <a href="https://github.com/platzhersh/openehr-explorer/releases"
             >GitHub Releases</a
           > for the latest version.
         </Callout>
 
-        <h3>macOS</h3>
+        <h3 id="macos"><a class="heading-anchor" href="#macos">macOS</a></h3>
         <p>
           Download the <code>.dmg</code> file from <a href="https://github.com/platzhersh/openehr-explorer/releases">GitHub Releases</a>. Open the
           DMG and drag openEHR Explorer to your Applications folder. Or install via Homebrew:
         </p>
         <CodeBlock client:load segments={[{ cmd: "brew install --cask platzhersh/openehr-explorer/openehr-explorer" }]} />
-        <p>Not yet notarized by Apple — see <a href="#troubleshooting">Troubleshooting</a> if macOS reports the app as damaged on first launch.</p>
+        <p>Releases are signed with an Apple Developer ID and notarized by Apple, so macOS opens them without a Gatekeeper warning. Older releases weren't notarized &mdash; see <a href="#troubleshooting">Troubleshooting</a> if macOS reports the app as damaged.</p>
 
-        <h3>Windows</h3>
+        <h3 id="windows"><a class="heading-anchor" href="#windows">Windows</a></h3>
         <p>
           Download the <code>.exe</code> installer from <a href="https://github.com/platzhersh/openehr-explorer/releases">GitHub Releases</a> and
-          run it. The app will be added to your Start menu. Or install via Scoop:
+          run it. The app will be added to your Start menu. You can also get it from the <a href="https://apps.microsoft.com/detail/xp8k7hl5sq52cw">Microsoft Store</a>, or install via Scoop:
         </p>
         <CodeBlock
           client:load
@@ -105,15 +112,12 @@ const navGroups = [
           ]}
         />
         <p id="code-signing">
-          <strong>Code signing:</strong> Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer"
-            >SignPath.io</a
-          >, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer">SignPath Foundation</a>. Signing is being rolled
-          out; releases that are not yet signed trigger a Windows SmartScreen warning on first launch &mdash; click &ldquo;More info&rdquo; &rarr;
-          &ldquo;Run anyway&rdquo;. See the <a href="privacy.html">privacy policy</a> for what the app sends over the network. winget support is
-          planned.
+          <strong>Code signing:</strong> Windows installers and executables are Authenticode-signed with an Open Source Developer certificate. SmartScreen
+          may still show &ldquo;Windows protected your PC&rdquo; on first launch while download reputation builds &mdash; see <a href="#windows-smartscreen">Troubleshooting</a>. See the <a href="privacy.html">privacy policy</a> for what the app sends over the
+          network. The Microsoft Store build avoids the SmartScreen prompt. winget support is planned.
         </p>
 
-        <h3>Linux</h3>
+        <h3 id="linux"><a class="heading-anchor" href="#linux">Linux</a></h3>
         <p>
           <strong>apt (Debian/Ubuntu, recommended):</strong> a self-hosted apt repository is published at <a
             href="https://github.com/platzhersh/apt-openehr-explorer">platzhersh/apt-openehr-explorer</a
@@ -143,28 +147,76 @@ const navGroups = [
         <p><strong>Debian/Ubuntu (.deb, manual download):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.10.0_amd64.deb" }]}
+          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.16.1_amd64.deb" }]}
         />
         <p><strong>AppImage (any distro):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ cmd: "chmod +x openEHR.Explorer_0.10.0_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.10.0_amd64.AppImage" }]}
+          segments={[{ cmd: "chmod +x openEHR.Explorer_0.16.1_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.16.1_amd64.AppImage" }]}
         />
         <p>
-          An AUR package (<code>open-ehr-explorer-bin</code>) is prepared and will be published once <a href="https://aur.archlinux.org">AUR</a> account
-          registration &mdash; currently paused archive-wide &mdash; reopens.
+          Both <code>.deb</code> (<code>amd64</code>, <code>arm64</code>) and <code>.AppImage</code> (<code>amd64</code>, <code>aarch64</code>) are published
+          for each release. Pick the file matching your CPU (<code>uname -m</code> prints <code>x86_64</code> or <code>aarch64</code>). The apt repository
+          serves both architectures automatically.
         </p>
+
+        <h4>Arch Linux / Omarchy</h4>
+        <p>
+          An AUR package (<code>open-ehr-explorer-bin</code>, <code>x86_64</code> and <code>aarch64</code>) is prepared and will be published once{" "}
+          <a href="https://aur.archlinux.org">AUR</a> account registration &mdash; currently paused archive-wide &mdash; reopens. Until then, use the AppImage
+          or build from source. Runtime dependency: <code>webkit2gtk-4.1</code> (and <code>gtk3</code>).
+        </p>
+        <CodeBlock
+          client:load
+          segments={[
+            { comment: "# Once published on the AUR:" },
+            { cmd: "yay -S open-ehr-explorer-bin" },
+            { comment: "# AppImage on Arch needs fuse2:" },
+            { cmd: "sudo pacman -S --needed webkit2gtk-4.1 fuse2" },
+          ]}
+        />
+        <p>
+          <strong>Interim: install the release <code>.deb</code> directly.</strong> This unpacks the same files the AUR package will install. It is not tracked
+          by <code>pacman</code>, so updates are manual (repeat with the new version) and removal is manual too. Because there is no <code>dpkg</code> on Arch, the in-app
+          updater can&rsquo;t install updates there: the update banner tells you to update through your package manager instead. Use <code>amd64</code> on x86_64 or{" "}
+          <code>arm64</code> on aarch64 (<code>uname -m</code>); arm64 packages exist from the first release that ships ARM64 builds.
+        </p>
+        <CodeBlock
+          client:load
+          segments={[
+            { cmd: "sudo pacman -S --needed webkit2gtk-4.1 gtk3 libarchive" },
+            { cmd: "mkdir deb && cd deb" },
+            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.16.1/openEHR.Explorer_0.16.1_amd64.deb" },
+            { cmd: "bsdtar -xf openEHR.Explorer_0.16.1_amd64.deb" },
+            { cmd: "sudo tar -xf data.tar.* -C /" },
+          ]}
+        />
+        <p><strong>Build from source (Arch):</strong></p>
+        <CodeBlock
+          client:load
+          segments={[
+            { cmd: "sudo pacman -S --needed webkit2gtk-4.1 base-devel curl wget file openssl librsvg rustup nodejs npm" },
+            { cmd: "rustup default stable" },
+            { cmd: "git clone https://github.com/platzhersh/openehr-explorer && cd openehr-explorer" },
+            { cmd: "npm install && npm run tauri build" },
+          ]}
+        />
+        <p>
+          <strong>Blank window or EGL errors (Wayland / VMs such as UTM on Apple Silicon):</strong> WebKitGTK's DMA-BUF renderer can fail under Hyprland or in
+          virtual machines. Disable it with:
+        </p>
+        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.16.1_aarch64.AppImage" }]} />
       </section>
 
       <section id="first-connection">
-        <h2>First Connection</h2>
+        <h2><a class="heading-anchor" href="#first-connection">First Connection</a></h2>
         <p>After installing and launching the app, follow these steps to connect to your first openEHR CDR:</p>
         <ol>
           <li>Click <strong>Servers</strong> in the sidebar to open the Server Manager.</li>
           <li>Click <strong>"+ Add Server"</strong>.</li>
           <li>Enter a display name (e.g., "Local EHRBase").</li>
           <li>Enter the base URL of your CDR (e.g., <code>http://localhost:8080/ehrbase</code>).</li>
-          <li>Select the server type: <strong>EHRBase</strong>, <strong>Better Platform</strong>, or <strong>Generic</strong>.</li>
+          <li>Select the server type: <strong>EHRBase</strong>, <strong>Better Platform</strong>, <strong>FerroEHR</strong>, or <strong>Generic</strong>.</li>
           <li>
             Choose an authentication method:
             <ul>
@@ -179,9 +231,123 @@ const navGroups = [
         <p>The server now appears in the sidebar switcher at the top. Select it to start browsing EHRs, templates, and running queries.</p>
       </section>
 
+      <section id="sandbox">
+        <h2><a class="heading-anchor" href="#sandbox">Setting Up a Sandbox</a></h2>
+        <p>
+          No CDR of your own yet? You can try openEHR Explorer against a free sandbox. <strong>EHRBase</strong> and <strong>FerroEHR</strong> both offer a
+          hosted public sandbox (nothing to install) and run locally in Docker, which makes them the easiest to set up. The <strong>Better Sandbox</strong> is
+          hosted too, but needs a manually copied Bearer token.
+        </p>
+        <Callout kind="warning" title="Public sandboxes: demo data only">
+          Never upload real patient data to a hosted sandbox. The servers are reset periodically, and on the EHRBase sandbox all users can see all uploaded data.
+        </Callout>
+
+        <h3 id="ehrbase-sandbox-hosted"><a class="heading-anchor" href="#ehrbase-sandbox-hosted">EHRBase Sandbox (hosted)</a></h3>
+        <p>
+          The <a href="https://sandkiste.ehrbase.org">EHRBase Sandbox</a> is a free public test server. Register on the sandbox portal to get a personal account,
+          then use those credentials with Basic auth:
+        </p>
+        <table>
+          <tbody>
+            <tr><td>Server type</td><td>EHRBase</td></tr>
+            <tr><td>Base URL</td><td><code>https://sandbox.ehrbase.org/ehrbase</code></td></tr>
+            <tr><td>Auth</td><td>Basic &mdash; your personal sandbox account</td></tr>
+          </tbody>
+        </table>
+        <p>The server is periodically reset and refilled with test data, so don't rely on anything you upload staying around.</p>
+        <p>
+          <a href="open.html?action=add-sandbox&amp;preset=ehrbase_public&amp;src=docs"><img src="badge/open-in-explorer.png" alt="Open in openEHR Explorer" height="40" /></a>
+          <br />Already have the app? This opens the setup form for you; enter the account you registered.
+        </p>
+
+        <h3 id="ferroehr-sandbox-hosted"><a class="heading-anchor" href="#ferroehr-sandbox-hosted">FerroEHR Sandbox (hosted)</a></h3>
+        <p>
+          The <a href="https://sandbox.ferroehr.eu">FerroEHR Sandbox</a> is a public demo instance with a single shared account (no personal registration):
+        </p>
+        <table>
+          <tbody>
+            <tr><td>Server type</td><td>FerroEHR</td></tr>
+            <tr><td>Base URL</td><td><code>https://sandbox.ferroehr.eu/ferroehr</code></td></tr>
+            <tr><td>Auth</td><td>Basic &mdash; <code>ferroehr</code> / <code>ferroehr</code></td></tr>
+          </tbody>
+        </table>
+        <p>Because everyone shares the account, data is demo-only and the instance is wiped nightly.</p>
+        <p>
+          <a href="open.html?action=add-sandbox&amp;preset=ferroehr_public&amp;src=docs"><img src="badge/open-in-explorer.png" alt="Open in openEHR Explorer" height="40" /></a>
+          <br />Already have the app? This opens the setup form for you; you enter the shared login.
+        </p>
+
+        <h3 id="ehrbase-local-docker"><a class="heading-anchor" href="#ehrbase-local-docker">EHRBase (local, Docker)</a></h3>
+        <p>Requires <a href="https://www.docker.com/get-started">Docker</a>. The repository ships a ready-made <code>docker-compose.yml</code> (EHRBase + PostgreSQL):</p>
+        <CodeBlock
+          client:load
+          segments={[
+            { cmd: "git clone https://github.com/platzhersh/openehr-explorer" },
+            { cmd: "cd openehr-explorer" },
+            { cmd: "docker-compose up -d" },
+          ]}
+        />
+        <p>EHRBase needs about a minute to start. Then add a server profile:</p>
+        <table>
+          <tbody>
+            <tr><td>Server type</td><td>EHRBase</td></tr>
+            <tr><td>Base URL</td><td><code>http://localhost:8080/ehrbase</code></td></tr>
+            <tr><td>Auth</td><td>Basic &mdash; <code>ehrbase-user</code> / <code>ehrbase-password</code></td></tr>
+            <tr><td>Admin auth (template upload)</td><td>Basic &mdash; <code>ehrbase-admin</code> / <code>ehrbase-admin-password</code></td></tr>
+          </tbody>
+        </table>
+        <p>See <a href="https://github.com/platzhersh/openehr-explorer/blob/main/LOCAL_TESTING.md">LOCAL_TESTING.md</a> for troubleshooting and resetting the environment.</p>
+
+        <h3 id="sandbox-presets"><a class="heading-anchor" href="#sandbox-presets">Sandbox presets in the app</a></h3>
+        <p>
+          With no server configured, the <strong>Servers</strong> view offers <strong>Try a sandbox</strong>, and
+          the arrow next to <strong>Add Server</strong> lists the same presets at any time. A preset prefills the
+          server form, and the form tells you where to get the credentials: the EHRBase sandbox needs a free
+          account from its portal, the FerroEHR sandbox uses a shared demo login. They are shared test servers,
+          so never store real patient data there. Saving the profile also adds a few starter queries.
+        </p>
+
+        <h3 id="ferroehr-local-docker"><a class="heading-anchor" href="#ferroehr-local-docker">FerroEHR (local, Docker)</a></h3>
+        <p>
+          <a href="https://github.com/rubentalstra/FerroEHR">FerroEHR</a> publishes a compose file with each release. Download <code>docker-compose.yml</code> from the{" "}
+          <a href="https://github.com/rubentalstra/FerroEHR/releases">latest release</a> (Docker Compose 2.23.1 or later), then:
+        </p>
+        <CodeBlock client:load segments={[{ cmd: "docker compose up -d" }, { cmd: "curl http://localhost:8080/ferroehr/rest/status" }]} />
+        <table>
+          <tbody>
+            <tr><td>Server type</td><td>FerroEHR</td></tr>
+            <tr><td>Base URL</td><td><code>http://localhost:8080/ferroehr</code></td></tr>
+            <tr><td>Auth</td><td>Basic &mdash; <code>ferroehr</code> / <code>ferroehr</code></td></tr>
+          </tbody>
+        </table>
+        <Callout title="Development defaults">The release configuration ships a single development user. Replace these credentials before exposing the server beyond your machine.</Callout>
+
+        <h3 id="better-sandbox-hosted"><a class="heading-anchor" href="#better-sandbox-hosted">Better Sandbox (hosted)</a></h3>
+        <p>
+          A <a href="https://sandbox.better.care">Better Care Sandbox</a> account gives you a hosted Better Platform without any local setup. It has one catch:
+          the API only accepts <strong>Bearer tokens</strong>, not the username and password you use to log in.
+        </p>
+        <table>
+          <tbody>
+            <tr><td>Server type</td><td>Better Platform</td></tr>
+            <tr><td>Base URL</td><td><code>https://cloud.better.care/ehr</code></td></tr>
+            <tr><td>Auth</td><td>Bearer &mdash; token copied from your browser session (see below)</td></tr>
+          </tbody>
+        </table>
+        <p>To get a token:</p>
+        <ol>
+          <li>Log in to Better Studio in your browser and open the developer tools (<strong>Network</strong> tab).</li>
+          <li>Find a request to <code>cloud.better.care</code> and copy the <code>Authorization: Bearer …</code> value (right-click &rarr; <em>Copy as cURL</em> is handy).</li>
+          <li>Paste the token (without the <code>Bearer </code> prefix) into the profile's Bearer field and click <strong>Test Connection</strong>.</li>
+        </ol>
+        <Callout kind="warning" title="Tokens expire after 15 minutes">
+          Once the token expires, requests fail with <code>401 Unauthorized</code> and you need to paste a fresh one.
+        </Callout>
+      </section>
+
       <!-- Features -->
       <section id="overview-dashboard">
-        <h2>Overview Dashboard</h2>
+        <h2><a class="heading-anchor" href="#overview-dashboard">Overview Dashboard</a></h2>
         <p>
           The Overview tab is the app's landing view — it's where you land after connecting to a server, before diving into the EHR Browser,
           Templates, or AQL Runner.
@@ -195,7 +361,7 @@ const navGroups = [
       </section>
 
       <section id="server-manager">
-        <h2>Server Manager</h2>
+        <h2><a class="heading-anchor" href="#server-manager">Server Manager</a></h2>
         <p>The Server Manager lets you create, edit, and delete server profiles. Each profile stores a connection configuration for a specific openEHR CDR instance.</p>
         <ul>
           <li>Supports <strong>EHRBase</strong>, <strong>Better Platform</strong>, and generic openEHR REST servers.</li>
@@ -205,7 +371,7 @@ const navGroups = [
         </ul>
         <p>Server profiles are stored locally and never sent to any external service. You can configure as many profiles as you need.</p>
 
-        <h3>Server Version Detection</h3>
+        <h3 id="server-version-detection"><a class="heading-anchor" href="#server-version-detection">Server Version Detection</a></h3>
         <p>Each server profile displays the detected CDR version on the profile card. Version detection happens automatically when you test a connection or connect to a server.</p>
         <ul>
           <li><strong>EHRBase:</strong> Fetches version from <code>GET /rest/status</code> (displays <code>ehrbase_version</code>)</li>
@@ -216,7 +382,7 @@ const navGroups = [
       </section>
 
       <section id="ehr-browser">
-        <h2>EHR Browser</h2>
+        <h2><a class="heading-anchor" href="#ehr-browser">EHR Browser</a></h2>
         <p>The EHR Browser displays a paginated list of all Electronic Health Records from the connected CDR.</p>
         <ul>
           <li>Click any EHR to expand it and see its compositions grouped by template.</li>
@@ -226,7 +392,7 @@ const navGroups = [
         </ul>
         <p>The browser uses AQL-based listing for efficient pagination, even on CDRs with thousands of records.</p>
 
-        <h3>Search</h3>
+        <h3 id="search"><a class="heading-anchor" href="#search">Search</a></h3>
         <p>The EHR Browser supports powerful server-side search using typed attribute syntax. All searches execute AQL queries against the CDR and are visible in the Request Inspector.</p>
 
         <h4>Search Syntax</h4>
@@ -254,13 +420,13 @@ const navGroups = [
         <p>Click the <strong>?</strong> icon next to the search bar to view the full syntax reference and examples.</p>
 
         <Callout title="Search Limitations">
-          The <code>hasCompositions:false</code> filter is not supported due to AQL limitations. Date filters (<code>created-on</code>,
+          The <code>hasCompositions:false</code> filter is not supported due to AQL limitations. Date filters (<code>created-on</code>,{" "}
           <code>created-before</code>, <code>created-after</code>) are not supported due to EHRBase implementation constraints.
         </Callout>
       </section>
 
       <section id="composition-viewer">
-        <h2>Composition Viewer</h2>
+        <h2><a class="heading-anchor" href="#composition-viewer">Composition Viewer</a></h2>
         <p>The Composition Viewer provides three synchronized views of any composition:</p>
         <ul>
           <li><strong>Pretty view:</strong> A structured tree rendering with human-readable archetype labels. Archetype node IDs like <code>at0006</code> are replaced with their display names (e.g., "Any Event").</li>
@@ -272,7 +438,7 @@ const navGroups = [
       </section>
 
       <section id="template-browser">
-        <h2>Template Browser</h2>
+        <h2><a class="heading-anchor" href="#template-browser">Template Browser</a></h2>
         <p>The Template Browser lists all templates uploaded to the connected CDR.</p>
         <ul>
           <li>Click a template to inspect its <strong>Web Template</strong> tree structure interactively.</li>
@@ -285,7 +451,7 @@ const navGroups = [
       </section>
 
       <section id="aql-runner">
-        <h2>AQL Runner</h2>
+        <h2><a class="heading-anchor" href="#aql-runner">AQL Runner</a></h2>
         <p>The AQL Runner is a query editor for the Archetype Query Language (AQL), the standard query language for openEHR data.</p>
         <ul>
           <li>Write AQL queries with <strong>syntax highlighting</strong> and intelligent autocomplete.</li>
@@ -296,8 +462,12 @@ const navGroups = [
           <li><strong>Execute:</strong> Run queries with <code>Ctrl/Cmd + Enter</code>.</li>
         </ul>
         <div class="code-block">SELECT<br />&nbsp;&nbsp;e/ehr_id/value as ehr_id,<br />&nbsp;&nbsp;c/uid/value as composition_id,<br />&nbsp;&nbsp;c/name/value as name<br />FROM EHR e<br />&nbsp;&nbsp;CONTAINS COMPOSITION c<br />ORDER BY c/name/value ASC<br />LIMIT 10</div>
+        <p>
+          <a href="open.html?action=open-query&amp;aql=SELECT%0A%20%20e%2Fehr_id%2Fvalue%20as%20ehr_id%2C%0A%20%20c%2Fuid%2Fvalue%20as%20composition_id%2C%0A%20%20c%2Fname%2Fvalue%20as%20name%0AFROM%20EHR%20e%0A%20%20CONTAINS%20COMPOSITION%20c%0AORDER%20BY%20c%2Fname%2Fvalue%20ASC%0ALIMIT%2010&amp;title=Compositions%20per%20EHR&amp;src=docs"><img src="badge/open-in-explorer.png" alt="Open in openEHR Explorer" height="40" /></a>
+          <br />Already have the app? This puts the query in the AQL Runner; connect a server and run it with <code>Ctrl/Cmd + Enter</code>.
+        </p>
 
-        <h3>Intelligent Autocomplete</h3>
+        <h3 id="intelligent-autocomplete"><a class="heading-anchor" href="#intelligent-autocomplete">Intelligent Autocomplete</a></h3>
         <p>The AQL editor provides three layers of context-aware autocomplete powered by CodeMirror:</p>
 
         <h4>Layer 1: Keywords &amp; RM Types</h4>
@@ -335,7 +505,7 @@ const navGroups = [
       </section>
 
       <section id="flat-path-panel">
-        <h2>FLAT Path Panel</h2>
+        <h2><a class="heading-anchor" href="#flat-path-panel">FLAT Path Panel</a></h2>
         <p>The FLAT Path Panel is available in both the Composition Viewer and the Template Browser. It displays the full FLAT path for every node in the Web Template.</p>
         <ul>
           <li><strong>One-click copy:</strong> Click any path to copy it to your clipboard.</li>
@@ -347,17 +517,17 @@ const navGroups = [
       </section>
 
       <section id="request-inspector">
-        <h2>Request Inspector</h2>
+        <h2><a class="heading-anchor" href="#request-inspector">Request Inspector</a></h2>
         <p>The Request Inspector is a bottom drawer panel that captures every HTTP request openEHR Explorer makes to the connected CDR. It provides full visibility into the API conversation for debugging and learning.</p>
 
-        <h3>Opening the Inspector</h3>
+        <h3 id="opening-the-inspector"><a class="heading-anchor" href="#opening-the-inspector">Opening the Inspector</a></h3>
         <ul>
           <li>Keyboard shortcut: <code>Cmd+Shift+I</code> (macOS) / <code>Ctrl+Shift+I</code> (Windows/Linux)</li>
           <li>Toggle between three height states: Collapsed (tab bar only), Half (default), Expanded (full window)</li>
           <li>Red dot badge on collapsed tab indicates recent 4xx or 5xx errors</li>
         </ul>
 
-        <h3>Request Log</h3>
+        <h3 id="request-log"><a class="heading-anchor" href="#request-log">Request Log</a></h3>
         <p>The left pane shows a reverse-chronological list of all CDR requests:</p>
         <ul>
           <li>Color-coded method badges: <code>GET</code> (blue), <code>POST</code> (green), <code>PUT</code> (amber), <code>DELETE</code> (red)</li>
@@ -367,7 +537,7 @@ const navGroups = [
           <li>Most recent entry is auto-selected</li>
         </ul>
 
-        <h3>Request Detail Panel</h3>
+        <h3 id="request-detail-panel"><a class="heading-anchor" href="#request-detail-panel">Request Detail Panel</a></h3>
         <p>The right pane shows full details of the selected request, with two tabs:</p>
 
         <h4>Request Tab</h4>
@@ -375,7 +545,7 @@ const navGroups = [
           <li><strong>Summary:</strong> Method, URL, duration, timestamp</li>
           <li><strong>Request Headers:</strong> Key-value table with copy buttons</li>
           <li><strong>Request Body:</strong> Shown for POST/PUT requests in Tree/Raw/FLAT views</li>
-          <li><strong>Copy as curl:</strong> One-click to copy a complete curl command that reproduces the exact request</li>
+          <li><strong>Copy as code:</strong> Copy any request as curl, Python (<a href="https://oehrpy.dev/">oehrpy</a> or requests), or JavaScript (fetch). Credentials become environment variables (<code>CDR_USER</code> / <code>CDR_PASSWORD</code> or <code>CDR_TOKEN</code>), never real values. The attribution comment can be turned off in Settings.</li>
         </ul>
 
         <h4>Response Tab</h4>
@@ -392,29 +562,29 @@ const navGroups = [
           </li>
         </ul>
 
-        <h3>Use Cases</h3>
+        <h3 id="use-cases"><a class="heading-anchor" href="#use-cases">Use Cases</a></h3>
         <ul>
           <li><strong>Debugging:</strong> See exactly what was sent when a composition was rejected with 422</li>
           <li><strong>Learning:</strong> Understand what a CREATE EHR request looks like (method, URL, body, response)</li>
-          <li><strong>Reproduction:</strong> Copy as curl to reproduce requests in CI or external tools</li>
+          <li><strong>Reproduction:</strong> Copy as code to reproduce requests in scripts, CI or external tools</li>
           <li><strong>Verification:</strong> Verify that stored compositions contain correct FLAT path values</li>
         </ul>
 
         <Callout title="Privacy Notice">
           Sensitive headers (<code>Authorization</code>, <code>Cookie</code>) are redacted to <code>[REDACTED]</code> by default. Request history is
-          session-scoped and cleared when switching server profiles.
+          session-scoped and kept when switching server profiles.
         </Callout>
       </section>
 
       <!-- Configuration -->
       <section id="server-profiles">
-        <h2>Server Profiles</h2>
+        <h2><a class="heading-anchor" href="#server-profiles">Server Profiles</a></h2>
         <p>Server profiles are stored locally on your machine:</p>
         <ul>
           <li><strong>Linux/macOS:</strong> <code>~/.config/openehr-explorer/profiles.json</code></li>
           <li><strong>Windows:</strong> <code>%APPDATA%\openehr-explorer\profiles.json</code></li>
         </ul>
-        <h3>Server Types</h3>
+        <h3 id="server-types"><a class="heading-anchor" href="#server-types">Server Types</a></h3>
         <p>The server type determines how API URLs are constructed:</p>
         <table>
           <thead>
@@ -423,11 +593,16 @@ const navGroups = [
           <tbody>
             <tr><td>EHRBase</td><td><code>/rest/openehr/v1/</code></td><td><code>http://localhost:8080/ehrbase/rest/openehr/v1/ehr</code></td></tr>
             <tr><td>Better Platform</td><td><code>/rest/v1/</code></td><td><code>https://better.example.com/rest/v1/ehr</code></td></tr>
+            <tr><td>FerroEHR</td><td><code>/rest/openehr/v1/</code></td><td><code>https://sandbox.ferroehr.eu/ferroehr/rest/openehr/v1/ehr</code></td></tr>
+            <tr><td>Cadasto</td><td><code>/openehr/v1/</code> (custom prefix)</td><td><code>https://cdr.example.com/openehr/v1/ehr</code></td></tr>
             <tr><td>Generic</td><td>Configurable</td><td>Depends on CDR vendor</td></tr>
           </tbody>
         </table>
+        <p>
+          There is no dedicated Cadasto server type yet. Use <strong>Generic</strong> and set a custom <strong>API path prefix</strong> of <code>/openehr/v1</code> under <em>Advanced settings</em> in the server form, since Cadasto serves the openEHR API without the <code>/rest/</code> segment.
+        </p>
 
-        <h3>Authentication Methods</h3>
+        <h3 id="authentication-methods"><a class="heading-anchor" href="#authentication-methods">Authentication Methods</a></h3>
         <ul>
           <li><strong>None:</strong> No authentication headers sent. Use for local development servers.</li>
           <li><strong>Basic:</strong> HTTP Basic Authentication with username and password. Credentials are stored in the OS keychain, with an AES-256-GCM encrypted-file fallback when no keychain is available.</li>
@@ -435,13 +610,165 @@ const navGroups = [
         </ul>
       </section>
 
+      <section id="deep-links">
+        <h2>Links &amp; the &ldquo;Open in openEHR Explorer&rdquo; Badge</h2>
+        <p>
+          openEHR Explorer registers the <code>openehr-explorer://</code> link scheme, so a link in a README, ticket
+          or forum post can open a query, add a server or import a query collection. The app always shows what the link
+          would do and asks before it changes anything or downloads a collection. Never put a credential in a link: the app refuses links with credential-like parameters such as <code>token</code>, <code>api_key</code> or <code>access_token</code>, including in the query string of a collection <code>url</code>.
+        </p>
+
+        <h3 id="link-actions"><a class="heading-anchor" href="#link-actions">Link actions</a></h3>
+        <table>
+          <thead><tr><th>Action</th><th>Parameters</th></tr></thead>
+          <tbody>
+            <tr><td><code>open-query</code></td><td><code>aql</code> (required), <code>title</code>, <code>template</code>, <code>src</code>. Replaces the AQL editor text; nothing is run.</td></tr>
+            <tr><td><code>add-server</code></td><td><code>url</code> (required, http/https), <code>name</code>, <code>type</code> (<code>ehrbase</code>, <code>better_platform</code>, <code>ferro_ehr</code>, <code>generic</code>), <code>prefix</code>, <code>src</code>. Adds a profile without credentials.</td></tr>
+            <tr><td><code>add-sandbox</code></td><td><code>preset</code> (required: <code>ehrbase_public</code>, <code>ferroehr_public</code>, <code>better</code>, <code>ehrbase_local</code>, <code>ferroehr_local</code>), <code>src</code>. Sets up one of the built-in sandbox presets; the link carries no URL or credentials.</td></tr>
+            <tr><td><code>open-collection</code></td><td><code>url</code> (required, https), <code>src</code>. A GitHub repository URL loads <code>openehr-explorer.json</code> from its root; <code>.../tree/BRANCH/FOLDER</code> loads it from that folder.</td></tr>
+          </tbody>
+        </table>
+        <p>
+          A collection file is JSON: <code>{`{ "name": "My team", "queries": [{ "name": "All EHRs", "query": "SELECT ..." }] }`}</code>.
+          The optional <code>src</code> tag (letters, digits, <code>-</code>, <code>_</code>; for example <code>badge</code>)
+          says where a link was placed.
+        </p>
+
+        <h3 id="share-query"><a class="heading-anchor" href="#share-query">Sharing a query</a></h3>
+        <p>
+          <strong>Share</strong> in the AQL Runner copies a link such as <code>openehr-explorer.dev/q#&hellip;</code>.
+          Paste it into a forum post, chat or ticket. Whoever opens it sees the query, syntax highlighted and read-only,
+          and can copy it or open it in the app (which asks before loading it into the editor). The query is stored in the
+          part of the link after <code>#</code>, which browsers never send to a server. The link holds the query text
+          only: no server address, credentials or results.
+        </p>
+
+        <h3 id="badge"><a class="heading-anchor" href="#badge">Add the badge to your README</a></h3>
+        <p>
+          Link the badge to <code>https://openehr-explorer.dev/open.html</code> with the same parameters plus{" "}
+          <code>action</code>. People without the app land on a page that offers the installer instead of a dead link.
+        </p>
+        <div class="code-block">[![Open in openEHR Explorer](https://openehr-explorer.dev/badge/open-in-explorer.png)](https://openehr-explorer.dev/open.html?action=open-collection&amp;url=https%3A%2F%2Fgithub.com%2FORG%2FREPO&amp;src=badge)</div>
+      </section>
+
+      <section id="team-workflow">
+        <h2><a class="heading-anchor" href="#team-workflow">Working as a Team</a></h2>
+        <p>
+          The simplest way to share queries is to commit them to the repository your team already uses. A colleague
+          clones the repo, clicks a badge and has the same queries, without asking anyone.
+        </p>
+
+        <h3 id="team-layout"><a class="heading-anchor" href="#team-layout">Folder layout</a></h3>
+        <p>
+          Keep one <code>openehr-explorer.json</code> per collection, at the repository root or in a folder such as{" "}
+          <code>queries/</code>, next to the README that carries the badge. A working example lives in{" "}
+          <a href="https://github.com/platzhersh/openehr-explorer/tree/main/examples/team-collection">examples/team-collection</a>.
+        </p>
+        <pre class="code-block">my-cdr-project/
+  README.md                   <span class="code-comment"># with the &ldquo;Open in openEHR Explorer&rdquo; badge</span>
+  queries/
+    openehr-explorer.json     <span class="code-comment"># &#123; "name", "queries": [...] &#125;</span>
+  .gitignore</pre>
+        <p>
+          The badge downloads the file from GitHub without signing in, so the collection must be readable without
+          authentication, for example in a public repository. A private repository will not work, even if your
+          colleague has cloned it.
+        </p>
+        <p>
+          To create the file, save your queries in the AQL Runner and click <strong>Export</strong> in the Saved Queries
+          panel. Edit the JSON by hand afterwards if you like; it is plain text, so it reviews well in a pull request.
+        </p>
+
+        <h3 id="team-commit"><a class="heading-anchor" href="#team-commit">What to commit, what to keep out</a></h3>
+        <ul>
+          <li><strong>Commit</strong> the collection file and the README badge.</li>
+          <li>
+            <strong>Nothing to ignore from Explorer itself.</strong> Server profiles, credentials (in the OS keychain),
+            settings and your own saved queries live in your user configuration directory, not in the repo. A collection
+            holds no server address and no credentials.
+          </li>
+          <li>
+            <strong>Do ignore</strong> files you create next to it: exported results (<code>*.csv</code>,{" "}
+            <code>aql_results.*</code>), and <code>.env</code> files if you script against a CDR. Results can contain
+            patient data.
+          </li>
+        </ul>
+
+        <h3 id="team-servers"><a class="heading-anchor" href="#team-servers">Different CDRs per person or stage</a></h3>
+        <p>
+          Collections are server-agnostic: each person adds their own server profiles (development, test, production) and
+          runs the same queries against whichever one is selected. Agree on profile names in your README so everyone picks
+          the same one. A link can also pre-fill a profile (<code>add-server</code>, no credentials) so a new colleague
+          only types a password. When you script the same calls outside Explorer, keep the URL and credentials in
+          environment variables (for example <code>CDR_URL</code>, <code>CDR_USER</code>, <code>CDR_PASSWORD</code>) loaded
+          from an ignored <code>.env</code>; Explorer's <strong>Copy as</strong> snippets in the Request Inspector show the
+          shape of the call.
+        </p>
+
+        <h3 id="team-badge"><a class="heading-anchor" href="#team-badge">Add the badge</a></h3>
+        <p>
+          Use the badge from <a href="#deep-links">Links &amp; Badge</a> with{" "}
+          <code>action=open-collection</code> and your repository URL. For a collection in a folder, use{" "}
+          <code>https://github.com/ORG/REPO/tree/BRANCH/queries</code>.
+        </p>
+      </section>
+
+      <section id="terminology-servers">
+        <h2><a class="heading-anchor" href="#terminology-servers">Terminology Servers</a></h2>
+        <p>
+          A terminology server resolves external codes (SNOMED CT, LOINC, ICD-10, &hellip;) found in compositions to human-readable terms, and powers the Terminology Browser. openEHR Explorer talks to any FHIR R4 terminology server.
+        </p>
+
+        <h3 id="setting-the-server"><a class="heading-anchor" href="#setting-the-server">Where to set it</a></h3>
+        <ul>
+          <li><strong>Settings &rarr; Terminology &rarr; Default terminology server URL:</strong> the global default. Leave it empty to turn off code resolution.</li>
+          <li><strong>Servers &rarr; Edit Server Profile &rarr; Terminology Server URL (optional):</strong> overrides the global default for one profile. Leave it empty to use the global default.</li>
+        </ul>
+        <p>
+          Both fields are searchable pickers backed by the HL7 registry: type a name, URL or country (for example <code>swiss</code>) and select a server. Anything you type that is not in the list can be used as-is, and the <strong>Test</strong> button calls <code>/metadata</code> on the server. The list is cached for 24 hours; when the registry cannot be reached, a snapshot bundled with the app is used, so the fields keep working offline.
+        </p>
+
+        <h3 id="finding-servers"><a class="heading-anchor" href="#finding-servers">Finding a server</a></h3>
+        <ul>
+          <li><a href="https://tx.fhir.org/tx-reg">HL7 registry (web view)</a>: filter by code system to find the authoritative server.</li>
+          <li><a href="https://fhir.github.io/ig-registry/tx-servers.json">HL7 registry (JSON)</a>: the machine-readable list the app picker uses.</li>
+          <li><a href="https://build.fhir.org/ig/HL7/fhir-tx-ecosystem-ig/approved-servers.html">Approved servers</a>: servers that pass the HL7 terminology test suite.</li>
+        </ul>
+        <p>A few well-known servers:</p>
+        <table>
+          <thead>
+            <tr><th>URL</th><th>Operator / notes</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>https://tx.fhir.org/r4</code></td><td>HL7 reference server</td></tr>
+            <tr><td><code>https://tx.fhir.ch/r4</code></td><td>HL7 Switzerland; authoritative for the Swiss SNOMED CT edition (the app default)</td></tr>
+            <tr><td><code>https://r4.ontoserver.csiro.au/fhir</code></td><td>CSIRO Ontoserver (AEHRC)</td></tr>
+            <tr><td><code>https://tx.hl7europe.eu/r4</code></td><td>HL7 Europe</td></tr>
+          </tbody>
+        </table>
+
+        <h3 id="terminology-caveats"><a class="heading-anchor" href="#terminology-caveats">Caveats</a></h3>
+        <ul>
+          <li>Public servers come with no uptime guarantee and are not meant for production use.</li>
+          <li>Some servers require authentication (marked <em>Auth required</em> in the picker).</li>
+          <li>SNOMED CT content depends on your country&rsquo;s licence; a server may only serve the editions it is licensed for.</li>
+        </ul>
+      </section>
+
       <section id="keyboard-shortcuts">
-        <h2>Keyboard Shortcuts</h2>
+        <h2><a class="heading-anchor" href="#keyboard-shortcuts">Keyboard Shortcuts</a></h2>
+        <p>
+          Press <code>Ctrl/Cmd + K</code> (or click <strong>Quick actions</strong> above the server picker) to open the
+          command palette. Type to filter, use <code>↑</code>/<code>↓</code> and <code>Enter</code> to run a command.
+          Try <code>aql</code> to jump to the AQL Runner, <code>search</code> to search EHRs by a term you enter,{" "}
+          <code>saved</code> to run a saved query, <code>switch</code> to change the active server, <code>docs</code> to open the documentation, <code>update</code> to check for updates, <code>what</code> for What's New, <code>add server</code> or <code>test connection</code> for server profiles, <code>new composition</code> to start a composition from a template, <code>composition</code> to open one by UID, <code>tour</code> to replay a feature tour, or <code>inspector</code> to toggle or clear the Request Inspector. Some screens add their own commands while open: the AQL Runner (run, format, export), the Composition Viewer (switch view, edit, delete), the Template Browser (switch view, download OPT) and Settings (jump to a section, toggle a setting). The EHRs and templates you opened last on a server are listed first, so you can reopen them with Enter. Other commands copy the active server's URL (<code>copy server</code>), reveal the config folder (<code>config</code>), clear that recent list (<code>clear recent</code>), or open the GitHub repository, the issue tracker, the openEHR specifications and the changelog.
+        </p>
         <table>
           <thead>
             <tr><th>Shortcut</th><th>Action</th><th>Context</th></tr>
           </thead>
           <tbody>
+            <tr><td><code>Ctrl/Cmd + K</code></td><td>Command palette: jump to any page, search EHRs, open an EHR or template by ID, run a saved query, switch server</td><td>Global</td></tr>
             <tr><td><code>Ctrl/Cmd + 1</code></td><td>Switch to Overview</td><td>Global</td></tr>
             <tr><td><code>Ctrl/Cmd + 2</code></td><td>Switch to EHR Browser</td><td>Global</td></tr>
             <tr><td><code>Ctrl/Cmd + 3</code></td><td>Switch to Template Browser</td><td>Global</td></tr>
@@ -449,36 +776,57 @@ const navGroups = [
             <tr><td><code>Ctrl/Cmd + 5</code></td><td>Switch to Terminology Browser</td><td>Global</td></tr>
             <tr><td><code>Ctrl/Cmd + 6</code></td><td>Switch to Server Manager</td><td>Global</td></tr>
             <tr><td>Hold <code>Ctrl/Cmd</code></td><td>Show each sidebar tab's shortcut key</td><td>Global</td></tr>
+            <tr><td><code>Ctrl/Cmd + B</code></td><td>Collapse / expand the sidebar</td><td>Global</td></tr>
             <tr><td><code>Ctrl/Cmd + ,</code></td><td>Open Settings</td><td>Global</td></tr>
             <tr><td><code>Ctrl/Cmd + Enter</code></td><td>Execute AQL query</td><td>AQL Runner</td></tr>
             <tr><td><code>Ctrl/Cmd + Shift + I</code></td><td>Toggle Request Inspector</td><td>Global</td></tr>
             <tr><td><code>Ctrl/Cmd + Shift + D</code></td><td>Open Documentation</td><td>Global</td></tr>
+            <tr><td><code>Ctrl/Cmd + Shift + G</code></td><td>Open Guides</td><td>Global</td></tr>
+            <tr><td><code>?</code></td><td>Show all keyboard shortcuts</td><td>Global (outside text fields)</td></tr>
             <tr><td><code>Escape</code></td><td>Close dialog / panel</td><td>Global</td></tr>
           </tbody>
         </table>
+        <h3 id="keyboard-navigation"><a class="heading-anchor" href="#keyboard-navigation">Moving around with the keyboard</a></h3>
+        <p>
+          The focused control always has a visible ring. Press <kbd>Tab</kbd> once at the top of a screen to reveal
+          the <strong>Skip to main content</strong> link. In dialogs, <kbd>Tab</kbd> stays inside the dialog and
+          focus returns to where you were when it closes. In the EHR, template and saved-query lists, use{" "}
+          <code>↑</code>/<code>↓</code>, <code>Home</code> and <code>End</code> to move between rows. In the composition,
+          JSON and directory trees the whole tree is a single <kbd>Tab</kbd> stop: <code>↑</code>/<code>↓</code> move
+          between rows, <code>→</code> expands a node (or steps into its first child) and <code>←</code> collapses it
+          (or steps to its parent).
+        </p>
       </section>
 
       <!-- Reference -->
       <section id="troubleshooting">
-        <h2>Troubleshooting</h2>
+        <h2><a class="heading-anchor" href="#troubleshooting">Troubleshooting</a></h2>
 
-        <h3>"Connection refused"</h3>
+        <h3 id="connection-refused"><a class="heading-anchor" href="#connection-refused">"Connection refused"</a></h3>
         <p>Verify that your CDR is running and that the base URL in your server profile is correct. If using EHRBase locally, ensure the Docker container is started:</p>
         <div class="code-block">docker-compose up -d<br /><span class="code-comment"># Wait a few seconds, then retry the connection</span></div>
 
-        <h3>"401 Unauthorized"</h3>
+        <h3 id="401-unauthorized"><a class="heading-anchor" href="#401-unauthorized">"401 Unauthorized"</a></h3>
         <p>Check your authentication credentials in the server profile. For Basic auth, verify the username and password. For Bearer auth, ensure the token has not expired.</p>
 
-        <h3>"CORS errors"</h3>
+        <h3 id="cors-errors"><a class="heading-anchor" href="#cors-errors">"CORS errors"</a></h3>
         <p>openEHR Explorer uses Tauri's native HTTP client, which does not go through a browser engine — CORS does not apply. If you see CORS-related errors, you may be running a development build via <code>npm run tauri dev</code> where the Vite dev server proxies requests.</p>
 
-        <h3>"Template not found" when creating a composition</h3>
+        <h3 id="template-not-found-when-creating-a-composition"><a class="heading-anchor" href="#template-not-found-when-creating-a-composition">"Template not found" when creating a composition</a></h3>
         <p>Ensure the template has been uploaded to the CDR. Go to Template Browser, verify the template appears in the list, and try again.</p>
 
-        <h3>macOS: "openEHR Explorer is damaged and can't be opened" (Gatekeeper)</h3>
-        <p>Release builds aren't code-signed and notarized by Apple yet, so Gatekeeper quarantines the app on first launch and reports it as damaged &mdash; it isn't actually corrupted. Clear the quarantine attribute and open it normally:</p>
+        <h3 id="macos-openehr-explorer-is-damaged-and-can-t-be-opened-gatekeeper"><a class="heading-anchor" href="#macos-openehr-explorer-is-damaged-and-can-t-be-opened-gatekeeper">macOS: "openEHR Explorer is damaged and can't be opened" (Gatekeeper)</a></h3>
+        <p>Releases from the first notarized version onward are signed and notarized by Apple and don't need this. Older releases weren't notarized, so Gatekeeper quarantines the app on first launch and reports it as damaged &mdash; it isn't actually corrupted. Update to the latest release, or clear the quarantine attribute and open it normally:</p>
         <CodeBlock client:load segments={[{ cmd: 'xattr -cr "/Applications/openEHR Explorer.app"' }]} />
-        <p>This is a one-time step per install. <code>brew install --cask</code> prints this same instruction automatically as a caveat; direct downloads don't get a prompt, so you may need to run it yourself.</p>
+        <p>This is a one-time step per install.</p>
+
+        <h3 id="windows-smartscreen"><a class="heading-anchor" href="#windows-smartscreen">Windows: "Windows protected your PC" (SmartScreen)</a></h3>
+        <p>
+          The installer is signed, but SmartScreen also judges how widely a file has been downloaded, and a new release or certificate has little history yet. The prompt
+          therefore doesn't mean the file is damaged or tampered with. Click <strong>More info</strong>; the dialog should show the publisher as <strong>Open Source Developer
+          Christian Glatthard</strong> (an unsigned or modified file shows &ldquo;Unknown publisher&rdquo; instead). If it matches, click <strong>Run anyway</strong>. This is a one-time step per
+          download. Installing from the <a href="#windows">Microsoft Store or with Scoop</a> avoids the prompt.
+        </p>
 
         <Callout kind="warning" title="Found a bug?">
           Please report it on <a href="https://github.com/platzhersh/openehr-explorer/issues">GitHub Issues</a>. Include the steps to reproduce,
@@ -487,9 +835,145 @@ const navGroups = [
       </section>
 
       <section id="changelog">
-        <h2>Changelog</h2>
+        <h2><a class="heading-anchor" href="#changelog">Changelog</a></h2>
 
-        <h3>v0.10.0 &mdash; Custom API Paths &amp; Inspector Visibility</h3>
+        <h3 id="v0-16-1"><a class="heading-anchor" href="#v0-16-1">v0.16.1 &mdash; EHR Details &amp; Search</a></h3>
+        <ul>
+          <li><strong>EHR Browser:</strong> Modifiable and Queryable show their values on EHRBase instead of &ldquo;unknown&rdquo;, and the Detail tab lists the EHR status&rsquo;s <code>other_details</code></li>
+          <li><strong>EHR Browser:</strong> The JSON tab can be searched with <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> and includes the full EHR status</li>
+          <li><strong>EHR search:</strong> Searching by subject ID works on EHRBase, values with an apostrophe no longer break the search, and searching by the start of an EHR ID is no longer limited to the first 2000 EHRs</li>
+          <li><strong>Subject namespace:</strong> New and updated EHRs store your namespace in <code>external_ref.namespace</code>. Values EHRBase refuses there, such as ones with a dot, are still stored as <code>external</code></li>
+          <li><strong>Templates:</strong> A click anywhere on a list entry selects the template</li>
+          <li><strong>Composition form:</strong> Create or Update, Validate and Cancel stay in view on long forms, the FLAT preview has a close button, and the Language field is no longer blank for other languages</li>
+          <li><strong>Fixes:</strong> The JSON viewer no longer shows a comma after an opening bracket, and date picker icons are visible on the dark theme</li>
+        </ul>
+
+        <h3 id="v0-16-0"><a class="heading-anchor" href="#v0-16-0">v0.16.0 &mdash; Composition Form Fixes &amp; Cleaner Screens</a></h3>
+        <ul>
+          <li><strong>Composition form:</strong> A form with an invalid field is no longer saved as an empty composition. The message names the fields to check</li>
+          <li><strong>Composition form:</strong> Updating a composition on EHRBase works again, and the Time field is now saved. Editing keeps the recorded setting, end time and event times</li>
+          <li><strong>Composition form:</strong> Count fields accept their full range, identifier fields are shown, and templates from older EHRBase releases such as 2.7.0 render correctly</li>
+          <li><strong>Composition form:</strong> Drafts are restored with their values, the FLAT preview updates as you type, and errors appear next to the button</li>
+          <li><strong>Guides:</strong> A sidebar link, a command palette entry and <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> open the website guides, starting with a beginner&rsquo;s guide</li>
+          <li><strong>Getting started:</strong> Empty views now offer the next step, and a first-steps list leads from adding a server to creating a composition</li>
+          <li><strong>AQL:</strong> Result columns are headed by their <code>AS</code> alias, also in CSV, copy and JSON export, so the JSON keys of an aliased query change. <code>CONTAINS</code> aliases get the right path suggestions</li>
+          <li><strong>EHR Browser:</strong> Older composition versions can be opened from the Versions tab, directory items show the composition&rsquo;s name and date, and timestamps are readable, with the ISO value in a tooltip</li>
+          <li><strong>Small windows:</strong> Views and dialogs fit down to the minimum window size, and Save and Test Connection stay in reach</li>
+          <li><strong>Fixes:</strong> Contributions open from inside the app, deleting a server profile asks first, and a failed update can be retried or dismissed</li>
+          <li><strong>Cleaner screens:</strong> Less repeated text and fewer badges and filled buttons, with longer explanations moved into tooltips</li>
+          <li><strong>Security (Linux):</strong> A crafted D-Bus message can no longer cut the app off from D-Bus (<a href="https://rustsec.org/advisories/RUSTSEC-2026-0724">RUSTSEC-2026-0724</a>)</li>
+        </ul>
+
+        <h3 id="v0-15-1"><a class="heading-anchor" href="#v0-15-1">v0.15.1 &mdash; Keyboard Navigation &amp; Tooltips</a></h3>
+        <ul>
+          <li><strong>Keyboard:</strong> A visible focus ring, a skip-to-content link and a shortcuts list (press <kbd>?</kbd>) make the app usable without a mouse</li>
+          <li><strong>Keyboard:</strong> Dialogs now trap focus, and composition trees, directory trees and lists can be navigated with the arrow keys</li>
+          <li><strong>Tooltips:</strong> All tooltips now come from one consistent component that appears after a short delay and stays inside the window, with shortcut hints where they apply</li>
+          <li><strong>Accessibility:</strong> The command palette keeps a clear focus indicator in forced-colors (high-contrast) mode and no longer draws a stray ring around its search field</li>
+        </ul>
+
+        <h3 id="v0-15-0"><a class="heading-anchor" href="#v0-15-0">v0.15.0 &mdash; Command Palette &amp; Collapsible Sidebar</a></h3>
+        <ul>
+          <li><strong>Command palette:</strong> Press <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>K</kbd> to jump to any view or action from the keyboard</li>
+          <li><strong>Command palette:</strong> Commands are context-aware, with extra actions for the AQL Runner, Composition Viewer, Template Browser and Settings</li>
+          <li><strong>Sidebar:</strong> The sidebar can collapse to an icon-only rail to give the main view more room</li>
+          <li><strong>Servers:</strong> Server type badges use vendor colors, and the window is raised to the front on startup</li>
+          <li><strong>Tours:</strong> The app asks once whether to show product tours, and the app tour has a new Quick actions step</li>
+          <li><strong>Templates:</strong> Delete and remove buttons in the Template Browser now render in danger red</li>
+        </ul>
+
+        <h3 id="v0-14-2"><a class="heading-anchor" href="#v0-14-2">v0.14.2 &mdash; Terminology Relations &amp; Linux Fixes</a></h3>
+        <ul>
+          <li><strong>Terminology:</strong> The concept description modal now shows parent and child codes from the terminology&rsquo;s properties table, in both the Template Browser and the Terminology Browser</li>
+          <li><strong>Terminology:</strong> UCUM and openEHR code-set ids, and LNC tags such as <code>LNC205</code>, now resolve to the right FHIR code system, so more lookups succeed</li>
+          <li><strong>Updates:</strong> On Linux systems without <code>dpkg</code>, the app no longer offers an in-app install it cannot perform</li>
+          <li><strong>Linux:</strong> Native dropdown menus in the EHR Browser and Template Browser are now styled to match the app</li>
+          <li><strong>Settings:</strong> More Settings changes are covered by the opt-in usage statistics</li>
+          <li><strong>Links:</strong> The website&rsquo;s link page previews what a deep link will open before you launch it</li>
+        </ul>
+
+        <h3 id="v0-14-1"><a class="heading-anchor" href="#v0-14-1">v0.14.1 &mdash; Toolbar Icons &amp; Concept Descriptions</a></h3>
+        <ul>
+          <li><strong>Templates:</strong> Describe a bound terminology concept in a modal, from both the Template Browser and the Terminology Browser</li>
+          <li><strong>Icons:</strong> The AQL Runner, EHR Browser, Composition Viewer and Server Manager toolbar buttons now have icons</li>
+          <li><strong>Servers:</strong> The server form no longer flickers while it auto-detects the server type</li>
+          <li><strong>Links:</strong> Opening a sandbox link for a server you already have now tells you it matches an existing profile</li>
+          <li><strong>Docs:</strong> The AQL example in these docs opens directly in the app</li>
+        </ul>
+
+        <h3 id="v0-14-0"><a class="heading-anchor" href="#v0-14-0">v0.14.0 &mdash; Share Links, Sandbox Presets &amp; Team Collections</a></h3>
+        <ul>
+          <li><strong>Links:</strong> <code>openehr-explorer://</code> links open a query, add a server, set up a sandbox or import a query collection in the app. The app always asks before it imports anything, and links never carry credentials. The website has an &ldquo;Open in openEHR Explorer&rdquo; badge for READMEs and docs</li>
+          <li><strong>Sandboxes:</strong> One-click presets for the EHRBase and FerroEHR public sandboxes, and for a local Docker EHRBase, add the server and a few starter queries. A sandbox link in the docs opens the same flow</li>
+          <li><strong>AQL:</strong> Share a query as a link, with a read-only web viewer for people who don&rsquo;t have the app, and export your saved queries as an <code>openehr-explorer.json</code> collection that teammates can import from a link. A new team workflow guide and example collection show how</li>
+          <li><strong>Inspector:</strong> Copy any request as curl, Python (requests or oehrpy) or JavaScript</li>
+          <li><strong>Servers:</strong> The server type is detected automatically when you create a profile</li>
+          <li><strong>First run:</strong> Checkboxes and radio buttons now match the theme, and a one-time, skippable question asks how you found the app (only after you accept usage statistics). The consent dialog no longer overlaps the app tour on Windows, and a link opened at launch waits until the consent question is answered</li>
+          <li><strong>Usage statistics:</strong> Opt-in events now show whether a link was confirmed, cancelled or failed, whether the &ldquo;how did you hear&rdquo; question was skipped, and how a sandbox was picked (link, menu or empty-state card). These events carry only fixed values, never queries, URLs or server names. The one free-text exception is the optional &ldquo;Somewhere else&rdquo; answer to the &ldquo;how did you hear&rdquo; question (up to 80 characters)</li>
+          <li><strong>Window:</strong> The window uses the app background color while you resize it</li>
+        </ul>
+
+        <h3 id="v0-13-0"><a class="heading-anchor" href="#v0-13-0">v0.13.0 &mdash; Template Examples, Linux ARM64 &amp; Sidebar Icons</a></h3>
+        <ul>
+          <li><strong>Templates:</strong> A new Example tab in the Template Browser generates a sample composition for the selected template, with a choice of format, data type and level of detail</li>
+          <li><strong>Sidebar:</strong> The navigation letters have been replaced with line icons</li>
+          <li><strong>Linux:</strong> ARM64 builds are now published, and Arch Linux and Omarchy are supported</li>
+          <li><strong>Reliability:</strong> If the Windows config folder can&rsquo;t be created, the app tries another per-user folder, and a failed server-profile save now shows an error instead of failing silently; the Windows config path is also fixed</li>
+          <li><strong>Overview:</strong> The Tour tooltip no longer causes a horizontal scrollbar</li>
+          <li><strong>Docs:</strong> Troubleshooting explains the Windows SmartScreen prompt, the Microsoft Store listing is linked, and the FerroEHR Viewer is added to the tool comparison</li>
+        </ul>
+
+        <h3 id="v0-12-1"><a class="heading-anchor" href="#v0-12-1">v0.12.1 &mdash; Overview Fix &amp; Website Refresh</a></h3>
+        <ul>
+          <li><strong>Overview:</strong> Fixed a stray horizontal scrollbar on the Overview page on Windows</li>
+          <li><strong>Website:</strong> A friendlier, OS-aware install section, refreshed comparison page, and Better Platform is now listed with full support in the comparison table</li>
+        </ul>
+
+        <h3 id="v0-12-0"><a class="heading-anchor" href="#v0-12-0">v0.12.0 &mdash; Better Platform Admin &amp; Terminology Picker</a></h3>
+        <ul>
+          <li><strong>Better Platform Templates:</strong> Templates can now be deleted, retired and unretired through the vendor admin APIs, and the Template Browser can filter by tags. FLAT paths now index repeatable nodes correctly</li>
+          <li><strong>Better Platform Compositions:</strong> Deleted compositions can be restored, and a composition can be validated without saving it</li>
+          <li><strong>Better Platform Servers:</strong> Admin credentials are now shown on the server profile</li>
+          <li><strong>Terminology Server:</strong> Pick a terminology server from a searchable list based on the HL7 registry, with a new docs chapter</li>
+          <li><strong>AQL:</strong> Template path autocomplete now works, AQL paths are shown beside FLAT paths, and result export is fixed and now also offers JSON</li>
+          <li><strong>Servers:</strong> Clicking a server card selects it as the active server, and FerroEHR and Cadasto are documented as server types</li>
+          <li><strong>Inspector:</strong> Requests now show the User-Agent, which the app sends as <code>openehr-explorer</code> on CDR requests (can be turned off in Settings), and request history is kept when you switch server profile</li>
+          <li><strong>Composition Viewer:</strong> Nodes that share a node ID are no longer mislabeled</li>
+          <li><strong>Linux:</strong> The AppImage now embeds zsync update information</li>
+          <li><strong>Windows:</strong> MSI and portable zip downloads are now published alongside the NSIS installer, and Windows binaries are code-signed</li>
+          <li><strong>Docs:</strong> Every section heading now has a permalink</li>
+        </ul>
+
+        <h3 id="v0-11-0"><a class="heading-anchor" href="#v0-11-0">v0.11.0 &mdash; Template Overwrite &amp; Inspector Polish</a></h3>
+        <ul>
+          <li><strong>Template Upload:</strong> Uploading an OPT for a template that already exists can now overwrite it, and a duplicate upload to Better Platform is treated as &ldquo;nothing changed&rdquo; instead of an error</li>
+          <li><strong>Better Platform Templates:</strong> Web templates now show RM type badges in the Template Browser</li>
+          <li><strong>Inspector:</strong> XML and HTML request bodies are now syntax-highlighted, and Clear asks for confirmation and uses a trash icon</li>
+          <li><strong>Server List:</strong> Servers are still listed when the OS keychain can&rsquo;t be read, and the startup keychain probe is gone</li>
+          <li><strong>Website:</strong> The screenshot gallery is now a carousel, landing page feature cards link to their docs sections, and the comparison page has an &ldquo;Is it free?&rdquo; FAQ entry</li>
+        </ul>
+
+        <h3 id="v0-10-3"><a class="heading-anchor" href="#v0-10-3">v0.10.3 &mdash; Accessible Dialogs</a></h3>
+        <ul>
+          <li><strong>Feature Tours &amp; What&rsquo;s New:</strong> Both now use native modal dialogs, so keyboard focus stays inside the dialog, Escape closes it, and screen readers announce it properly</li>
+        </ul>
+
+        <h3 id="v0-10-2"><a class="heading-anchor" href="#v0-10-2">v0.10.2 &mdash; Template ID Copy</a></h3>
+        <ul>
+          <li><strong>Template Metadata:</strong> The Template Browser now shows the template ID in Template Metadata, with a one-click copy button</li>
+          <li><strong>Docs:</strong> The changelog now has shareable version anchors, and download dates are shown in your locale</li>
+        </ul>
+
+        <h3 id="v0-10-1"><a class="heading-anchor" href="#v0-10-1">v0.10.1 &mdash; Better Templates, AQL Shortcut &amp; Inspector Polish</a></h3>
+        <ul>
+          <li><strong>Better Platform Templates:</strong> Example compositions now fall back to Better&rsquo;s own example endpoint when the standard one isn&rsquo;t available</li>
+          <li><strong>AQL Shortcut:</strong> The run-query shortcut now works as advertised &mdash; Cmd+Enter on macOS, Ctrl+Enter elsewhere</li>
+          <li><strong>Inspector:</strong> HTML responses are now syntax-highlighted in the Request Inspector</li>
+          <li><strong>Server List:</strong> The empty server list links to the new sandbox setup guide, and the auth badge shows a key icon with a tooltip</li>
+          <li><strong>Docs:</strong> New sandbox setup guide, shareable permalinks on docs section headings, and an architecture overview</li>
+        </ul>
+
+        <h3 id="v0-10-0"><a class="heading-anchor" href="#v0-10-0">v0.10.0 &mdash; Custom API Paths &amp; Inspector Visibility</a></h3>
         <ul>
           <li><strong>Configurable API Path:</strong> Each server profile can now set its own openEHR REST API path prefix, so servers that don&rsquo;t expose <code>/rest/openehr/v1</code> work out of the box</li>
           <li><strong>Request Inspector:</strong> In-flight and failed requests now show up in the inspector, not just completed ones</li>
@@ -500,50 +984,50 @@ const navGroups = [
           <li><strong>Dialogs:</strong> Escape now closes dialogs even when focus stays on the button that opened them</li>
         </ul>
 
-        <h3>v0.9.7 &mdash; Crash Reporting &amp; Editor Polish</h3>
+        <h3 id="v0-9-7"><a class="heading-anchor" href="#v0-9-7">v0.9.7 &mdash; Crash Reporting &amp; Editor Polish</a></h3>
         <ul>
           <li><strong>Opt-in Crash Reports:</strong> If you&rsquo;ve enabled anonymous usage analytics, crashes and unexpected errors are now reported too, helping us fix problems faster. Reports contain only a scrubbed code location and, for frontend errors, a bounded error type &mdash; never messages or data. Crash reports are only sent if you opt in; the single anonymous session-count ping sent per launch is unchanged</li>
           <li><strong>AQL Editor:</strong> Selected text in the query editor is now clearly visible</li>
           <li><strong>Linux Listing:</strong> The AppImage now ships with AppStream metadata and a screenshot for app store listings</li>
         </ul>
 
-        <h3>v0.9.6 &mdash; Navigation Shortcut Hints</h3>
+        <h3 id="v0-9-6"><a class="heading-anchor" href="#v0-9-6">v0.9.6 &mdash; Navigation Shortcut Hints</a></h3>
         <ul>
           <li><strong>Shortcut Hints:</strong> Hold Cmd (macOS) or Ctrl (Windows/Linux) for a moment and the sidebar overlays each tab&rsquo;s keyboard shortcut</li>
           <li><strong>Synced Tab Shortcuts:</strong> Ctrl/Cmd+number shortcuts now always match the order of the tabs in the sidebar</li>
           <li><strong>Linux AppImage:</strong> The AppImage is now built on Ubuntu 22.04 for broader compatibility with older Linux distributions</li>
         </ul>
 
-        <h3>v0.9.5 &mdash; Linux AppImage Build Fix</h3>
+        <h3 id="v0-9-5"><a class="heading-anchor" href="#v0-9-5">v0.9.5 &mdash; Linux AppImage Build Fix</a></h3>
         <ul>
           <li><strong>Linux AppImage:</strong> Release builds now repack the AppImage reliably, so the Wayland fix from v0.9.4 ships in the published AppImage</li>
         </ul>
 
-        <h3>v0.9.4 &mdash; Linux AppImage &amp; Template Panel Fixes</h3>
+        <h3 id="v0-9-4"><a class="heading-anchor" href="#v0-9-4">v0.9.4 &mdash; Linux AppImage &amp; Template Panel Fixes</a></h3>
         <ul>
           <li><strong>Linux AppImage:</strong> The AppImage now launches reliably on Wayland systems by no longer bundling a conflicting libwayland, and its launcher is correctly executable</li>
           <li><strong>Template Panel Scrolling:</strong> The Template Browser panel no longer scrolls sideways after the full-path display change in v0.9.3</li>
         </ul>
 
-        <h3>v0.9.3 &mdash; Template Browser Path Fix</h3>
+        <h3 id="v0-9-3"><a class="heading-anchor" href="#v0-9-3">v0.9.3 &mdash; Template Browser Path Fix</a></h3>
         <ul>
           <li><strong>Full Template Paths:</strong> Long paths in the Template Browser are no longer truncated early on wide screens, so the full path stays readable</li>
         </ul>
 
-        <h3>v0.9.2 &mdash; Accessibility &amp; AQL Editor Fixes</h3>
+        <h3 id="v0-9-2"><a class="heading-anchor" href="#v0-9-2">v0.9.2 &mdash; Accessibility &amp; AQL Editor Fixes</a></h3>
         <ul>
           <li><strong>Accessible Contrast:</strong> Text colors throughout the app were raised to meet WCAG AA contrast, with an automated contrast check now gating every change</li>
           <li><strong>AQL Editor Persistence:</strong> The AQL editor now keeps your query when you navigate to another view and back</li>
           <li><strong>Linux AppImage:</strong> Fixed the AppImage icon symlink so the app displays correctly in Linux launchers and file managers</li>
         </ul>
 
-        <h3>v0.9.1 &mdash; Template Sorting &amp; Dashboard Polish</h3>
+        <h3 id="v0-9-1"><a class="heading-anchor" href="#v0-9-1">v0.9.1 &mdash; Template Sorting &amp; Dashboard Polish</a></h3>
         <ul>
           <li><strong>Template List Sorting:</strong> The Template Browser can now sort templates by creation date, template ID, or concept, ascending or descending (newest first by default)</li>
           <li><strong>Dashboard Icons:</strong> The EHR, composition, and template count cards on the landing dashboard now carry icons for quicker scanning</li>
         </ul>
 
-        <h3>v0.9.0 &mdash; Terminology Browser, EHR History &amp; Directory Versioning</h3>
+        <h3 id="v0-9-0"><a class="heading-anchor" href="#v0-9-0">v0.9.0 &mdash; Terminology Browser, EHR History &amp; Directory Versioning</a></h3>
         <ul>
           <li><strong>Terminology Browser:</strong> A new standalone Terminology Browser view lets you look up codes by system, with per-tab explanations, worked examples, and a guided product tour</li>
           <li><strong>EHR Status History &amp; Compositions Tabs:</strong> The EHR detail view now shows full EHR_STATUS version history and a dedicated Compositions tab, with contributions reconstructed for context</li>
@@ -555,7 +1039,7 @@ const navGroups = [
           <li><strong>EHR Search Fix:</strong> Searching by EHR ID prefix now works as a proper post-filter instead of a broken AQL <code>LIKE</code></li>
         </ul>
 
-        <h3>v0.8.0 — DIRECTORY CRUD, Live Dashboard &amp; Template Tools</h3>
+        <h3 id="v0-8-0"><a class="heading-anchor" href="#v0-8-0">v0.8.0 — DIRECTORY CRUD, Live Dashboard &amp; Template Tools</a></h3>
         <ul>
           <li><strong>DIRECTORY CRUD:</strong> Create, update, and delete DIRECTORY folder entries directly from the EHR browser, building on the read-only DIRECTORY viewer introduced in v0.7.0</li>
           <li><strong>Live Dashboard:</strong> A new landing dashboard shows live EHR, composition, and template counts pulled straight from the connected server</li>
@@ -568,7 +1052,7 @@ const navGroups = [
           <li><strong>DIRECTORY Fix:</strong> Fixed <code>archetype_node_id</code> only being set on the root FOLDER instead of every FOLDER in the hierarchy</li>
         </ul>
 
-        <h3>v0.7.0 — Contribution Audit Trail, DIRECTORY &amp; Stored Queries</h3>
+        <h3 id="v0-7-0"><a class="heading-anchor" href="#v0-7-0">v0.7.0 — Contribution Audit Trail, DIRECTORY &amp; Stored Queries</a></h3>
         <ul>
           <li><strong>Contribution Audit Trail:</strong> A new Contribution viewer shows every version, deletion, and audit-trail entry behind a composition, with links from the EHR and composition views for tracing who changed what and when</li>
           <li><strong>DIRECTORY Support:</strong> Browse and inspect the EHR's DIRECTORY (folder hierarchy) directly in the EHR browser, with a dedicated tree view</li>
@@ -579,32 +1063,32 @@ const navGroups = [
           <li><strong>Sidebar Connection Status Fix:</strong> The server connection indicator now updates on every request instead of only after an explicit connection test</li>
         </ul>
 
-        <h3>v0.6.0 — FerroEHR Support &amp; Default Server Profile</h3>
+        <h3 id="v0-6-0"><a class="heading-anchor" href="#v0-6-0">v0.6.0 — FerroEHR Support &amp; Default Server Profile</a></h3>
         <ul>
           <li><strong>FerroEHR Support:</strong> Added <code>FerroEHR</code> as a recognized server type, including automatic version detection against its unauthenticated status endpoint</li>
           <li><strong>Default Server Profile:</strong> Server profiles can now be marked as the default, so it's preselected automatically on app start instead of requiring a manual switch every time</li>
           <li><strong>AQL Autocomplete Fix:</strong> Pressing Enter or Escape to accept or dismiss an AQL autocomplete suggestion now works correctly instead of inserting a newline or falling through to the editor</li>
         </ul>
 
-        <h3>v0.5.2 — AQL Editor Highlighting Fix</h3>
+        <h3 id="v0-5-2"><a class="heading-anchor" href="#v0-5-2">v0.5.2 — AQL Editor Highlighting Fix</a></h3>
         <ul>
           <li><strong>AQL Syntax Highlighting:</strong> Fixed a regression from the previous release where standard SQL keywords (<code>SELECT</code>, <code>FROM</code>, <code>WHERE</code>, and others) stopped being highlighted in the AQL editor while openEHR-specific keywords were added</li>
         </ul>
 
-        <h3>v0.5.1 — Linux APT Repo &amp; AQL Editor Highlighting</h3>
+        <h3 id="v0-5-1"><a class="heading-anchor" href="#v0-5-1">v0.5.1 — Linux APT Repo &amp; AQL Editor Highlighting</a></h3>
         <ul>
           <li><strong>APT Repository:</strong> Debian/Ubuntu users can now install and update via a signed <code>apt</code> repository, published automatically on every release alongside the existing <code>.deb</code> download</li>
           <li><strong>AQL Syntax Highlighting:</strong> The AQL editor now highlights openEHR-specific keywords (<code>CONTAINS</code>, <code>EHR</code>, <code>COMPOSITION</code>, <code>MATCHES</code>, <code>EXISTS</code>, and more) the same way it already highlighted standard SQL keywords</li>
           <li><strong>Landing Page Refresh:</strong> Real product screenshots and a demo clip replace the old hero mockup, with a fullscreen lightbox for browsing the screenshot gallery and OS-aware download button text</li>
         </ul>
 
-        <h3>v0.5.0 — Manual Update Checks</h3>
+        <h3 id="v0-5-0"><a class="heading-anchor" href="#v0-5-0">v0.5.0 — Manual Update Checks</a></h3>
         <ul>
           <li><strong>Check for Updates:</strong> Added a &ldquo;Check for Updates&hellip;&rdquo; item to the native app menu (macOS app menu, Windows/Linux Help menu) that triggers the same check as the Settings page button</li>
           <li><strong>Update Download Fix:</strong> Fixed a crash that could occur while downloading and installing an update</li>
         </ul>
 
-        <h3>v0.4.3 — Windows Install &amp; Server Form Refresh</h3>
+        <h3 id="v0-4-3"><a class="heading-anchor" href="#v0-4-3">v0.4.3 — Windows Install &amp; Server Form Refresh</a></h3>
         <ul>
           <li><strong>Windows Install via Scoop:</strong> <code>scoop install openehr-explorer</code> now works against the published Scoop bucket, auto-published on every release (winget support still planned)</li>
           <li><strong>Server Form Modal:</strong> Add/Edit Server now opens in a modal dialog instead of an inline panel, for a cleaner server management workflow</li>
@@ -612,26 +1096,26 @@ const navGroups = [
           <li><strong>Troubleshooting:</strong> Documented the macOS Gatekeeper &ldquo;damaged&rdquo; workaround for unnotarized builds</li>
         </ul>
 
-        <h3>v0.4.2 — Signed Auto-Updates &amp; Homebrew</h3>
+        <h3 id="v0-4-2"><a class="heading-anchor" href="#v0-4-2">v0.4.2 — Signed Auto-Updates &amp; Homebrew</a></h3>
         <ul>
           <li><strong>Working Auto-Update:</strong> The updater now signs releases with a real Tauri signing key, so in-place updates actually verify and install (previous versions shipped the updater unsigned)</li>
           <li><strong>Homebrew Cask:</strong> <code>brew install --cask platzhersh/openehr-explorer/openehr-explorer</code> is now published and auto-updated on every release</li>
           <li><strong>SEO basics:</strong> Sitemap, Open Graph/Twitter metadata, and Google Search Console verification for the product website</li>
         </ul>
 
-        <h3>v0.4.1 — Windows Icon Fix</h3>
+        <h3 id="v0-4-1"><a class="heading-anchor" href="#v0-4-1">v0.4.1 — Windows Icon Fix</a></h3>
         <ul>
           <li><strong>App icon:</strong> Replaced the single-size Windows <code>.ico</code> with a multi-resolution icon so the app looks correct in the Start menu, taskbar, and title bar at all sizes</li>
         </ul>
 
-        <h3>v0.4.0 — Template Lifecycle &amp; OPT Readability</h3>
+        <h3 id="v0-4-0"><a class="heading-anchor" href="#v0-4-0">v0.4.0 — Template Lifecycle &amp; OPT Readability</a></h3>
         <ul>
           <li><strong>Template Lifecycle Indicator:</strong> Templates now show a lifecycle badge (Published, Draft, etc.) with a contextual help popover explaining each state</li>
           <li><strong>Pretty-Printed OPT XML:</strong> The raw Operational Template XML view is now indented for readability</li>
           <li><strong>VirusTotal Scanning:</strong> Windows installers are automatically submitted to VirusTotal on tagged releases</li>
         </ul>
 
-        <h3>v0.3.0 — Auto-Update, Analytics &amp; Security Hardening</h3>
+        <h3 id="v0-3-0"><a class="heading-anchor" href="#v0-3-0">v0.3.0 — Auto-Update, Analytics &amp; Security Hardening</a></h3>
         <ul>
           <li><strong>Auto-Update:</strong> Built-in updater checks GitHub Releases on startup and installs signed updates in-place (toggleable in Settings)</li>
           <li><strong>Secure Credential Storage:</strong> Server profile credentials are stored in the OS keychain, with an encrypted-file fallback when no keychain is available</li>
@@ -641,14 +1125,14 @@ const navGroups = [
           <li><strong>Documentation Shortcut:</strong> New Documentation link in the sidebar with a keyboard shortcut for quick access</li>
         </ul>
 
-        <h3>v0.2.0 — EHR Browser Search &amp; Enhanced Features</h3>
+        <h3 id="v0-2-0"><a class="heading-anchor" href="#v0-2-0">v0.2.0 — EHR Browser Search &amp; Enhanced Features</a></h3>
         <ul>
           <li><strong>EHR Browser Search:</strong> Server-side AQL-backed search with attribute filters (subject, namespace, system, modifiable, hasCompositions)</li>
           <li><strong>Server Version Detection:</strong> Auto-detect and display CDR version for EHRBase and Better Platform</li>
           <li><strong>Global Keyboard Shortcuts:</strong> Navigate with Cmd+1-6, open settings with Cmd+,, toggle inspector with Cmd+Shift+I</li>
         </ul>
 
-        <h3>v0.1.0 — Initial Release</h3>
+        <h3 id="v0-1-0"><a class="heading-anchor" href="#v0-1-0">v0.1.0 — Initial Release</a></h3>
         <ul>
           <li><strong>EHR Browser:</strong> Paginated listing, create, delete EHRs</li>
           <li><strong>Composition Viewer:</strong> Pretty / JSON / FLAT views, path panel, version navigation</li>
@@ -690,6 +1174,25 @@ const navGroups = [
   }
   .docs-content h2:first-child {
     margin-top: 0;
+  }
+  .docs-content section,
+  .docs-content h3[id] {
+    scroll-margin-top: 80px;
+  }
+  .docs-content .heading-anchor {
+    color: inherit;
+    text-decoration: none;
+  }
+  .docs-content .heading-anchor::after {
+    content: "\00b6";
+    margin-left: 0.4em;
+    color: var(--primary);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .docs-content .heading-anchor:hover::after,
+  .docs-content .heading-anchor:focus-visible::after {
+    opacity: 1;
   }
   .docs-content h3 {
     font-size: 1.3rem;
@@ -772,6 +1275,10 @@ const navGroups = [
     }
     .docs-content {
       padding: 24px 16px;
+    }
+    .docs-content section,
+    .docs-content h3[id] {
+      scroll-margin-top: 175px;
     }
   }
 </style>

@@ -1,6 +1,11 @@
 <script setup lang="ts">
+import FolderIcon from "./FolderIcon.vue";
+import DocumentIcon from "./DocumentIcon.vue";
 import { ref, computed } from "vue";
 import CaretIcon from "./CaretIcon.vue";
+import { useTreeKeyboard } from "../composables/useTreeKeyboard";
+import { readableTimestamp } from "../lib/timestamps";
+import type { CompositionSummary } from "../stores/ehr";
 
 // The openEHR DIRECTORY resource is a FOLDER tree: each FOLDER has a name,
 // optional nested `folders`, and `items` (OBJECT_REFs pointing at versioned
@@ -25,6 +30,8 @@ const props = defineProps<{
   // typed like `CompositionTree`'s `data` prop, then narrowed below.
   folder: Record<string, unknown>;
   depth: number;
+  // The EHR's compositions, to name the items that point at them.
+  compositions?: CompositionSummary[];
 }>();
 
 const emit = defineEmits<{
@@ -35,6 +42,10 @@ const folder = computed(() => props.folder as FolderNode);
 
 const expanded = ref(props.depth < 2);
 
+// Arrow-key navigation lives on the outermost folder only (see useTreeKeyboard).
+const nodeEl = ref<HTMLElement | null>(null);
+useTreeKeyboard(nodeEl, () => props.depth === 0);
+
 const label = computed(() => folder.value.name?.value ?? "(unnamed folder)");
 const items = computed(() => folder.value.items ?? []);
 const subfolders = computed(() => folder.value.folders ?? []);
@@ -44,11 +55,24 @@ function toggle() {
   expanded.value = !expanded.value;
 }
 
-function itemLabel(objectRef: ObjectRef): string {
-  const id = objectRef.id?.value;
-  if (!id) return "(unknown)";
-  return id.length > 12 ? `${id.substring(0, 8)}...` : id;
+// A version UID is `object::system::version`; a ref may hold it or just the object part.
+function objectId(uid: string): string {
+  return uid.split("::")[0];
 }
+
+function itemView(objectRef: ObjectRef) {
+  const id = objectRef.id?.value;
+  const comp = id ? props.compositions?.find((c) => objectId(c.uid) === objectId(id)) : undefined;
+  const name = comp?.name ?? comp?.template_id;
+  return {
+    name,
+    // Tells apart compositions that share a name.
+    time: name && comp?.time_committed ? readableTimestamp(comp.time_committed) : "",
+    id: id ? objectId(id) : "(unknown)",
+  };
+}
+
+const rows = computed(() => items.value.map((item) => ({ item, ...itemView(item) })));
 
 function isCompositionRef(objectRef: ObjectRef): boolean {
   return objectRef.type === "COMPOSITION";
@@ -69,10 +93,10 @@ function onItemClick(objectRef: ObjectRef) {
 </script>
 
 <template>
-  <div class="dir-node">
-    <button type="button" class="dir-row" :aria-expanded="expanded" @click="toggle">
+  <div ref="nodeEl" class="dir-node" data-tree-node>
+    <button type="button" class="dir-row" data-tree-row :aria-expanded="expanded" @click="toggle">
       <span class="toggle"><CaretIcon :direction="expanded ? 'down' : 'right'" :size="12" /></span>
-      <span class="folder-icon">📁</span>
+      <FolderIcon class="folder-icon" />
       <span class="folder-label">{{ label }}</span>
       <span class="folder-meta">{{ childCount }}</span>
     </button>
@@ -83,21 +107,33 @@ function onItemClick(objectRef: ObjectRef) {
         :key="sub.uid?.value ?? i"
         :folder="asRecord(sub)"
         :depth="depth + 1"
+        :compositions="compositions"
         @open-item="(objectRef) => emit('open-item', objectRef)"
       />
       <component
         :is="isCompositionRef(item) ? 'button' : 'div'"
-        v-for="(item, i) in items"
+        v-for="({ item, name, time, id }, i) in rows"
         :key="item.id?.value ?? i"
-        v-bind="isCompositionRef(item) ? { type: 'button' } : {}"
+        v-bind="
+          isCompositionRef(item)
+            ? { type: 'button', 'data-tree-node': '', 'data-tree-row': '' }
+            : {}
+        "
         class="dir-item"
         :class="{ clickable: isCompositionRef(item) }"
-        :title="isCompositionRef(item) ? 'Open composition' : undefined"
+        :data-tooltip="isCompositionRef(item) ? 'Open composition' : item.id?.value"
+        :data-tooltip-desc="isCompositionRef(item) ? item.id?.value : undefined"
         @click.stop="onItemClick(item)"
       >
-        <span class="item-icon">📄</span>
-        <span class="item-type">{{ item.type ?? "OBJECT_REF" }}</span>
-        <span class="item-id mono">{{ itemLabel(item) }}</span>
+        <DocumentIcon class="item-icon" />
+        <template v-if="name">
+          <span class="item-name">{{ name }}</span>
+          <span class="item-time">{{ time }}</span>
+        </template>
+        <template v-else>
+          <span class="item-type">{{ item.type ?? "OBJECT_REF" }}</span>
+          <span class="item-id mono">{{ id }}</span>
+        </template>
       </component>
       <div v-if="childCount === 0" class="dir-empty">Empty folder</div>
     </div>
@@ -178,14 +214,29 @@ function onItemClick(objectRef: ObjectRef) {
 
 .item-icon {
   flex-shrink: 0;
+  width: 14px;
+  height: 14px;
 }
 
+.item-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-time,
 .item-type {
+  flex-shrink: 0;
   font-size: 11px;
   color: var(--color-text-muted);
 }
 
 .item-id.mono {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 12px;
 }

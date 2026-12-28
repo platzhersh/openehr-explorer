@@ -14,3 +14,15 @@ updates:
         versions: [">=0.19"]
       - dependency-name: "glib-macros"
         versions: [">=0.19"]
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "npm"
+    directory: "/website"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

@@ -131,14 +131,45 @@ export const Populated: Story = {
   },
 };
 
+export const CredentialsUnavailable: Story = {
+  render: withStores({
+    profiles: [
+      EHRBASE_PROFILE,
+      {
+        ...FERRO_PROFILE,
+        credential_backend: "os_keychain",
+        auth_method: { type: "basic", username: "ferro-user", has_password: false },
+        credentials_unavailable: true,
+      },
+    ],
+  }),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "A saved secret could not be read (e.g. macOS keychain access denied or cancelled). The server is still listed, with a warning badge, so the user can allow access or re-enter the password.",
+      },
+    },
+  },
+};
+
 export const Empty: Story = {
   render: withStores({ profiles: [] }),
   parameters: {
     docs: {
       description: {
-        story: "No server profiles configured yet.",
+        story:
+          "No server profiles configured yet. The empty state links to the sandbox section of the docs so new users can try the app without their own CDR.",
       },
     },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const link = await canvas.findByRole("link", { name: "Setting Up a Sandbox" });
+    await expect(link).toHaveAttribute("href", "https://openehr-explorer.dev/docs.html#sandbox");
+    OPENED_URLS.length = 0;
+    await userEvent.click(link);
+    await expect(OPENED_URLS).toEqual(["https://openehr-explorer.dev/docs.html#sandbox"]);
   },
 };
 
@@ -148,9 +179,22 @@ export const InsecureHttpWarning: Story = {
     docs: {
       description: {
         story:
-          "A profile using plain HTTP against a non-local host shows the ⚠️ HTTP badge — credentials for this profile would be sent unencrypted.",
+          "A profile using plain HTTP against a non-local host shows the HTTP warning badge — credentials for this profile would be sent unencrypted.",
       },
     },
+  },
+};
+
+export const DeleteAsksFirst: Story = {
+  render: withStores({ profiles: [EHRBASE_PROFILE] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Delete server profile" }));
+    const dialog = await body.findByRole("alertdialog", { name: "Delete server profile?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await expect(body.queryByRole("alertdialog")).toBeNull();
+    await expect(canvas.getByText(EHRBASE_PROFILE.name)).toBeVisible();
   },
 };
 

@@ -9,12 +9,40 @@ export interface TemplateSummary {
   created_timestamp: string | null;
 }
 
+// Stateless, so it lives outside the store closure. With `overwrite` the server
+// replaces an existing template of the same ID instead of rejecting the upload.
+function uploadTemplate(serverId: string, optXml: string, overwrite = false): Promise<string> {
+  return invoke<string>("upload_template", { serverId, optXml, overwrite });
+}
+
+// Permanently deletes a template through the server's vendor admin API.
+function deleteTemplate(serverId: string, templateId: string): Promise<string> {
+  return invoke<string>("delete_template", { serverId, templateId });
+}
+
+// Retires a template (Better Platform): it stays on the server but is no longer active.
+function retireTemplate(serverId: string, templateId: string): Promise<string> {
+  return invoke<string>("retire_template", { serverId, templateId });
+}
+
+// Reverses a retirement (Better Platform).
+function unretireTemplate(serverId: string, templateId: string): Promise<string> {
+  return invoke<string>("unretire_template", { serverId, templateId });
+}
+
 export const useTemplateStore = defineStore("template", () => {
   const templates = ref<TemplateSummary[]>([]);
   const loading = ref(false);
   const error = ref<string | null>(null);
   const selectedWebTemplate = ref<Record<string, unknown> | null>(null);
   const selectedOpt = ref<string | null>(null);
+  // Hand-off from the Template Browser's Example tab to the composition form: the FLAT
+  // example to pre-fill it with. The form consumes (and clears) it for its own template.
+  const pendingExample = ref<{
+    serverId: string;
+    templateId: string;
+    flat: Record<string, unknown>;
+  } | null>(null);
 
   // Selecting templates in quick succession fires overlapping requests per
   // template — without a guard, whichever response lands last "wins"
@@ -96,8 +124,12 @@ export const useTemplateStore = defineStore("template", () => {
     }
   }
 
-  async function uploadTemplate(serverId: string, optXml: string) {
-    return invoke<string>("upload_template", { serverId, optXml });
+  // Bumped when the open template was overwritten on the server. The ID doesn't
+  // change, so the browser's route watchers don't fire; it watches this instead
+  // and reloads the template's details (Web Template, OPT and term bindings).
+  const detailReloadToken = ref(0);
+  function requestDetailReload() {
+    detailReloadToken.value++;
   }
 
   return {
@@ -106,9 +138,15 @@ export const useTemplateStore = defineStore("template", () => {
     error,
     selectedWebTemplate,
     selectedOpt,
+    pendingExample,
     fetchTemplates,
     fetchWebTemplate,
     fetchOpt,
+    detailReloadToken,
+    requestDetailReload,
     uploadTemplate,
+    deleteTemplate,
+    retireTemplate,
+    unretireTemplate,
   };
 });

@@ -1,0 +1,364 @@
+{
+ "fetched_at": 1795985249,
+ "registries": [
+  {
+   "code": "hl7",
+   "name": "HL7 Terminology Services",
+   "servers": [
+    {
+     "name": "tx.fhir.org",
+     "access_info": "This server is open to the public",
+     "authoritative": [
+      "http://hl7.org/*",
+      "http://terminology.hl7.org/*",
+      "http://id.who.int/icd/release/11/mms",
+      "https://fhir-terminology.ohdsi.org"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "http://tx.fhir.org/r4"
+      },
+      {
+       "version": "R5",
+       "url": "http://tx.fhir.org/r5"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-au",
+   "name": "HL7 Australia Terminology Services",
+   "servers": [
+    {
+     "name": "HL7 Australia Server",
+     "access_info": "This server is open to the public",
+     "authoritative": [
+      "http://snomed.info/sct|http://snomed.info/sct/32506021000036107*",
+      "https://www.humanservices.gov.au/organisations/health-professionals/enablers/air-vaccine-code-formats|*",
+      "https://healthterminologies.gov.au/fhir/CodeSystem*",
+      "http://www.abs.gov.au/ausstats/abs@.nsf/mf/1220.0|*",
+      "http://www.abs.gov.au/ausstats/abs@.nsf/mf/1292.0|*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://tx.hl7.org.au/fhir"
+      }
+     ]
+    },
+    {
+     "name": "AEHRC Server",
+     "access_info": "This server is open to the public",
+     "authoritative": [
+      "http://snomed.info/sct|http://snomed.info/sct/32506021000036107*",
+      "https://www.humanservices.gov.au/organisations/health-professionals/enablers/air-vaccine-code-formats|*",
+      "https://healthterminologies.gov.au/fhir/CodeSystem*",
+      "http://www.abs.gov.au/ausstats/abs@.nsf/mf/1220.0|*",
+      "http://www.abs.gov.au/ausstats/abs@.nsf/mf/1292.0|*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://tx.ontoserver.csiro.au/fhir"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-ca",
+   "name": "HL7 Canada Terminology Services",
+   "servers": [
+    {
+     "name": "Canada Health Infoway Terminology Server",
+     "access_info": "This server requires an API Key - see https://infocentral.infoway-inforoute.ca/en/tools/standards-tools/terminology-server",
+     "authoritative": [
+      "http://snomed.info/sct|http://snomed.info/sct/20611000087101*",
+      "https://fhir.infoway-inforoute.ca/CodeSystem*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://terminologystandardsservice.ca/tx/fhir"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-fr",
+   "name": "HL7 France Terminology Services",
+   "servers": [
+    {
+     "name": "Agence du Numérique en Santé (ANS) Terminology Server",
+     "access_info": "This server is open to the public",
+     "authoritative": [
+      "https://mos.esante.gouv.fr/*",
+      "https://smt.esante.gouv.fr/*",
+      "http://snomed.info/sct|http://snomed.info/sct/11000315107*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://smt.esante.gouv.fr/fhir"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-be",
+   "name": "Federal Public Service Health, Food Chain and Environment Terminology Services",
+   "servers": [
+    {
+     "name": "Federal Public Service Health, Food Chain Safety and Environment",
+     "access_info": "This server is open to publishers of IGs",
+     "authoritative": [
+      "http://snomed.info/sct|http://snomed.info/sct/11000172109*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://dte-tx.ehealth.fgov.be/r4"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-eu",
+   "name": "HL7 Europe Terminology Services",
+   "servers": [
+    {
+     "name": "HL7 Europe Terminology Server",
+     "access_info": "Open",
+     "authoritative": [
+      "http://hl7europe.org/fhir/terminology/ehdsi*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "http://tx.hl7europe.eu/r4"
+      },
+      {
+       "version": "R5",
+       "url": "http://tx.hl7europe.eu/r5"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-ch",
+   "name": "HL7 Switzerland Terminology Server",
+   "servers": [
+    {
+     "name": "HL7 Switzerland Terminology Server",
+     "access_info": "Open",
+     "authoritative": [
+      "http://fhir.ch/ig/ch-*",
+      "http://snomed.info/sct|http://snomed.info/sct/2011000195101*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://tx.fhir.ch/r4"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "tehik-ee",
+   "name": "TEHIK Terminology Server",
+   "servers": [
+    {
+     "name": "TEHIK Terminology Server",
+     "access_info": "Open",
+     "authoritative": [
+      "https://fhir.ee/CodeSystem*",
+      "http://snomed.info/sct|http://snomed.info/sct/11000181102*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R5",
+       "url": "https://term.tehik.ee/fhir"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-cl",
+   "name": "HL7 Chilean Terminology Server",
+   "servers": [
+    {
+     "name": "tx.hl7chile.cl",
+     "access_info": "Este servidor es administrado por HL7 Chile de uso publico y gratuito.",
+     "authoritative": [
+      "https://interoperabilidad.minsal.cl/fhir/ig/eis/CodeSystem/*",
+      "https://interoperabilidad.minsal.cl/fhir/ig/nid/CodeSystem/*",
+      "https://hl7chile.cl/fhir/ig/clcore/CodeSystem/*",
+      "http://snomed.info/sct|http://snomed.info/sct/21000325107*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://tx.hl7chile.cl/r4"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-nordics",
+   "name": "HL7 Nordics Terminology Server",
+   "servers": [
+    {
+     "name": "HL7 Nordics Terminology Server",
+     "access_info": "Open",
+     "authoritative": [
+      "http://npu-terminology.org",
+      "http://snomed.info/sct|http://snomed.info/sct/554471000005108*",
+      "http://snomed.info/sct|http://snomed.info/sct/51000202101*",
+      "http://snomed.info/sct|http://snomed.info/sct/45991000052106*",
+      "urn:oid:1.2.208.176.2.4",
+      "urn:oid:1.2.208.176.2.4.12",
+      "http://hl7.dk/fhir/core/CodeSystem/icd10-danish-extensions"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://tx-nordics.fhir.org/fhir/r4"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-de",
+   "name": "HL7 Germany Terminology Server",
+   "servers": [
+    {
+     "name": "HL7 Germany Terminology Server",
+     "access_info": "open",
+     "authoritative": [
+      "http://snomed.info/sct|http://snomed.info/sct/11000274103*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://tx.fhir.de/fhir"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-cz",
+   "name": "HL7 Czech Republic Terminology Services",
+   "servers": [
+    {
+     "name": "HL7 Czech Republic Terminology Server",
+     "access_info": "Open FHIR Terminology Server supporting publication and validation of Czech FHIR Implementation Guides. Provides Czech national terminologies, SNOMED CT Czech Republic Edition and selected international terminologies with Czech language designations where available.",
+     "authoritative": [
+      "https://hl7.cz/terminology/CodeSystem*",
+      "https://ncez.mzcr.cz/terminology/CodeSystem*",
+      "http://snomed.info/sct|http://snomed.info/sct/11000279109*",
+      "https://ncez.mzcr.cz/nclp/CodeSystem*",
+      "https://sukl.cz/terminology/CodeSystem*",
+      "https://uzis.cz/terminology/CodeSystem*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://tx.hl7.cz/r4"
+      },
+      {
+       "version": "R5",
+       "url": "https://tx.hl7.cz/r5"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-kr",
+   "name": "HL7 Korea Terminology Services",
+   "servers": [
+    {
+     "name": "HL7 Korea Terminology Server",
+     "access_info": "Open read-only FHIR terminology service supporting terminology resources published by HL7 Korea, including KR Core. The server also hosts the SNOMED CT Korean Edition subject to SNOMED International licensing conditions.",
+     "authoritative": [
+      "http://www.hl7korea.or.kr/*",
+      "https://www.hl7korea.or.kr/*",
+      "http://snomed.info/sct|http://snomed.info/sct/11000267109*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://tx.healthall.co.kr/fhir/r4"
+      },
+      {
+       "version": "R5",
+       "url": "https://tx.healthall.co.kr/fhir/r5"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "hl7-nz",
+   "name": "HL7 New Zealand / New Zealand Health Terminology Service",
+   "servers": [
+    {
+     "name": "New Zealand Health Terminology Service (NZHTS)",
+     "access_info": "This server requires an API Key - see https://www.healthnz.govt.nz/health-professionals/guidance-standards/topic/data-and-standards/health-information-standards/nz-health-terminology-service-nzhts",
+     "authoritative": [
+      "http://snomed.info/sct|http://snomed.info/sct/21000210109*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://nzhts.digital.health.nz/fhir"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "code": "tw-caty",
+   "name": "Taiwan KYHealth CATY Terminology Serve",
+   "servers": [
+    {
+     "name": "Taiwan CATY Terminology Server",
+     "access_info": null,
+     "authoritative": [
+      "https://ts.caty.hdata.tw/CodeSystem/*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://ts.caty.hdata.tw"
+      }
+     ]
+    },
+    {
+     "name": "Taiwan NHI Terminology Server(CATY)",
+     "access_info": null,
+     "authoritative": [
+      "https://fhir.nhi.gov.tw/nhi_tsfhir/CodeSystem/*"
+     ],
+     "fhirVersions": [
+      {
+       "version": "R4",
+       "url": "https://fhir.nhi.gov.tw/nhi_tsfhir"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

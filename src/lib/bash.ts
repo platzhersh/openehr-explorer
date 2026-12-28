@@ -3,8 +3,8 @@
 // precedent this follows: walk the raw text into typed tokens once, then
 // render tokens as plain Vue interpolation (no `v-html`, no re-highlighting
 // an already-escaped string). Good enough to highlight the `curl` commands
-// generated in the Request Inspector (see `generateCurl` in
-// `src/stores/inspector.ts`); not a full shell grammar.
+// generated in the Request Inspector (see the curl generator in
+// `src/lib/snippets.ts`); not a full shell grammar.
 
 export type BashTokenType =
   | "command" // first word of the whole snippet, e.g. `curl`
@@ -26,8 +26,8 @@ export interface BashLine {
 // Split into one alternative per quote style rather than nesting an
 // escape-aware alternation inside each quantifier (`'(?:\\.|[^'\\])*'`) —
 // that nested-alternation-in-a-quantifier shape is what SonarCloud's regex
-// complexity check flags. It's also unnecessary here: `generateCurl` (see
-// stores/inspector.ts) escapes embedded quotes with the POSIX `'\''`
+// complexity check flags. It's also unnecessary here: the curl generator (see
+// lib/snippets.ts) escapes embedded quotes with the POSIX `'\''`
 // idiom — close quote, escaped literal quote, reopen quote — so the
 // backslash always sits *outside* a quoted run, never inside one.
 const TOKEN_RE = /('[^']*')|("[^"]*")|(\s+)|(\S+)/g;

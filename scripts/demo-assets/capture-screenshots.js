@@ -110,6 +110,9 @@ async function main() {
   await page.fill("#server-base-url", "http://localhost:8080/ehrbase");
   await page.locator("#server-username").fill("ehrbase-user");
   await page.locator("#server-password").fill("ehrbase-password");
+  // The type is no longer preselected (auto-detect): pick EHRBase.
+  await page.getByLabel("Server Type").click();
+  await page.click('.searchable-select-list li .type-option-label:text-is("EHRBase")');
   await page.click('button:has-text("Test Connection")');
   await page.waitForSelector(".test-result.success", { timeout: 5000 });
   await page.click('button[type="submit"]:has-text("Save")');
@@ -226,7 +229,7 @@ async function main() {
   // A taller window gives the half-height drawer room to show the request
   // body/response JSON instead of just the headers.
   await page.setViewportSize({ width: VIEWPORT.width, height: 1300 });
-  await page.click('.inspector-drawer .state-btn[title="Half height"]');
+  await page.click('.inspector-drawer .state-btn[aria-label="Half height"]');
   await page.waitForSelector(".inspector-content .log-entry.selected", { timeout: 5000 });
   await page.click('.inspector-drawer .detail-tabs .tab-btn:has-text("Request")');
   await page.click('.inspector-drawer .body-view-tabs .tab-btn-sm:has-text("Raw")');

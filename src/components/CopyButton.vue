@@ -6,12 +6,16 @@
 // ("Copy to clipboard" or the custom `title`); after a click it swaps to a
 // "Copied!" tooltip and a checkmark icon, both reverting a couple seconds
 // later.
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
+import { showTooltipNow } from "../lib/tooltipControl";
 
 const props = withDefaults(
   defineProps<{
-    /** The text copied to the clipboard on click. */
-    text: string;
+    /**
+     * The text copied to the clipboard on click. A function is evaluated only
+     * on click (for large payloads); returning `null` copies nothing.
+     */
+    text: string | (() => string | null);
     /** Tooltip/aria-label shown before copying. */
     title?: string;
     /** `sm` fits inline in dense rows (list items, table cells); `md` matches a toolbar `.btn.btn-sm`. */
@@ -32,12 +36,17 @@ const emit = defineEmits<{
 }>();
 
 const copied = ref(false);
+const btn = ref<HTMLButtonElement | null>(null);
 let resetTimer: ReturnType<typeof setTimeout> | undefined;
 
 async function copy() {
-  await navigator.clipboard.writeText(props.text);
+  const text = typeof props.text === "function" ? props.text() : props.text;
+  if (text === null) return;
+  await navigator.clipboard.writeText(text);
   copied.value = true;
   emit("copied");
+  // Confirm right under the pointer instead of waiting for the hover delay.
+  void nextTick(() => showTooltipNow(btn.value));
   clearTimeout(resetTimer);
   resetTimer = setTimeout(() => (copied.value = false), 2000);
 }
@@ -46,10 +55,12 @@ async function copy() {
 <template>
   <span class="copy-icon-wrap">
     <button
+      ref="btn"
       type="button"
       class="copy-icon-btn"
       :class="[`size-${size}`, `variant-${variant}`, { copied }]"
       :aria-label="copied ? 'Copied' : title"
+      :data-tooltip="copied ? 'Copied!' : title"
       @click.stop="copy"
     >
       <svg
@@ -82,9 +93,6 @@ async function copy() {
         />
       </svg>
     </button>
-    <span class="copy-tooltip" :class="{ show: copied }" aria-hidden="true">
-      {{ copied ? "Copied!" : title }}
-    </span>
   </span>
 </template>
 
@@ -94,44 +102,6 @@ async function copy() {
   display: inline-flex;
 }
 
-.copy-tooltip {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%) translateY(-2px);
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--color-bg-secondary);
-  border: 1px solid var(--color-border);
-  color: var(--color-text);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.4;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity 0.12s ease,
-    transform 0.12s ease,
-    visibility 0.12s;
-  z-index: 20;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-}
-
-.copy-icon-wrap:hover .copy-tooltip,
-.copy-icon-wrap:focus-within .copy-tooltip,
-.copy-tooltip.show {
-  opacity: 1;
-  visibility: visible;
-  transform: translateX(-50%) translateY(0);
-}
-
-.copy-tooltip.show {
-  color: var(--color-success);
-  border-color: var(--color-success);
-}
-
 .copy-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -139,7 +109,10 @@ async function copy() {
   flex-shrink: 0;
   padding: 0;
   cursor: pointer;
-  transition: all 0.15s;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
   color: var(--color-text-muted);
 }
 .copy-icon-btn svg {

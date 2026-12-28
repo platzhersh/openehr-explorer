@@ -56,6 +56,7 @@ export const ClickToCopy: Story = {
     const canvas = within(canvasElement);
     const button = canvas.getByRole("button");
     await userEvent.click(button);
-    await expect(button).toHaveAccessibleName("Copied");
+    // The label flips only after the async clipboard write resolves, so wait for it.
+    await expect(await canvas.findByRole("button", { name: "Copied" })).toBe(button);
   },
 };
