@@ -357,7 +357,11 @@ onMounted(async () => {
   // analytics consent — have loaded.
   const profilesLoad = serverStore.loadProfiles().then(
     () => null,
-    (e: unknown) => e,
+    (e: unknown) => {
+      // Log now: if `loadSettings()` rejects below, the report is never reached.
+      console.error("Failed to load server profiles:", e);
+      return e;
+    },
   );
   inspectorStore.startListening();
   serverStore.startTrackingRequests();
@@ -380,8 +384,10 @@ onMounted(async () => {
     !settingsStore.settings.heard_about_us_asked;
   showHeardAbout.value = askHeardAboutAtStartup;
   void profilesLoad.then((err) => {
-    if (err === null) return;
-    console.error("Failed to load server profiles:", err);
+    if (err === null) {
+      serverStore.reportUnreadableCredentials();
+      return;
+    }
     reportFailure("startup_error", { stage: "profiles", reason: classifyConnectionError(err) });
   });
   document.addEventListener("keydown", handleKeydown);
