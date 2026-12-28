@@ -101,6 +101,8 @@ export type AnalyticsEvent =
   | "ehr_searched"
   | "ehr_tab_viewed"
   | "ehr_status_version_viewed"
+  // EHR_STATUS edited (OEH-16). `outcome`: `success` | `error`. Never the subject.
+  | "ehr_status_updated"
   | "ehr_list_sorted"
   // --- DIRECTORY (OEH-27) ---
   | "directory_created"

@@ -13,6 +13,7 @@ import {
 } from "../stores/ehr";
 import { useAnalytics, type AnalyticsProps } from "../composables/useAnalytics";
 import EhrCreateDialog from "../components/EhrCreateDialog.vue";
+import EhrStatusEditDialog from "../components/EhrStatusEditDialog.vue";
 import EhrFilterModal from "../components/EhrFilterModal.vue";
 import DirectoryTree from "../components/DirectoryTree.vue";
 import DirectoryTreeEditor from "../components/DirectoryTreeEditor.vue";
@@ -70,6 +71,7 @@ const showUploadModal = ref(false);
 const searchQuery = ref("");
 const currentPage = ref(0);
 const showCreateDialog = ref(false);
+const showStatusEditDialog = ref(false);
 const showDeleteDialog = ref(false);
 const deleteConfirmText = ref("");
 const deleting = ref(false);
@@ -224,6 +226,15 @@ async function fetchStatusVersions() {
     statusVersionsError.value = String(e);
   } finally {
     if (requestId === statusVersionsRequestId) statusVersionsLoading.value = false;
+  }
+}
+
+/** After an EHR_STATUS edit: close, reload the detail, and drop the cached history so the new version shows. */
+async function onStatusSaved() {
+  showStatusEditDialog.value = false;
+  clearStatusHistory();
+  if (serverStore.activeServerId && ehrId.value) {
+    await ehrStore.fetchEhrDetail(serverStore.activeServerId, ehrId.value);
   }
 }
 
@@ -1868,6 +1879,18 @@ useFocusTrap(deleteDirectoryOverlayEl);
         </div>
 
         <div v-if="activeTab === 'detail'" class="detail-section">
+          <div class="detail-toolbar">
+            <button
+              type="button"
+              class="btn btn-sm"
+              data-tooltip="Edit EHR status"
+              data-tooltip-desc="Change is_queryable, is_modifiable and the subject (creates a new EHR_STATUS version)"
+              @click="showStatusEditDialog = true"
+            >
+              <PencilIcon />
+              Edit status
+            </button>
+          </div>
           <div class="detail-row">
             <span class="detail-label">EHR ID</span>
             <span class="detail-value mono">
@@ -2458,6 +2481,17 @@ useFocusTrap(deleteDirectoryOverlayEl);
     </div>
 
     <!-- EHR Create Dialog -->
+    <EhrStatusEditDialog
+      v-if="ehrStore.selectedEhr"
+      :open="showStatusEditDialog"
+      :ehr-id="ehrStore.selectedEhr.ehr_id"
+      :is-queryable="ehrStore.selectedEhr.is_queryable"
+      :is-modifiable="ehrStore.selectedEhr.is_modifiable"
+      :subject-namespace="ehrStore.selectedEhr.subject_namespace"
+      :subject-id="ehrStore.selectedEhr.subject_id"
+      @close="showStatusEditDialog = false"
+      @saved="onStatusSaved"
+    />
     <EhrCreateDialog
       :open="showCreateDialog"
       @close="showCreateDialog = false"
@@ -3073,6 +3107,12 @@ useFocusTrap(deleteDirectoryOverlayEl);
 
 .detail-section {
   margin-bottom: 24px;
+}
+
+.detail-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
 }
 
 .other-details-title {
