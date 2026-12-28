@@ -201,8 +201,10 @@ signed CDN URLs as "isn't commonly downloaded".
 - **Download counts:** every `gh release download` increments the asset's
   public `download_count` (badge, downloads sparkline). The Pages workflow
   therefore skips this step on PRs and caches the installers
-  (`actions/cache`), fetching each version once. Don't add other CI steps that
-  download release assets on every run.
+  (`actions/cache`), so each version is normally fetched once. GitHub evicts a
+  cache unused for 7 days, so a run after a long quiet period downloads the
+  listed versions once more. Don't add other CI steps that download release
+  assets on every run.
 
 ## Windows code signing
 
