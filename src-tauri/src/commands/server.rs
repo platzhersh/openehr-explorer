@@ -94,6 +94,14 @@ impl ServerProfile {
     pub fn server_root(&self) -> String {
         join_server_root(&self.base_url, self.api_path_prefix.as_deref())
     }
+
+    /// FerroEHR's extensions API (`/rest/extensions/v1`), a sibling of the openEHR
+    /// root. Its admin routes (template and stored-query delete, ...) live here, not
+    /// under `api_root()`; both are listed in the OpenAPI documents the server serves
+    /// under `/rest/api-docs/`.
+    pub fn ferroehr_extensions_root(&self) -> String {
+        format!("{}/rest/extensions/v1", self.server_root())
+    }
 }
 
 impl From<ServerProfileInput> for ServerProfile {
