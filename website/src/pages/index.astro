@@ -8,6 +8,7 @@ import DownloadButton from "../components/vue/DownloadButton.vue";
 import DownloadsSparkline from "../components/vue/DownloadsSparkline.vue";
 import ScreenshotGallery from "../components/vue/ScreenshotGallery.vue";
 import InstallTabs from "../components/vue/InstallTabs.vue";
+import { mentions, sortMentions } from "../lib/mentions";
 
 // Root-relative, base-prefixed — see SiteHeader.astro for why a plain
 // relative path like "assets/..." or "docs.html" isn't safe here.
@@ -235,6 +236,30 @@ const screenshots = [
       </div>
     </section>
 
+    <section class="mentions" id="as-seen-in">
+      <h2 class="section-heading">As seen in</h2>
+      <div class="cdr-grid">
+        {
+          sortMentions(mentions).map((m) => {
+            const Tag = m.url ? "a" : "div";
+            return (
+              <Tag
+                class:list={["cdr-card", { placeholder: !m.url }]}
+                href={m.url}
+                target={m.url ? "_blank" : undefined}
+                rel={m.url ? "noopener noreferrer" : undefined}
+              >
+                <div class="cdr-plate">
+                  {m.logo ? <img src={`${BASE}${m.logo}`} alt={m.name} loading="lazy" /> : <span class="cdr-wordmark">{m.name}</span>}
+                </div>
+                <span class="cdr-name">{m.note ?? m.name}</span>
+              </Tag>
+            );
+          })
+        }
+      </div>
+    </section>
+
     <section class="quickstart" id="quickstart">
       <h2 class="section-heading">Get started in 30 seconds</h2>
       <div class="quickstart-inner">
@@ -450,7 +475,8 @@ const screenshots = [
     margin: 0 auto;
   }
 
-  .cdrs {
+  .cdrs,
+  .mentions {
     padding: 0 24px 80px;
   }
   .cdr-grid {
@@ -495,6 +521,18 @@ const screenshots = [
     font-size: 1.25rem;
     font-weight: 600;
     text-align: center;
+  }
+  /* "Coming soon": muted via tokens (never opacity, ADR-0028) and not interactive. */
+  .cdr-card.placeholder {
+    border-style: dashed;
+    background: transparent;
+  }
+  .cdr-card.placeholder .cdr-plate {
+    background: var(--bg-secondary);
+  }
+  .cdr-card.placeholder .cdr-wordmark,
+  .cdr-card.placeholder .cdr-name {
+    color: var(--text-muted);
   }
   .cdr-name {
     color: var(--text-secondary);
