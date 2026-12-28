@@ -40,6 +40,15 @@ export interface StoredQueryDefinition {
   saved_time: string | null;
 }
 
+// Permanently deletes one stored query version through the vendor admin API (ADR-0030).
+function deleteStoredQuery(
+  serverId: string,
+  qualifiedQueryName: string,
+  version: string,
+): Promise<string> {
+  return invoke<string>("delete_stored_query", { serverId, qualifiedQueryName, version });
+}
+
 export const DEFAULT_AQL_QUERY =
   "SELECT e/ehr_id/value, c/uid/value, c/name/value\nFROM EHR e\nCONTAINS COMPOSITION c\nLIMIT 20";
 
@@ -187,5 +196,6 @@ export const useQueryStore = defineStore("query", () => {
     loadStoredQueryDefinition,
     clearSelectedStoredQuery,
     executeStoredQuery,
+    deleteStoredQuery,
   };
 });

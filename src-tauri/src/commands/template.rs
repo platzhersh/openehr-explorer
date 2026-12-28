@@ -563,9 +563,10 @@ fn ehrbase_overwrite_error(status: u16, body: &str) -> String {
 /// offers a delete route at all.
 ///
 /// The openEHR REST API has no template delete, so this is vendor-specific
-/// (ADR-0030). EHRbase: `DELETE {server_root}/rest/admin/template/{id}` (202). FerroEHR
-/// nests its admin API under the openEHR API root, as for EHR deletion (204). Both need
-/// the admin API enabled and an admin account. Other types return `None` rather than a
+/// (ADR-0030). EHRbase: `DELETE {server_root}/rest/admin/template/{id}` (202). FerroEHR:
+/// `DELETE {server_root}/rest/extensions/v1/admin/template/{id}`, in its extensions API
+/// (EHR deletion, by contrast, is under the openEHR root). Both need the admin API
+/// enabled and an admin account. Other types return `None` rather than a
 /// guessed request. Better Platform: `DELETE {server_root}/admin/rest/v1/templates/{id}`
 /// (204, removes all versions).
 fn delete_target(profile: &ServerProfile, template_id: &str) -> Option<(String, AuthMethod)> {
@@ -582,7 +583,7 @@ fn delete_target(profile: &ServerProfile, template_id: &str) -> Option<(String, 
         ServerType::FerroEhr => Some((
             format!(
                 "{}/admin/template/{}",
-                profile.api_root().trim_end_matches('/'),
+                profile.ferroehr_extensions_root(),
                 urlencoding::encode(template_id)
             ),
             auth,
@@ -1157,6 +1158,21 @@ mod template_tag_tests {
         // Already list every version (EHRbase) or version their own way (Better).
         assert_eq!(url(ServerType::Ehrbase), base);
         assert_eq!(url(ServerType::BetterPlatform), base);
+    }
+
+    #[test]
+    fn ferroehr_deletes_templates_through_the_extensions_api() {
+        let mut p = tagged_profile(ServerType::FerroEhr);
+        p.base_url = "https://sandbox.ferroehr.eu/ferroehr/".to_string();
+        let (url, _) = delete_target(&p, "vital signs.v1").unwrap();
+        assert_eq!(
+            url,
+            "https://sandbox.ferroehr.eu/ferroehr/rest/extensions/v1/admin/template/vital%20signs.v1"
+        );
+        // A custom openEHR prefix does not move the extensions API.
+        p.api_path_prefix = Some("/openehr/v1".to_string());
+        let (url, _) = delete_target(&p, "t.v1").unwrap();
+        assert!(url.starts_with("https://sandbox.ferroehr.eu/ferroehr/rest/extensions/v1/admin/"));
     }
 
     #[test]

@@ -346,6 +346,7 @@ pub fn run() {
             query::delete_saved_query,
             // STORED_QUERY
             query::list_stored_queries,
+            query::delete_stored_query,
             query::get_stored_query_definition,
             query::execute_stored_query,
             // Settings

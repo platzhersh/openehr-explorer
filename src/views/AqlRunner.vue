@@ -36,6 +36,8 @@ import DownloadToast from "../components/DownloadToast.vue";
 import EmptyState from "../components/EmptyState.vue";
 import NoServerState from "../components/NoServerState.vue";
 import DownloadIcon from "../components/DownloadIcon.vue";
+import StoredQueryDeleteConfirmDialog from "../components/StoredQueryDeleteConfirmDialog.vue";
+import { supportsStoredQueryDelete } from "../lib/storedQueryDelete";
 import { useFileDownload } from "../composables/useFileDownload";
 
 const analytics = useAnalytics();
@@ -166,6 +168,43 @@ async function selectStoredQuery(sq: StoredQuerySummary) {
     sq.version,
   );
   void analytics.track("aql_stored_query_viewed");
+}
+
+// Deleting a stored query version (vendor admin API, ADR-0030): only offered where the
+// route is known and the query has a version.
+const canDeleteStoredQuery = computed(() =>
+  supportsStoredQueryDelete(
+    serverStore.activeServer?.server_type,
+    queryStore.selectedStoredQuery?.version,
+  ),
+);
+const showStoredDeleteConfirm = ref(false);
+const deletingStored = ref(false);
+const storedDeleteError = ref<string | null>(null);
+
+function askDeleteStoredQuery() {
+  storedDeleteError.value = null;
+  showStoredDeleteConfirm.value = true;
+}
+
+async function confirmDeleteStoredQuery() {
+  const serverId = serverStore.activeServerId;
+  const selected = queryStore.selectedStoredQuery;
+  if (!serverId || !selected?.version) return;
+  deletingStored.value = true;
+  storedDeleteError.value = null;
+  try {
+    await queryStore.deleteStoredQuery(serverId, selected.qualified_query_name, selected.version);
+    void analytics.track("aql_stored_query_deleted", { outcome: "success" });
+    showStoredDeleteConfirm.value = false;
+    queryStore.clearSelectedStoredQuery();
+    await queryStore.loadStoredQueries(serverId);
+  } catch (e) {
+    storedDeleteError.value = String(e);
+    void analytics.track("aql_stored_query_deleted", { outcome: "error" });
+  } finally {
+    deletingStored.value = false;
+  }
 }
 
 async function runStoredQuery() {
@@ -609,9 +648,25 @@ usePaletteCommands(() => [
                 </span>
                 <span class="stored-version stored-readonly">Read-only</span>
               </h3>
-              <button type="button" class="btn btn-sm" @click="queryStore.clearSelectedStoredQuery">
-                Close
-              </button>
+              <div class="stored-query-header-actions">
+                <button
+                  v-if="canDeleteStoredQuery"
+                  type="button"
+                  class="btn btn-sm"
+                  data-tooltip="Delete this version"
+                  data-tooltip-desc="Permanently removes it from the server (admin rights needed)"
+                  @click="askDeleteStoredQuery"
+                >
+                  Delete
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  @click="queryStore.clearSelectedStoredQuery"
+                >
+                  Close
+                </button>
+              </div>
             </div>
             <div class="stored-query-aql">
               <AqlEditor :model-value="queryStore.selectedStoredQuery.q ?? ''" read-only />
@@ -816,6 +871,17 @@ usePaletteCommands(() => [
       @reveal="revealDownload"
       @dismiss="dismissDownloadToast"
     />
+
+    <StoredQueryDeleteConfirmDialog
+      v-if="showStoredDeleteConfirm && queryStore.selectedStoredQuery?.version"
+      :query-name="queryStore.selectedStoredQuery.qualified_query_name"
+      :version="queryStore.selectedStoredQuery.version"
+      :server-name="serverStore.activeServer?.name ?? null"
+      :error="storedDeleteError"
+      :busy="deletingStored"
+      @confirm="confirmDeleteStoredQuery"
+      @cancel="showStoredDeleteConfirm = false"
+    />
   </div>
 </template>
 
@@ -930,6 +996,11 @@ usePaletteCommands(() => [
   align-items: center;
   margin-bottom: 8px;
 }
+.stored-query-header-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .stored-query-header h3 {
   font-size: 14px;
   font-weight: 600;
