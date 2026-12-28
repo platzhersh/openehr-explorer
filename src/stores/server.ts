@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import { useSettingsStore } from "./settings";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
   classifyConnectionError,
@@ -98,15 +99,21 @@ export const useServerStore = defineStore("server", () => {
     mod.reportFailure(event, props);
   }
 
+  /** Report (consent-gated, deduped) that a profile's stored secret could not be read. */
+  function reportUnreadableCredentials() {
+    const unreadable = profiles.value.find((p) => p.credentials_unavailable);
+    if (!unreadable) return;
+    void reportFailure("credential_error", {
+      operation: "read",
+      backend: classifyCredentialBackend(unreadable.credential_backend),
+    });
+  }
+
   async function loadProfiles() {
     profiles.value = await invoke<ServerProfile[]>("list_server_profiles");
-    const unreadable = profiles.value.find((p) => p.credentials_unavailable);
-    if (unreadable) {
-      void reportFailure("credential_error", {
-        operation: "read",
-        backend: classifyCredentialBackend(unreadable.credential_backend),
-      });
-    }
+    // Before settings load, consent still holds its default (off) and the event
+    // would be dropped. App.vue calls `reportUnreadableCredentials` once they have.
+    if (useSettingsStore().loaded) reportUnreadableCredentials();
     if (profiles.value.length > 0 && !activeServerId.value) {
       const defaultProfile = profiles.value.find((p) => p.is_default);
       activeServerId.value = defaultProfile?.id ?? profiles.value[0].id;
@@ -305,6 +312,7 @@ export const useServerStore = defineStore("server", () => {
     connectionStatus,
     versionInfo,
     loadProfiles,
+    reportUnreadableCredentials,
     saveProfile,
     deleteProfile,
     testConnection,
