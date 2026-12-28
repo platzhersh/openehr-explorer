@@ -25,10 +25,10 @@ const serverStore = useServerStore();
 const ehrStore = useEhrStore();
 const analytics = useAnalytics();
 
-const isQueryable = ref(true);
-const isModifiable = ref(true);
-const subjectNamespace = ref("");
-const subjectId = ref("");
+const queryable = ref(true);
+const modifiable = ref(true);
+const namespaceInput = ref("");
+const idInput = ref("");
 const saving = ref(false);
 const error = ref<string | null>(null);
 
@@ -37,10 +37,10 @@ watch(
   () => props.open,
   (open) => {
     if (!open) return;
-    isQueryable.value = props.isQueryable ?? true;
-    isModifiable.value = props.isModifiable ?? true;
-    subjectNamespace.value = props.subjectNamespace ?? "";
-    subjectId.value = props.subjectId ?? "";
+    queryable.value = props.isQueryable ?? true;
+    modifiable.value = props.isModifiable ?? true;
+    namespaceInput.value = props.subjectNamespace ?? "";
+    idInput.value = props.subjectId ?? "";
     error.value = null;
   },
   { immediate: true },
@@ -51,7 +51,7 @@ async function handleSubmit() {
     error.value = "No active server selected";
     return;
   }
-  const subject = validateSubject(subjectNamespace.value, subjectId.value);
+  const subject = validateSubject(namespaceInput.value, idInput.value);
   if (!subject.ok) {
     error.value = subject.message;
     return;
@@ -61,8 +61,8 @@ async function handleSubmit() {
   error.value = null;
   try {
     await ehrStore.updateEhrStatus(serverStore.activeServerId, props.ehrId, {
-      is_queryable: isQueryable.value,
-      is_modifiable: isModifiable.value,
+      is_queryable: queryable.value,
+      is_modifiable: modifiable.value,
       subject_namespace: subject.namespace,
       subject_id: subject.id,
     });
@@ -104,8 +104,8 @@ useFocusTrap(dialogOverlayEl);
           <div class="form-section">
             <h3>Flags</h3>
             <div class="form-row">
-              <CheckboxField v-model="isQueryable" label="Is Queryable" />
-              <CheckboxField v-model="isModifiable" label="Is Modifiable" />
+              <CheckboxField v-model="queryable" label="Is Queryable" />
+              <CheckboxField v-model="modifiable" label="Is Modifiable" />
             </div>
           </div>
 
@@ -116,7 +116,7 @@ useFocusTrap(dialogOverlayEl);
                 <label for="ehr-status-namespace">Namespace</label>
                 <input
                   id="ehr-status-namespace"
-                  v-model="subjectNamespace"
+                  v-model="namespaceInput"
                   type="text"
                   class="input"
                   placeholder="e.g., uk.nhs.nhs_number, ch.ahv"
@@ -126,7 +126,7 @@ useFocusTrap(dialogOverlayEl);
                 <label for="ehr-status-subject-id">External ID</label>
                 <input
                   id="ehr-status-subject-id"
-                  v-model="subjectId"
+                  v-model="idInput"
                   type="text"
                   class="input"
                   placeholder="The identifier value"
