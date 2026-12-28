@@ -330,6 +330,10 @@ useModalDialog(dialogRef);
 .dialog-actions a.btn {
   text-decoration: none;
 }
+/* Keep Close on the right when the Terminology Browser link is hidden. */
+.dialog-actions .btn-secondary {
+  margin-left: auto;
+}
 .dialog-actions {
   display: flex;
   justify-content: space-between;
