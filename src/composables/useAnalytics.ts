@@ -132,6 +132,8 @@ export type AnalyticsEvent =
   | "aql_results_copied"
   | "aql_stored_query_viewed"
   | "aql_stored_query_executed"
+  // A stored query version was deleted (OEH-40). `outcome`: `success` | `error`.
+  | "aql_stored_query_deleted"
   // --- template ---
   | "template_inspected"
   | "template_uploaded"

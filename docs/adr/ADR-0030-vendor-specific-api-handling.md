@@ -41,7 +41,8 @@ Adding a new vendor quirk therefore means: write the keyed function (or the norm
 | Template tags | no template tags | own `GET <base_url>/rest/v1/template?tags=…` (filter) and `GET .../template/tags?templateId=` (read), Better only. From the Better CDR 5.x spec and cookbook; **not yet verified against a live server** (an exception to rule 5) | `tag_filter_url`, `template_tags_url` in `commands/template.rs`; `useTemplateTags` |
 | Web Template keys | camelCase, names present | snake_case, `name` missing on `context`/`category` | `normalizeWebTemplate` |
 | Template overwrite | spec defines only `POST` (duplicate → 409); no update operation. EHRBase: `PUT <base_url>/rest/admin/template/{id}` (Admin API, admin role, fails with 422 if a composition uses the template) | no overwrite needed: templates are versioned, a changed upload becomes a new active version and an identical one answers 409 (per the Better CDR 5.x docs; verified on a Better instance: an identical re-upload gave 409, a changed one 201) | `overwrite_target` in `commands/template.rs`, `supportsTemplateOverwrite` in `src/lib/templateOverwrite.ts` |
-| Template delete | spec has no delete. EHRBase: `DELETE <base_url>/rest/admin/template/{id}` (Admin API, 202; 422 if a composition uses it) | `DELETE <base_url>/admin/rest/v1/templates/{id}` (admin role, 204, removes all versions; prefix on a deployed server still to verify). FerroEHR: `DELETE <api_root>/admin/template/{id}` (204; 409 if in use) | `delete_target` in `commands/template.rs`, `supportsTemplateDelete` in `src/lib/templateOverwrite.ts` |
+| Template delete | spec has no delete. EHRBase: `DELETE <base_url>/rest/admin/template/{id}` (Admin API, 202; 422 if a composition uses it) | `DELETE <base_url>/admin/rest/v1/templates/{id}` (admin role, 204, removes all versions; prefix on a deployed server still to verify). FerroEHR: `DELETE <base_url>/rest/extensions/v1/admin/template/{id}` (extensions API, not under `<api_root>`; checked against the FerroEHR sandbox, whose OpenAPI lists only this route and answers the old `<api_root>/admin/template/{id}` with "no resource is served at this path") | `delete_target` in `commands/template.rs`, `supportsTemplateDelete` in `src/lib/templateOverwrite.ts` |
+| Stored query delete | spec has no delete. EHRBase: `DELETE <base_url>/rest/admin/query/{name}/{version}` (Admin API, admin role; per the EHRBase docs, **not verified against a live server**, an exception to rule 5) | none known (no route offered). FerroEHR: `DELETE <base_url>/rest/extensions/v1/admin/query/{name}/{version}` (extensions API, physically deletes one version; route confirmed to exist on the FerroEHR sandbox, which answers a non-existent version with a 404 naming the stored query; a real delete was not run; 405 means the Admin API is off) | `delete_stored_query_target` in `commands/query.rs`, `supportsStoredQueryDelete` in `src/lib/storedQueryDelete.ts` |
 | Template retire / unretire | not offered (no documented route) | `PUT <base_url>/admin/rest/v1/templates/{id}/retire` and `/unretire` (admin role, 204; 404; 409 if already in that state): keeps all versions, inactive. Gentler than delete | `retire_target` in `commands/template.rs`, `supportsTemplateRetire` in `src/lib/templateOverwrite.ts` |
 | Validate without saving | the spec defines no operation | own `POST <base_url>/rest/v1/composition/validate?templateId=…&format=FLAT`: 204 when valid, 400 with `code`/`userMessage` when not. No fallback pattern applies, so the Validate button only appears for Better. Based on the Better CDR 5.x REST API specification and error documentation; **not yet verified against a live server** (an exception to rule 5) | `composition_validate_url` in `commands/composition.rs`, `supportsCompositionValidation` in `src/lib/compositionValidation.ts` |
 
@@ -52,31 +53,38 @@ The standard openEHR resources (EHR, COMPOSITION, DIRECTORY, template, AQL) are 
 ## Consequences
 
 ### Positive
+
 - Each deviation is one small, testable, greppable function; the common path stays spec-correct.
 - Views, stores and medblocks-ui stay vendor-agnostic.
 - New CDRs follow a known recipe rather than inventing one.
 
 ### Negative
+
 - The workarounds encode observed behaviour of hosted servers that can change without notice. A fix for one vendor can silently go stale.
 - Several `match` arms are not covered by automated tests against a real CDR, since CI has no Better instance; they were verified manually.
 - `normalizeWebTemplate` converts every plain snake_case key. A vendor adding a legitimately snake_case key that medblocks expects would be altered (opaque dictionaries such as `localized_names` are deliberately left alone).
 
 ### Neutral
+
 - Complements ADR-0027, which applies the same "verify against the real CDR, handle per case" approach to AQL.
 
 ## Alternatives Considered
 
 ### Per-vendor adapter classes
+
 A trait implemented per CDR, owning every request and response.
+
 - **Pros:** all vendor behaviour in one place.
 - **Cons:** most operations are identical across vendors, so each adapter would mostly delegate; heavy for four small deviations.
 - **Verdict:** rejected for now; revisit if deviations multiply per vendor.
 
 ### Ad-hoc `if server_type == ...` at each call site
+
 - **Cons:** scatters vendor knowledge, hides the default, easy to miss a call site (the template-id header initially covered create but not update).
 - **Verdict:** rejected; the keyed-function rule exists to prevent this.
 
 ### Ask users to configure content types and headers per profile
+
 - **Cons:** pushes CDR internals onto users who picked a `server_type` precisely so the app would know them.
 - **Verdict:** rejected.
 
