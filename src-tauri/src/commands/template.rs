@@ -298,6 +298,24 @@ pub struct TemplateSummary {
     pub created_timestamp: Option<String>,
 }
 
+/// The URL that lists the ADL 1.4 templates.
+///
+/// An ADL 1.4 template's version is part of its `template_id` (`vital_signs.v1`,
+/// `vital_signs.v2`), so each version is its own template with its own detail route. The
+/// ITS-REST `version` filter defaults to "latest only" on a server that follows it, which
+/// silently hides the older versions (FerroEHR: "an ABSENT `version` collapses the listing
+/// to the latest `.vN` axis of each template; `*` lists every stored version"). EHRbase
+/// already lists every version and Better Platform versions templates its own way, so
+/// neither gets a parameter nobody has checked them against; FerroEHR and a generic
+/// spec-following server are asked for all versions.
+fn template_list_url(profile: &ServerProfile, api_root: &str) -> String {
+    let url = format!("{}/definition/template/adl1.4", api_root);
+    match profile.server_type {
+        ServerType::FerroEhr | ServerType::Generic => format!("{}?version=*", url),
+        ServerType::Ehrbase | ServerType::BetterPlatform => url,
+    }
+}
+
 #[tauri::command]
 pub async fn list_templates(
     app: tauri::AppHandle,
@@ -308,7 +326,7 @@ pub async fn list_templates(
     let api_root = profile.api_root();
     let base = api_root.as_str();
 
-    let url = format!("{}/definition/template/adl1.4", base);
+    let url = template_list_url(&profile, base);
 
     let resp = send_instrumented(
         &app,
@@ -1126,6 +1144,20 @@ mod template_tag_tests {
             api_path_prefix: None,
             is_default: false,
         }
+    }
+
+    #[test]
+    fn template_list_asks_version_aware_servers_for_every_version() {
+        let url = |t: ServerType| {
+            let p = tagged_profile(t);
+            template_list_url(&p, &p.api_root())
+        };
+        let base = "https://cdr.example.com/ehr/rest/openehr/v1/definition/template/adl1.4";
+        assert_eq!(url(ServerType::FerroEhr), format!("{base}?version=*"));
+        assert_eq!(url(ServerType::Generic), format!("{base}?version=*"));
+        // Already list every version (EHRbase) or version their own way (Better).
+        assert_eq!(url(ServerType::Ehrbase), base);
+        assert_eq!(url(ServerType::BetterPlatform), base);
     }
 
     #[test]
