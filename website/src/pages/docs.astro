@@ -147,12 +147,12 @@ const navGroups = [
         <p><strong>Debian/Ubuntu (.deb, manual download):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.16.0_amd64.deb" }]}
+          segments={[{ comment: "# Download the .deb from GitHub Releases, then:" }, { cmd: "sudo apt install ./openEHR.Explorer_0.16.1_amd64.deb" }]}
         />
         <p><strong>AppImage (any distro):</strong></p>
         <CodeBlock
           client:load
-          segments={[{ cmd: "chmod +x openEHR.Explorer_0.16.0_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.16.0_amd64.AppImage" }]}
+          segments={[{ cmd: "chmod +x openEHR.Explorer_0.16.1_amd64.AppImage" }, { cmd: "./openEHR.Explorer_0.16.1_amd64.AppImage" }]}
         />
         <p>
           Both <code>.deb</code> (<code>amd64</code>, <code>arm64</code>) and <code>.AppImage</code> (<code>amd64</code>, <code>aarch64</code>) are published
@@ -186,8 +186,8 @@ const navGroups = [
           segments={[
             { cmd: "sudo pacman -S --needed webkit2gtk-4.1 gtk3 libarchive" },
             { cmd: "mkdir deb && cd deb" },
-            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.16.0/openEHR.Explorer_0.16.0_amd64.deb" },
-            { cmd: "bsdtar -xf openEHR.Explorer_0.16.0_amd64.deb" },
+            { cmd: "curl -fsSLO https://github.com/platzhersh/openehr-explorer/releases/download/v0.16.1/openEHR.Explorer_0.16.1_amd64.deb" },
+            { cmd: "bsdtar -xf openEHR.Explorer_0.16.1_amd64.deb" },
             { cmd: "sudo tar -xf data.tar.* -C /" },
           ]}
         />
@@ -205,7 +205,7 @@ const navGroups = [
           <strong>Blank window or EGL errors (Wayland / VMs such as UTM on Apple Silicon):</strong> WebKitGTK's DMA-BUF renderer can fail under Hyprland or in
           virtual machines. Disable it with:
         </p>
-        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.16.0_aarch64.AppImage" }]} />
+        <CodeBlock client:load segments={[{ cmd: "WEBKIT_DISABLE_DMABUF_RENDERER=1 ./openEHR.Explorer_0.16.1_aarch64.AppImage" }]} />
       </section>
 
       <section id="first-connection">
@@ -836,6 +836,17 @@ const navGroups = [
 
       <section id="changelog">
         <h2><a class="heading-anchor" href="#changelog">Changelog</a></h2>
+
+        <h3 id="v0-16-1"><a class="heading-anchor" href="#v0-16-1">v0.16.1 &mdash; EHR Details &amp; Search</a></h3>
+        <ul>
+          <li><strong>EHR Browser:</strong> Modifiable and Queryable show their values on EHRBase instead of &ldquo;unknown&rdquo;, and the Detail tab lists the EHR status&rsquo;s <code>other_details</code></li>
+          <li><strong>EHR Browser:</strong> The JSON tab can be searched with <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>F</kbd> and includes the full EHR status</li>
+          <li><strong>EHR search:</strong> Searching by subject ID works on EHRBase, values with an apostrophe no longer break the search, and searching by the start of an EHR ID is no longer limited to the first 2000 EHRs</li>
+          <li><strong>Subject namespace:</strong> New and updated EHRs store your namespace in <code>external_ref.namespace</code>. Values EHRBase refuses there, such as ones with a dot, are still stored as <code>external</code></li>
+          <li><strong>Templates:</strong> A click anywhere on a list entry selects the template</li>
+          <li><strong>Composition form:</strong> Create or Update, Validate and Cancel stay in view on long forms, the FLAT preview has a close button, and the Language field is no longer blank for other languages</li>
+          <li><strong>Fixes:</strong> The JSON viewer no longer shows a comma after an opening bracket, and date picker icons are visible on the dark theme</li>
+        </ul>
 
         <h3 id="v0-16-0"><a class="heading-anchor" href="#v0-16-0">v0.16.0 &mdash; Composition Form Fixes &amp; Cleaner Screens</a></h3>
         <ul>

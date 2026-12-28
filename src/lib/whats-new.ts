@@ -27,6 +27,32 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.16.1",
+    date: "2026-12-27",
+    highlights: [
+      {
+        title: "More EHR details",
+        description:
+          "Modifiable and Queryable show their values on EHRBase, and the EHR Detail tab lists the status's other details.",
+        tourId: "ehrs",
+        routePath: "/ehrs",
+      },
+      {
+        title: "EHR search",
+        description:
+          "Searching by subject ID works on EHRBase, and values with an apostrophe no longer break the search.",
+      },
+      {
+        title: "Search the EHR JSON",
+        description: "Press Ctrl/Cmd+F on an EHR's JSON tab to find a key or value.",
+      },
+      {
+        title: "Easier template selection",
+        description: "Click anywhere on a template in the list to select it.",
+      },
+    ],
+  },
+  {
     version: "0.16.0",
     date: "2026-12-27",
     highlights: [
