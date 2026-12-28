@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import CopyButton from "./CopyButton.vue";
 import CaretIcon from "./CaretIcon.vue";
 import { CHILD_PAGE_SIZE, nextShown, visibleChildCount } from "../lib/jsonTreeLimits";
@@ -41,6 +41,14 @@ const childCount = computed(() => childEntries.value.length);
 
 // Render children a page at a time (OEH-84). A search shows all of them.
 const shown = ref(CHILD_PAGE_SIZE);
+// The depth-0 node is reused when another request or response is selected, so a
+// "Show more" from the previous body must not carry over to the new one.
+watch(
+  () => props.value,
+  () => {
+    shown.value = CHILD_PAGE_SIZE;
+  },
+);
 const visibleChildren = computed(() =>
   childEntries.value.slice(
     0,

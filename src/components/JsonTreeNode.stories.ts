@@ -131,6 +131,20 @@ export const LargeArrayIsPaged: Story = {
   },
 };
 
+/** A search shows every child, so there is nothing left to page. */
+export const SearchShowsAllChildren: Story = {
+  args: {
+    label: "entry",
+    value: Array.from({ length: 250 }, (_, i) => i),
+    searchTerm: "2",
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("[249]")).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /Show \d+ more/ })).toBeNull();
+  },
+};
+
 /** Tree keyboard model: one Tab stop for the whole tree, arrows move between rows,
  *  → / ← expand, collapse and step to the first child / parent. */
 export const ArrowKeyNavigation: Story = {
