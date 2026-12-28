@@ -3,7 +3,9 @@ use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
 
-use super::server::{create_client, get_profile_by_id, make_request};
+use super::server::{
+    create_client, get_profile_by_id, make_request, AuthMethod, ServerProfile, ServerType,
+};
 use crate::inspector::send_instrumented;
 
 // Every request in this module speaks JSON, in both directions — shared
@@ -251,6 +253,97 @@ pub async fn list_stored_queries(
     Ok(queries)
 }
 
+/// Where, and with which credentials, to delete one version of a stored query, if this
+/// server type offers a route.
+///
+/// The openEHR Query API defines no DELETE for stored queries, so this is a vendor admin
+/// route (ADR-0030). EHRbase: `DELETE {server_root}/rest/admin/query/{name}/{version}`.
+/// FerroEHR: `DELETE {server_root}/rest/extensions/v1/admin/query/{name}/{version}`
+/// (listed in the OpenAPI the server serves; it physically deletes one `(name, version)`
+/// row). Both take the admin credentials, falling back to the normal ones, and need the
+/// admin API enabled. Both require a version, so none is `None`. Other server types
+/// return `None` rather than a guessed request.
+fn delete_stored_query_target(
+    profile: &ServerProfile,
+    qualified_query_name: &str,
+    version: &str,
+) -> Option<(String, AuthMethod)> {
+    let name = urlencoding::encode(qualified_query_name);
+    let version = urlencoding::encode(version);
+    let url = match profile.server_type {
+        ServerType::Ehrbase => format!(
+            "{}/rest/admin/query/{}/{}",
+            profile.server_root(),
+            name,
+            version
+        ),
+        ServerType::FerroEhr => format!(
+            "{}/admin/query/{}/{}",
+            profile.ferroehr_extensions_root(),
+            name,
+            version
+        ),
+        _ => return None,
+    };
+    let auth = profile
+        .admin_auth_method
+        .as_ref()
+        .unwrap_or(&profile.auth_method)
+        .clone();
+    Some((url, auth))
+}
+
+/// Explain a refused stored-query deletion.
+fn delete_stored_query_error(status: u16, body: &str) -> String {
+    let reason = match status {
+        401 => "the server rejected the credentials; deleting uses the admin credentials of the server profile",
+        403 => "the account needs admin rights; add admin credentials to the server profile",
+        404 => "the server did not find that stored query version, or its Admin API is not enabled",
+        405 => "the server's Admin API is switched off",
+        _ => return format!("Delete failed (HTTP {}): {}", status, body),
+    };
+    let said: String = body.trim().chars().take(200).collect();
+    if said.is_empty() {
+        format!("Delete failed (HTTP {}): {}", status, reason)
+    } else {
+        format!(
+            "Delete failed (HTTP {}): {}. Server said: {}",
+            status, reason, said
+        )
+    }
+}
+
+/// Permanently delete one version of a stored query through the vendor admin API (see
+/// `delete_stored_query_target`).
+#[tauri::command]
+pub async fn delete_stored_query(
+    app: tauri::AppHandle,
+    server_id: String,
+    qualified_query_name: String,
+    version: String,
+) -> Result<String, String> {
+    let profile = get_profile_by_id(&server_id)?;
+    let client = create_client(&profile);
+    let (url, auth) = delete_stored_query_target(&profile, &qualified_query_name, &version)
+        .ok_or_else(|| {
+            "Deleting stored queries is not supported for this server type".to_string()
+        })?;
+    let resp = send_instrumented(
+        &app,
+        &client,
+        make_request(&client, reqwest::Method::DELETE, &url, &auth),
+    )
+    .await?;
+    if resp.is_success {
+        Ok(format!(
+            "Stored query {} v{} deleted",
+            qualified_query_name, version
+        ))
+    } else {
+        Err(delete_stored_query_error(resp.status, &resp.body))
+    }
+}
+
 /// Fetch a single stored query's definition (AQL text, type, version) via
 /// `GET /definition/query/{qualified_query_name}[/{version}]`.
 #[tauri::command]
@@ -392,4 +485,78 @@ pub async fn delete_saved_query(id: String) -> Result<Vec<SavedQuery>, String> {
     queries.retain(|q| q.id != id);
     save_queries_to_file(&queries)?;
     Ok(queries)
+}
+
+#[cfg(test)]
+mod delete_stored_query_tests {
+    use super::*;
+
+    fn profile(server_type: ServerType) -> ServerProfile {
+        ServerProfile {
+            id: "p".to_string(),
+            name: "p".to_string(),
+            base_url: "https://cdr.example.com/cdr/".to_string(),
+            server_type,
+            auth_method: AuthMethod::None,
+            admin_auth_method: None,
+            terminology_url: None,
+            api_path_prefix: None,
+            is_default: false,
+        }
+    }
+
+    #[test]
+    fn ehrbase_deletes_through_the_admin_api_beside_the_openehr_root() {
+        let (url, _) = delete_stored_query_target(
+            &profile(ServerType::Ehrbase),
+            "org.openehr::compositions",
+            "1.0.0",
+        )
+        .unwrap();
+        assert_eq!(
+            url,
+            "https://cdr.example.com/cdr/rest/admin/query/org.openehr%3A%3Acompositions/1.0.0"
+        );
+    }
+
+    #[test]
+    fn ferroehr_deletes_through_the_extensions_api() {
+        let (url, _) =
+            delete_stored_query_target(&profile(ServerType::FerroEhr), "my.q", "2.1.0").unwrap();
+        assert_eq!(
+            url,
+            "https://cdr.example.com/cdr/rest/extensions/v1/admin/query/my.q/2.1.0"
+        );
+    }
+
+    #[test]
+    fn other_server_types_get_no_guessed_request() {
+        assert!(
+            delete_stored_query_target(&profile(ServerType::BetterPlatform), "q", "1").is_none()
+        );
+        assert!(delete_stored_query_target(&profile(ServerType::Generic), "q", "1").is_none());
+    }
+
+    #[test]
+    fn uses_the_admin_credentials_when_set() {
+        let mut p = profile(ServerType::Ehrbase);
+        p.admin_auth_method = Some(AuthMethod::Bearer {
+            token: "admin".to_string(),
+        });
+        let (_, auth) = delete_stored_query_target(&p, "q", "1").unwrap();
+        assert!(matches!(auth, AuthMethod::Bearer { .. }));
+    }
+
+    #[test]
+    fn errors_explain_the_admin_api_statuses() {
+        assert!(delete_stored_query_error(403, "").contains("admin rights"));
+        assert!(delete_stored_query_error(401, "").contains("credentials"));
+        assert!(delete_stored_query_error(404, "").contains("Admin API is not enabled"));
+        assert!(delete_stored_query_error(405, "").contains("switched off"));
+        assert!(delete_stored_query_error(404, r#"{"detail":"x"}"#).contains("Server said"));
+        assert_eq!(
+            delete_stored_query_error(500, "boom"),
+            "Delete failed (HTTP 500): boom"
+        );
+    }
 }
