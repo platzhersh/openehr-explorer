@@ -17,6 +17,8 @@ import { updateCheckResult } from "../lib/analyticsProps";
 import ToggleSwitch from "../components/ToggleSwitch.vue";
 import DownloadIcon from "../components/DownloadIcon.vue";
 import TerminologyServerSelect from "../components/TerminologyServerSelect.vue";
+import McpServerSettings from "../components/McpServerSettings.vue";
+import { DEFAULT_MCP_PORT, isValidMcpPort } from "../lib/mcpConfig";
 
 const TX_DOCS_URL = "https://openehr-explorer.dev/docs.html#terminology-servers";
 
@@ -43,7 +45,11 @@ const form = ref<GlobalSettings>({
   send_user_agent: true,
   snippet_attribution: true,
   heard_about_us_asked: false,
+  mcp_enabled: false,
+  mcp_port: 7399,
 });
+// Bumped after each save so the MCP section re-reads the live server status.
+const mcpRefreshKey = ref(0);
 const saving = ref(false);
 const saveResult = ref<string | null>(null);
 const showAnalyticsDetails = ref(false);
@@ -80,6 +86,16 @@ async function save() {
   saving.value = true;
   saveResult.value = null;
   saveError.value = null;
+  if (!isValidMcpPort(form.value.mcp_port)) {
+    if (form.value.mcp_enabled) {
+      saveError.value = "The MCP server port must be between 1024 and 65535.";
+      saving.value = false;
+      return;
+    }
+    // The port field is hidden while the server is off; never send a value the
+    // backend cannot parse.
+    form.value.mcp_port = DEFAULT_MCP_PORT;
+  }
   try {
     // Convert empty string to null
     const toSave = {
@@ -94,6 +110,7 @@ async function save() {
         form.value.tours_enabled !== toursEnabledBaseline.value,
     };
     await settingsStore.saveSettings(toSave);
+    mcpRefreshKey.value++;
     saveResult.value = "Settings saved successfully.";
     // Resulting state of the boolean settings (yes/no) — not which one
     // changed, and never the terminology URL itself.
@@ -289,6 +306,12 @@ usePaletteCommands(() => [
           </div>
         </div>
       </div>
+
+      <McpServerSettings
+        v-model:enabled="form.mcp_enabled"
+        v-model:port="form.mcp_port"
+        :refresh-key="mcpRefreshKey"
+      />
 
       <div id="settings-updates" ref="updatesSection" class="settings-section">
         <h3>Updates</h3>

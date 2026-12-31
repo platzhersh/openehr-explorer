@@ -24,6 +24,10 @@ export interface GlobalSettings {
   snippet_attribution: boolean;
   /** The one-time "How did you hear about us?" question was shown (OEH-178). */
   heard_about_us_asked: boolean;
+  /** Run the optional local, read-only MCP server (OEH-189). */
+  mcp_enabled: boolean;
+  /** Port of the MCP server (127.0.0.1 only). */
+  mcp_port: number;
 }
 
 export const useSettingsStore = defineStore("settings", () => {
@@ -41,6 +45,8 @@ export const useSettingsStore = defineStore("settings", () => {
     send_user_agent: true,
     snippet_attribution: true,
     heard_about_us_asked: false,
+    mcp_enabled: false,
+    mcp_port: 7399,
   });
   const loaded = ref(false);
 

@@ -37,6 +37,9 @@ keyring = "4.2.0"
 zeroize = { version = "1.9.1", features = ["derive"] }
 aes-gcm = "0.11.1"
 rand = "0.10.3"
+rmcp = { version = "3.13.0", features = ["server", "macros", "transport-streamable-http-server"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+tokio-util = "0.7.18"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
