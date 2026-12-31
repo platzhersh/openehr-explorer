@@ -32,6 +32,18 @@ export const TERMINOLOGY_SYSTEMS: TerminologySystemOption[] = [
 ];
 
 /**
+ * Whether `system` names one of openEHR's own terminologies (`local`,
+ * `openehr`, or an `openehr_*` code set from the Support Terminology spec).
+ * Their codes are defined by the openEHR specification or the template, not by
+ * a FHIR terminology server, so a `$lookup` for them can never succeed. A
+ * trailing `(version)` is ignored, as in `terminology_to_fhir_system`.
+ */
+export function isInternalOpenehrTerminology(system: string): boolean {
+  const id = (system.split("(")[0] ?? "").trim().toLowerCase();
+  return id === "local" || id === "openehr" || id.startsWith("openehr_");
+}
+
+/**
  * Collapse a user-entered system identifier to a fixed, analytics-safe key
  * (ADR-0018: props must come from a known enum). Recognised shortcuts and
  * their canonical URIs map to the shortcut's lowercased value (e.g.

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isLookupableProperty, terminologySystemAnalyticsKey } from "./terminology";
+import {
+  isInternalOpenehrTerminology,
+  isLookupableProperty,
+  terminologySystemAnalyticsKey,
+} from "./terminology";
 
 describe("terminologySystemAnalyticsKey", () => {
   it("maps known shortcuts case-insensitively", () => {
@@ -29,5 +33,19 @@ describe("isLookupableProperty", () => {
     expect(isLookupableProperty({ code: "inactive", value: "false" })).toBe(false);
     expect(isLookupableProperty({ code: "normalForm", value: "a b" })).toBe(false);
     expect(isLookupableProperty({ code: "parent", value: "" })).toBe(false);
+  });
+});
+
+describe("isInternalOpenehrTerminology", () => {
+  it("recognises openEHR's own terminologies", () => {
+    for (const id of ["local", "openehr", " OpenEHR ", "openehr_normal_statuses", "local(1.0)"]) {
+      expect(isInternalOpenehrTerminology(id)).toBe(true);
+    }
+  });
+
+  it("leaves external systems alone, including ones a server may host", () => {
+    for (const id of ["SNOMED-CT", "LNC205", "UCUM", "ISO_3166-1", "ISO_639-1", "", "locale"]) {
+      expect(isInternalOpenehrTerminology(id)).toBe(false);
+    }
   });
 });

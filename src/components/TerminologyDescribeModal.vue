@@ -15,6 +15,7 @@ import { useModalDialog } from "../composables/useModalDialog";
 import { useAnalytics } from "../composables/useAnalytics";
 import {
   describeCode,
+  isInternalOpenehrTerminology,
   terminologySystemAnalyticsKey,
   type CodeDescription,
 } from "../lib/terminology";
@@ -41,6 +42,10 @@ const analytics = useAnalytics();
 const currentCode = ref(props.code);
 const history = ref<string[]>([]);
 
+// openEHR's own terminologies have nothing to look up on a FHIR server, so the
+// modal explains that instead of calling one and showing a "not found" error.
+const isInternal = computed(() => isInternalOpenehrTerminology(props.system));
+
 const loading = ref(false);
 const error = ref<string | null>(null);
 const result = ref<CodeDescription | null>(null);
@@ -51,6 +56,10 @@ async function load() {
   const id = ++requestId;
   result.value = null;
   error.value = null;
+  if (isInternal.value) {
+    loading.value = false;
+    return;
+  }
   if (!props.serverId) {
     error.value = "No server selected.";
     return;
@@ -164,7 +173,11 @@ useModalDialog(dialogRef);
         <span class="term-code">{{ currentCode }}</span>
       </div>
 
-      <p v-if="loading" class="status">Looking up…</p>
+      <p v-if="isInternal" class="status">
+        <code>{{ system }}</code> is an internal openEHR terminology. Its codes are defined by the
+        openEHR specification, not by a FHIR terminology server, so there is nothing to look up.
+      </p>
+      <p v-else-if="loading" class="status">Looking up…</p>
       <div v-else-if="error" class="error-msg">{{ error }}</div>
 
       <div v-else-if="result" class="result">
@@ -189,6 +202,7 @@ useModalDialog(dialogRef);
 
     <div class="dialog-actions">
       <router-link
+        v-if="!isInternal"
         class="btn btn-ghost btn-sm"
         :to="{ name: 'terminology', query: browserQuery }"
         data-tooltip="Open in the full Terminology Browser"
@@ -315,6 +329,10 @@ useModalDialog(dialogRef);
 }
 .dialog-actions a.btn {
   text-decoration: none;
+}
+/* Keep Close on the right when the Terminology Browser link is hidden. */
+.dialog-actions .btn-secondary {
+  margin-left: auto;
 }
 .dialog-actions {
   display: flex;

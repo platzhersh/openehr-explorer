@@ -84,6 +84,27 @@ export const LookupFailed: Story = {
   },
 };
 
+/** openEHR's own terminologies have nothing to look up: explain, and never call the server. */
+export const InternalTerminology: Story = {
+  args: { system: "openehr", code: "433" },
+  render: (args) => ({
+    components: { TerminologyDescribeModal },
+    setup() {
+      mockLookup(() => {
+        throw new Error("describe_code must not be called for an internal terminology");
+      });
+      return { args };
+    },
+    template: `<TerminologyDescribeModal v-bind="args" @close="args.onClose" />`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(/internal openEHR terminology/i)).toBeVisible();
+    await expect(canvas.queryByText(/must not be called/i)).toBeNull();
+    await expect(canvas.queryByText(/open in terminology browser/i)).toBeNull();
+  },
+};
+
 /** Closing leaves the user exactly where they were — it only emits `close`. */
 export const CloseButtonCloses: Story = {
   play: async ({ canvasElement, args }) => {
