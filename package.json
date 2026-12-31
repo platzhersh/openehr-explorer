@@ -58,7 +58,7 @@
     "@vitejs/plugin-vue": "6.1.1",
     "@vitest/browser": "5.1.2",
     "@vitest/browser-playwright": "5.1.2",
-    "@vue/content-mapper": "4.0.0-alpha.5",
+    "@vue/content-mapper": "4.0.0-alpha.20",
     "oxfmt": "0.77.0",
     "oxlint": "1.98.0",
     "playwright": "1.66.1",
