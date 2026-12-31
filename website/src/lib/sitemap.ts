@@ -12,6 +12,7 @@ export const PAGES: SitemapEntry[] = [
   { path: "", lastmod: "2026-12-26", changefreq: "weekly", priority: "1.0" },
   { path: "docs.html", lastmod: "2026-12-26", changefreq: "monthly", priority: "0.8" },
   { path: "guides.html", changefreq: "weekly", priority: "0.7" },
+  { path: "editor.html", lastmod: "2026-12-27", changefreq: "monthly", priority: "0.7" },
   { path: "compare.html", lastmod: "2026-08-26", changefreq: "monthly", priority: "0.7" },
   { path: "brand-kit.html", lastmod: "2026-08-07", changefreq: "yearly", priority: "0.3" },
   { path: "privacy.html", lastmod: "2026-10-11", changefreq: "yearly", priority: "0.3" },

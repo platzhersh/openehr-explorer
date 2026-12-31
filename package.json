@@ -13,6 +13,7 @@
     "dev": "vite",
     "dev:analytics": "bash scripts/dev-with-analytics.sh",
     "build": "tsc --runExternalCode && vite build",
+    "build:aql-editor": "npm run build --prefix packages/aql-editor",
     "preview": "vite preview",
     "tauri": "tauri",
     "lint": "oxlint src/",

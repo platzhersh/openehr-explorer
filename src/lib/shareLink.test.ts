@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildOpenQueryLink,
   buildShareUrl,
   decodeSharedQuery,
   encodeSharedQuery,
@@ -78,5 +79,32 @@ describe("share links", () => {
     const aql = `SELECT 1 --${"\u0001".repeat(MAX_SHARED_AQL - 11)}`;
     expect(aql).toHaveLength(MAX_SHARED_AQL);
     expect(await decodeSharedQuery(await encodeSharedQuery({ aql }))).toEqual({ aql });
+  });
+});
+
+describe("buildOpenQueryLink", () => {
+  it("builds an open-query deep link that parses back to the same query", async () => {
+    const { parseDeepLink } = await import("./deepLink");
+    const link = buildOpenQueryLink(
+      { aql: "SELECT e/ehr_id/value FROM EHR e WHERE e/x = 'a&b'", title: "T", template: "vs.v1" },
+      "editor",
+    );
+    expect(link).toMatch(/^openehr-explorer:\/\/open-query\?/);
+    const result = parseDeepLink(link!);
+    expect(result).toEqual({
+      ok: true,
+      action: {
+        kind: "open-query",
+        aql: "SELECT e/ehr_id/value FROM EHR e WHERE e/x = 'a&b'",
+        title: "T",
+        template: "vs.v1",
+        src: "editor",
+      },
+    });
+  });
+
+  it("returns null when the link would exceed what the app accepts", () => {
+    expect(buildOpenQueryLink({ aql: "x".repeat(MAX_SHARED_AQL) }, "editor")).not.toBeNull();
+    expect(buildOpenQueryLink({ aql: "é".repeat(MAX_SHARED_AQL) }, "editor")).toBeNull();
   });
 });

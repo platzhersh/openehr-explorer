@@ -19,6 +19,7 @@
     "@astrojs/rss": "4.0.20",
     "@astrojs/vue": "7.1.7",
     "astro": "7.5.3",
+    "openehr-aql-editor": "file:../packages/aql-editor",
     "turndown": "7.2.5",
     "vue": "3.5.48"
   },
