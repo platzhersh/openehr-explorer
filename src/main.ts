@@ -1,12 +1,15 @@
 import { createApp } from "vue";
 import { createPinia } from "pinia";
-import { createRouter, createWebHistory } from "vue-router";
+import { createRouter, createWebHashHistory, createWebHistory } from "vue-router";
 import App from "./App.vue";
 import { installErrorReporting } from "./lib/errorReport";
+import { IS_DEMO } from "./lib/demo";
 import "./styles/medblocks-overrides.css";
 
 const router = createRouter({
-  history: createWebHistory(),
+  // The demo is static files on GitHub Pages under /try/: hash routing means
+  // deep links and reloads need no server-side fallback.
+  history: IS_DEMO ? createWebHashHistory() : createWebHistory(),
   routes: [
     {
       path: "/",
@@ -61,6 +64,16 @@ const router = createRouter({
       name: "terminology",
       component: () => import("./views/TerminologyBrowser.vue"),
     },
+    // Desktop-only screens: the demo has one fixed sample server, no settings
+    // and writes nothing, so these routes fall back to the overview.
+    ...(IS_DEMO
+      ? [
+          {
+            path: "/:desktopOnly(servers|settings|compose|edit)/:rest(.*)*",
+            redirect: "/dashboard",
+          },
+        ]
+      : []),
     {
       path: "/servers",
       name: "servers",
@@ -92,8 +105,24 @@ const router = createRouter({
   ],
 });
 
-const app = createApp(App);
-app.use(createPinia());
-app.use(router);
-installErrorReporting(app);
-app.mount("#app");
+async function bootstrap() {
+  if (IS_DEMO) {
+    // Must run before anything calls invoke(): swaps the Tauri backend for
+    // the in-browser sample data (see src/lib/demo-ipc.ts).
+    const { installDemoBackend } = await import("./lib/demo-ipc");
+    installDemoBackend();
+  }
+  const app = createApp(App);
+  const pinia = createPinia();
+  app.use(pinia);
+  app.use(router);
+  if (IS_DEMO) {
+    // The sample server is always "up"; nothing to probe.
+    const { useServerStore } = await import("./stores/server");
+    useServerStore(pinia).connectionStatus["demo-cdr"] = "connected";
+  }
+  installErrorReporting(app);
+  app.mount("#app");
+}
+
+void bootstrap();

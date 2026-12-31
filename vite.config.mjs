@@ -3,9 +3,28 @@ import vue from "@vitejs/plugin-vue";
 
 const host = process.env.TAURI_DEV_HOST;
 
+// `VITE_TARGET=web` builds the browser-only demo served at /try/ (OEH-182):
+// the Tauri backend is replaced by sample data (src/lib/demo-ipc.ts).
+const isWeb = process.env.VITE_TARGET === "web";
+
+// The demo makes no requests besides its own static files, so drop the CDN
+// <script>/<link> tags (medblocks-ui, Shoelace) that only the composition
+// form needs — the form is desktop-only in the demo.
+const stripExternalAssets = {
+  name: "demo-strip-external-assets",
+  transformIndexHtml: (html) =>
+    isWeb
+      ? html
+          .replace(/<script\s+src="https:\/\/[^"]*"[\s\S]*?<\/script>/g, "")
+          .replace(/<link\s+href="https:\/\/[^"]*"[\s\S]*?\/>/g, "")
+      : html,
+};
+
 // https://vite.dev/config/
 export default defineConfig(async () => ({
+  base: isWeb ? "/try/" : "/",
   plugins: [
+    stripExternalAssets,
     vue({
       template: {
         compilerOptions: {
@@ -17,6 +36,7 @@ export default defineConfig(async () => ({
   ],
 
   build: {
+    ...(isWeb ? { outDir: "dist-web" } : {}),
     rollupOptions: {
       output: {
         manualChunks(id) {
