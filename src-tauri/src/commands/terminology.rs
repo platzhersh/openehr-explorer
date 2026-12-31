@@ -45,6 +45,8 @@ fn terminology_to_fhir_system(terminology: &str) -> Option<&'static str> {
         "ICD10" => Some("http://hl7.org/fhir/sid/icd-10"),
         "ICD9CM" => Some("http://hl7.org/fhir/sid/icd-9-cm"),
         "ICD10CM" => Some("http://hl7.org/fhir/sid/icd-10-cm"),
+        "ICD10GM" => Some("http://fhir.de/CodeSystem/dimdi/icd-10-gm"),
+        "ICD10NL" => Some("http://hl7.org/fhir/sid/icd-10-nl"),
         "ICD11" => Some("http://id.who.int/icd/release/11/mms"),
         "ICPC2" => Some("http://hl7.org/fhir/sid/icpc-2"),
         "RXNORM" => Some("http://www.nlm.nih.gov/research/umls/rxnorm"),
@@ -538,6 +540,8 @@ mod tests {
         let clinical = [
             ("ICD-9-CM", "http://hl7.org/fhir/sid/icd-9-cm"),
             ("ICD10CM", "http://hl7.org/fhir/sid/icd-10-cm"),
+            ("ICD-10-GM", "http://fhir.de/CodeSystem/dimdi/icd-10-gm"),
+            ("ICD_10_NL", "http://hl7.org/fhir/sid/icd-10-nl"),
             ("ICPC-2", "http://hl7.org/fhir/sid/icpc-2"),
             ("RxNorm", "http://www.nlm.nih.gov/research/umls/rxnorm"),
         ];
