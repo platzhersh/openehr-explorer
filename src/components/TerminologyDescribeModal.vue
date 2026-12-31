@@ -160,7 +160,7 @@ useModalDialog(dialogRef);
         >
           ← Back
         </button>
-        <span class="badge">{{ system }}</span>
+        <span class="term-system">{{ system }}</span>
         <span class="term-code">{{ currentCode }}</span>
       </div>
 
@@ -300,6 +300,10 @@ useModalDialog(dialogRef);
   margin: 0 0 6px;
 }
 
+.term-system {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
 .designation-list {
   list-style: none;
   margin: 0;
@@ -309,11 +313,6 @@ useModalDialog(dialogRef);
   gap: 4px;
   font-size: 13px;
 }
-.designation-list li::before {
-  content: "— ";
-  color: var(--color-text-muted);
-}
-
 .dialog-actions a.btn {
   text-decoration: none;
 }

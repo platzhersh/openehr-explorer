@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import InfoTip from "../components/InfoTip.vue";
 import { ref, watch, computed, onMounted, onUnmounted, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { invoke } from "@tauri-apps/api/core";
@@ -27,6 +28,8 @@ import DeleteButton from "../components/DeleteButton.vue";
 import XmlViewer from "../components/XmlViewer.vue";
 import TemplateExampleTab from "../components/TemplateExampleTab.vue";
 import TemplateUploadModal from "../components/TemplateUploadModal.vue";
+import EmptyState from "../components/EmptyState.vue";
+import NoServerState from "../components/NoServerState.vue";
 import TerminologyDescribeModal from "../components/TerminologyDescribeModal.vue";
 import TemplateUploadZone from "../components/TemplateUploadZone.vue";
 import TemplateDeleteConfirmDialog from "../components/TemplateDeleteConfirmDialog.vue";
@@ -39,6 +42,7 @@ import { useTemplateTags } from "../composables/useTemplateTags";
 import { useTemplateUpload } from "../composables/useTemplateUpload";
 import { useFileDownload } from "../composables/useFileDownload";
 import type { TemplateSummary } from "../stores/template";
+import ReadableTime from "../components/ReadableTime.vue";
 
 interface TermBinding {
   terminology: string;
@@ -319,6 +323,11 @@ const filteredTemplates = computed(() => {
     : tagged;
   return [...templates].sort(compareTemplates);
 });
+
+function clearTemplateFilters() {
+  templateFilterQuery.value = "";
+  templateTags.clearFilter();
+}
 
 const flatPaths = computed(() => {
   if (!templateStore.selectedWebTemplate) return [];
@@ -640,9 +649,14 @@ usePaletteCommands(() => {
         @apply="templateTags.applyFilter"
         @clear="templateTags.clearFilter"
       />
-      <p v-if="templateTags.matchingIds.value && filteredTemplates.length === 0" class="loading">
-        No templates match these filters.
-      </p>
+      <EmptyState
+        v-if="templateTags.matchingIds.value && filteredTemplates.length === 0"
+        title="No templates match these filters"
+      >
+        <template #actions>
+          <button type="button" class="btn" @click="clearTemplateFilters">Clear filters</button>
+        </template>
+      </EmptyState>
 
       <div v-if="templateStore.loading && !selectedTemplateId" class="loading">Loading...</div>
       <DismissibleError v-else-if="templateStore.error" @dismiss="templateStore.error = null">
@@ -665,11 +679,11 @@ usePaletteCommands(() => {
               <div class="template-id">{{ tmpl.template_id }}</div>
               <div v-if="tmpl.concept" class="template-concept">{{ tmpl.concept }}</div>
               <div v-if="tmpl.created_timestamp" class="template-date">
-                {{ tmpl.created_timestamp }}
+                <ReadableTime :value="tmpl.created_timestamp" plain />
               </div>
             </button>
             <button
-              class="btn btn-sm btn-primary new-composition-btn"
+              class="btn btn-sm new-composition-btn"
               @click.stop="createComposition(tmpl.template_id)"
               data-tooltip="Create new composition"
             >
@@ -682,24 +696,29 @@ usePaletteCommands(() => {
         <!-- Inline drop zone for the empty-server case — with no templates
              to scroll past, this stays visible without needing the header
              button, which is the only entry point once the list fills up. -->
-        <div v-if="templateStore.templates.length === 0" class="empty-upload-state">
-          <p class="empty-upload-hint">No templates on this server yet.</p>
-          <TemplateUploadZone
-            :drag-over="inlineUpload.dragOver.value"
-            :uploading="inlineUpload.uploading.value"
-            :upload-status="inlineUpload.uploadStatus.value"
-            :upload-error="inlineUpload.uploadError.value"
-            :can-overwrite="inlineUpload.pendingOverwrite.value !== null"
-            :overwrite-template-id="inlineUpload.pendingTemplateId.value"
-            :overwrite-server-name="inlineUpload.pendingServerName.value"
-            @overwrite="inlineUpload.confirmOverwrite"
-            @cancel-overwrite="inlineUpload.cancelOverwrite"
-            @dragover="inlineUpload.dragOver.value = true"
-            @dragleave="inlineUpload.dragOver.value = false"
-            @drop="inlineUpload.handleDrop"
-            @choose-file="inlineUpload.handleFileSelect"
-          />
-        </div>
+        <EmptyState
+          v-if="templateStore.templates.length === 0 && serverStore.activeServerId"
+          title="No templates yet"
+          description="A template defines what a composition contains."
+        >
+          <template #extra>
+            <TemplateUploadZone
+              :drag-over="inlineUpload.dragOver.value"
+              :uploading="inlineUpload.uploading.value"
+              :upload-status="inlineUpload.uploadStatus.value"
+              :upload-error="inlineUpload.uploadError.value"
+              :can-overwrite="inlineUpload.pendingOverwrite.value !== null"
+              :overwrite-template-id="inlineUpload.pendingTemplateId.value"
+              :overwrite-server-name="inlineUpload.pendingServerName.value"
+              @overwrite="inlineUpload.confirmOverwrite"
+              @cancel-overwrite="inlineUpload.cancelOverwrite"
+              @dragover="inlineUpload.dragOver.value = true"
+              @dragleave="inlineUpload.dragOver.value = false"
+              @drop="inlineUpload.handleDrop"
+              @choose-file="inlineUpload.handleFileSelect"
+            />
+          </template>
+        </EmptyState>
       </div>
     </div>
 
@@ -843,27 +862,6 @@ usePaletteCommands(() => {
             :templateId="selectedTemplateId"
           />
 
-          <div class="info-banner">
-            <svg
-              class="info-icon"
-              width="20"
-              height="20"
-              viewBox="0 0 20 20"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" />
-              <path d="M10 10V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-              <circle cx="10" cy="7" r="0.75" fill="currentColor" />
-            </svg>
-            <div class="info-content">
-              <strong>About OPT Tree View:</strong> This view shows the human-readable structure
-              derived from the Web Template. Cryptic archetype node IDs (e.g., <code>at0001</code>)
-              from the raw OPT XML are automatically resolved to their meaningful labels. For the
-              unresolved XML with archetype codes, see the <strong>OPT XML</strong> tab.
-            </div>
-          </div>
-
           <!-- Term Bindings -->
           <div v-if="termBindings.length > 0" class="term-bindings-section">
             <h4>
@@ -923,6 +921,10 @@ usePaletteCommands(() => {
                  corner, which the metadata card and info banner above already
                  occupy. -->
             <div v-if="!showPanelSearch" class="panel-actions">
+              <InfoTip
+                label="About this tree"
+                text="Built from the Web Template, with archetype node IDs such as at0001 shown as their labels. The OPT XML tab shows the raw codes."
+              />
               <SearchButton title="Search tree (Ctrl+F)" @click="openPanelSearch" />
             </div>
             <WtTreeNodeFiltered
@@ -1030,10 +1032,8 @@ usePaletteCommands(() => {
         />
       </template>
 
-      <div v-else class="empty-state">
-        <h3>Select a template</h3>
-        <p>Click on a template to view its structure and FLAT paths.</p>
-      </div>
+      <NoServerState v-else-if="!serverStore.activeServerId" purpose="to see its templates." />
+      <EmptyState v-else-if="templateStore.templates.length > 0" quiet title="Select a template" />
     </div>
 
     <TemplateUploadModal :open="showUploadModal" @close="showUploadModal = false" />
@@ -1146,8 +1146,10 @@ const WtTreeNode: ReturnType<typeof defineComponent> = defineComponent({
         headerChildren.push(h("span", { class: "toggle-spacer" }));
       }
 
-      headerChildren.push(h("span", { class: "wt-name" }, node.name || node.id));
-      headerChildren.push(h("span", { class: "badge rm-type" }, node.rmType));
+      headerChildren.push(
+        h("span", { class: "wt-name" }, node.name || node.id),
+        h("span", { class: "rm-type" }, node.rmType),
+      );
 
       // Terminology badge
       if (node.terminologyType) {
@@ -1159,11 +1161,11 @@ const WtTreeNode: ReturnType<typeof defineComponent> = defineComponent({
                 class: "badge term-badge term-local",
                 title: "Local codes — values are defined within the archetype (select list)",
               },
-              "LOCAL",
+              "Local",
             ),
           );
         } else {
-          const label = node.terminologyType === "external" ? "EXTERNAL" : node.terminologyType;
+          const label = node.terminologyType === "external" ? "External" : node.terminologyType;
           const tooltip =
             node.terminologyType === "external"
               ? "External terminology — values must be looked up from an external code system"
@@ -1267,8 +1269,8 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
           { class: ["wt-name", node.isAncestor && "ancestor"] },
           highlightMatch(node.name || node.id, props.searchQuery),
         ),
+        h("span", { class: "rm-type" }, node.rmType),
       );
-      headerChildren.push(h("span", { class: "badge rm-type" }, node.rmType));
 
       // Terminology badge
       if (node.terminologyType) {
@@ -1280,11 +1282,11 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
                 class: "badge term-badge term-local",
                 title: "Local codes — values are defined within the archetype (select list)",
               },
-              "LOCAL",
+              "Local",
             ),
           );
         } else {
-          const label = node.terminologyType === "external" ? "EXTERNAL" : node.terminologyType;
+          const label = node.terminologyType === "external" ? "External" : node.terminologyType;
           const tooltip =
             node.terminologyType === "external"
               ? "External terminology — values must be looked up from an external code system"
@@ -1352,8 +1354,8 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 }
 
 .panel-left {
-  width: 350px;
-  min-width: 350px;
+  width: clamp(310px, 28vw, 350px);
+  min-width: clamp(310px, 28vw, 350px);
   border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
@@ -1395,7 +1397,13 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   z-index: 1;
 }
 .panel-right .panel-header {
+  flex-wrap: wrap;
+  gap: 8px 12px;
   padding: 16px 0;
+}
+.panel-right .panel-header h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .panel-header h2 {
   font-size: 16px;
@@ -1439,6 +1447,8 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 }
 
 .template-item {
+  position: relative;
+  cursor: pointer;
   padding: 12px 16px;
   border-bottom: 1px solid var(--color-border);
   transition: background 0.15s;
@@ -1450,14 +1460,23 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   background: var(--color-surface);
 }
 .template-item.active {
-  background: var(--color-surface);
-  border-left: 3px solid var(--color-primary);
+  background: var(--color-surface-selected);
 }
 
 /* `.template-item` is a column flex container, so without this the button
    stretches to the full width of the list item instead of hugging its label. */
 .new-composition-btn {
   align-self: flex-start;
+  position: relative;
+  z-index: 1;
+}
+
+/* Stretches the select button's hit area over the whole item, including the
+   space around "New Composition", which stays clickable above it. */
+.template-content::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 .template-content {
@@ -1501,19 +1520,11 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   font-family: var(--font-mono);
 }
 
-.empty-upload-state {
-  padding: 0 16px 16px;
-}
-
-.empty-upload-hint {
-  margin: 16px 0 12px;
-  font-size: 13px;
-  color: var(--color-text-muted);
-  text-align: center;
-}
-
 .panel-header-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
   align-items: center;
   gap: 8px;
 }
@@ -1529,20 +1540,22 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 
 .tab-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--color-border);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   overflow: hidden;
 }
 .tab {
+  flex: 1 0 auto;
+  white-space: nowrap;
   padding: 4px 12px;
   background: var(--color-surface);
   color: var(--color-text-secondary);
   border: none;
   font-size: 12px;
   cursor: pointer;
-}
-.tab:not(:last-child) {
-  border-right: 1px solid var(--color-border);
 }
 .tab.active {
   background: var(--color-primary-dim);
@@ -1559,44 +1572,6 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 
 .wt-tree {
   position: relative;
-}
-
-.info-banner {
-  display: flex;
-  gap: 12px;
-  padding: 12px 16px;
-  margin-bottom: 20px;
-  background: rgba(100, 149, 237, 0.08);
-  border: 1px solid rgba(100, 149, 237, 0.2);
-  border-left: 3px solid rgba(100, 149, 237, 0.6);
-  border-radius: var(--radius);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.info-icon {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  color: rgba(100, 149, 237, 0.8);
-}
-
-.info-content {
-  color: var(--color-text-secondary);
-}
-
-.info-content strong {
-  color: var(--color-text);
-  font-weight: 600;
-}
-
-.info-content code {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 2px 4px;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 3px;
-  color: rgba(100, 255, 218, 0.9);
 }
 
 :deep(.wt-node-header) {
@@ -1630,6 +1605,7 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   font-weight: 500;
 }
 :deep(.rm-type) {
+  color: var(--color-text-muted);
   font-size: 10px;
 }
 :deep(.aql-path) {
@@ -1648,8 +1624,6 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
 :deep(.term-badge) {
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
 }
 
 :deep(.term-external) {
@@ -1711,7 +1685,6 @@ const WtTreeNodeFiltered: ReturnType<typeof defineComponent> = defineComponent({
   padding: 10px 14px;
   background: rgba(100, 149, 237, 0.08);
   border: 1px solid rgba(100, 149, 237, 0.2);
-  border-left: 3px solid rgba(100, 149, 237, 0.6);
   border-radius: var(--radius);
   font-size: 12px;
   line-height: 1.5;

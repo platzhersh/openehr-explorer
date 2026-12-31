@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EmptyState from "./EmptyState.vue";
 import { computed, ref } from "vue";
 import { resolveNodeLabel } from "../lib/webtemplate";
 import CaretIcon from "./CaretIcon.vue";
@@ -175,6 +176,7 @@ function filterTreeNode(node: TreeNode, query: string): FilteredTreeNode | null 
     (node.rmType && node.rmType.toLowerCase().includes(lowerQuery)) ||
     (node.archetypeId && node.archetypeId.toLowerCase().includes(lowerQuery)) ||
     (node.value && String(node.value).toLowerCase().includes(lowerQuery)) ||
+    readableValue(node)?.toLowerCase().includes(lowerQuery) ||
     node.path.toLowerCase().includes(lowerQuery);
 
   const filteredChildren = node.children
@@ -203,12 +205,12 @@ const filteredTree = computed(() => {
 
 <template>
   <div ref="treeEl" class="composition-tree">
-    <div v-if="searchQuery && filteredTree.length === 0" class="empty-state">
-      <p>No nodes match "{{ searchQuery }}"</p>
-    </div>
-    <div v-else-if="filteredTree.length === 0" class="empty-state">
-      <p>No data to display.</p>
-    </div>
+    <EmptyState
+      v-if="searchQuery && filteredTree.length === 0"
+      quiet
+      :title="`No nodes match &quot;${searchQuery}&quot;`"
+    />
+    <EmptyState v-else-if="filteredTree.length === 0" quiet title="No data to display." />
     <div v-for="node in filteredTree" :key="node.path" class="tree-root">
       <TreeNodeComponent
         :node="node"
@@ -222,8 +224,15 @@ const filteredTree = computed(() => {
 </template>
 
 <script lang="ts">
+import { readableTimestamp } from "../lib/timestamps";
 import { defineComponent, h, ref as vueRef, type PropType, type VNode } from "vue";
 import { lookupCode as lookupCodeFn } from "../lib/terminology";
+
+/** The displayed form of a date or date-time node, `null` for other nodes. */
+function readableValue(node: { rmType: string | null; value: unknown }): string | null {
+  if (node.rmType !== "DV_DATE_TIME" && node.rmType !== "DV_DATE") return null;
+  return readableTimestamp(String(node.value), { seconds: true });
+}
 
 interface TreeNodeType {
   key: string;
@@ -324,7 +333,7 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
       headerChildren.push(h("span", { class: "node-label" }, highlightText(node.label)));
 
       if (node.rmType) {
-        headerChildren.push(h("span", { class: "badge rm-type" }, node.rmType));
+        headerChildren.push(h("span", { class: "rm-type" }, node.rmType));
       }
 
       if (node.terminologyBadge) {
@@ -362,7 +371,17 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
             ]),
           );
         } else {
-          headerChildren.push(h("span", { class: "node-value" }, String(node.value)));
+          const raw = String(node.value);
+          const readable = readableValue(node);
+          headerChildren.push(
+            readable
+              ? h(
+                  "time",
+                  { class: "node-value", tabindex: 0, datetime: raw, "data-tooltip": raw },
+                  readable,
+                )
+              : h("span", { class: "node-value" }, raw),
+          );
         }
       }
 
@@ -426,7 +445,6 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
 }
 :deep(.tree-node-header.highlighted) {
   background: rgba(100, 255, 218, 0.1);
-  border-left: 2px solid var(--color-primary);
 }
 
 :deep(.toggle) {
@@ -456,6 +474,7 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
 }
 
 :deep(.rm-type) {
+  color: var(--color-text-muted);
   font-size: 10px;
 }
 :deep(.archetype-id) {
@@ -467,8 +486,6 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
 :deep(.term-badge) {
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
   opacity: 1;
 }
 :deep(.term-external) {
@@ -508,8 +525,6 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
 
 :deep(.tree-node-header.is-match) {
   background: rgba(255, 215, 0, 0.15);
-  border-left: 3px solid rgba(255, 215, 0, 0.8);
-  padding-left: calc(var(--depth) * 20px - 3px);
 }
 
 :deep(.tree-node-header.is-ancestor) {

@@ -78,7 +78,7 @@ defineExpose({ focus: () => inputRef.value?.focus() });
       :value="modelValue"
       @input="updateValue"
       @keydown="handleKeydown"
-      aria-label="Search within template"
+      :aria-label="placeholder || 'Search...'"
     />
     <div
       v-if="totalMatches !== undefined && totalMatches > 0"

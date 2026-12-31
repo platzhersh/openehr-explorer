@@ -239,7 +239,7 @@ Every command that talks to a CDR receives the `AppHandle` so it can call
 | **Routing** (`src/main.ts`) | `/dashboard`, `/ehrs[/:ehrId[/compositions/:uid \| /contributions/:uid]]`, `/templates[/:id]`, `/aql`, `/terminology`, `/servers`, `/settings`, `/compose/:templateId[/:ehrId]`, `/edit/:ehrId/:uid` |
 | **Stores** (`src/stores`) | `server`, `ehr`, `composition`, `contribution`, `template`, `query`, `dashboard`, `settings`, `inspector`, `update`, `tour`, `whatsNew` — one per domain ([ADR-0004](../adr/ADR-0004-separate-pinia-stores-per-domain.md)) |
 | **Components** (`src/components`) | Shared UI: `AppSidebar`, `RequestInspector`, `CompositionTree`, `JsonViewer`/`XmlViewer`/`BashViewer` ([ADR-0021](../adr/ADR-0021-harmonized-json-viewer-component.md), [0022](../adr/ADR-0022-harmonized-xml-viewer-component.md)), `AqlEditor` (CodeMirror, [ADR-0012](../adr/ADR-0012-codemirror-for-aql-editor.md)), `DirectoryTree`, icons, buttons; each with a Storybook story |
-| **Libraries** (`src/lib`) | Pure logic: `webtemplate.ts` (tree traversal, FLAT paths), `aql/` (autocomplete, editor extensions; also published as `packages/aql-editor`, [ADR-0044](../adr/ADR-0044-aql-editor-npm-package-and-online-editor.md)), `terminology.ts`, `apiPath.ts`, `virtualList.ts`, `xml.ts`, `tours.ts`, `whats-new.ts`, `errorReport.ts`, `navShortcuts.ts` |
+| **Libraries** (`src/lib`) | Pure logic: `webtemplate.ts` (tree traversal, FLAT paths), `aql/` (autocomplete, editor extensions; also published as `packages/aql-editor`, [ADR-0045](../adr/ADR-0045-aql-editor-npm-package-and-online-editor.md)), `terminology.ts`, `apiPath.ts`, `virtualList.ts`, `xml.ts`, `tours.ts`, `whats-new.ts`, `errorReport.ts`, `navShortcuts.ts` |
 
 **Rule of dependency:** views → stores/components/lib; stores → Tauri `invoke`/events;
 components never call `invoke` directly (they receive props/emit events), which
@@ -296,7 +296,7 @@ sequenceDiagram
 ### 6.3 Create a composition from a template
 
 1. User opens `/compose/:templateId/:ehrId`; `template` store fetches the Web Template.
-2. `CompositionForm` renders the template with medblocks-ui (loaded from CDN with SRI).
+2. `CompositionForm` renders the template with medblocks-ui (loaded from CDN with SRI). Before that, `lib/mbTemplate.ts` adapts the web template where medblocks-ui falls short (count value ranges, `DV_IDENTIFIER` inputs) and converts the affected FLAT keys both ways. `lib/mbForm.ts` reads the form back: it gives medblocks-ui the composition time, and on an edit puts the recorded context values back, which medblocks-ui would otherwise replace with its defaults. `lib/webtemplateCompact.ts` folds the unfiltered web template of older EHRbase releases into the compact tree their FLAT format uses.
 3. On submit the `composition` store invokes the create command; Rust POSTs the composition and parses the new UID from the `Location` header ([ADR-0009](../adr/ADR-0009-location-header-parsing-for-resource-creation.md)).
 4. Store navigates to the viewer; errors surface via the three-layer strategy.
 
@@ -437,6 +437,10 @@ modals, tree and list arrow keys and the `?` shortcuts list per
 tooltip (`AppTooltip.vue`, `data-tooltip*` attributes) per
 [ADR-0040](../adr/ADR-0040-app-wide-tooltip.md).
 
+Empty views use one `EmptyState.vue`, chosen by why the view is empty; a server
+without data gets the `FirstSteps.vue` path on the Overview and EHR Browser
+([ADR-0044](../adr/ADR-0044-empty-states.md)).
+
 ### 8.9 Testing
 
 | Level | Tooling |
@@ -465,7 +469,7 @@ All decisions live in [`docs/adr/`](../adr/). Grouped by concern:
 | Security & privacy | 0014 XSS hardening, 0015 credential storage, 0016 CSP + SRI, 0018 opt-in analytics, 0041 website analytics |
 | Delivery | 0017 Tauri updater, 0019 VirusTotal, 0029 SignPath signing (rejected), 0033 Certum SimplySign signing, 0034 macOS Developer ID signing and notarization |
 | Quality tooling | 0021 Storybook (`ADR-0021-storybook-for-component-development`), 0028 contrast gate |
-| Website | 0024 Astro + Vue site, 0026 shared Storybook/website, 0037 shareable query links, 0044 AQL editor npm package and online editor |
+| Website | 0024 Astro + Vue site, 0026 shared Storybook/website, 0037 shareable query links, 0045 AQL editor npm package and online editor |
 
 ---
 

@@ -8,8 +8,10 @@ import { useAnalytics } from "../composables/useAnalytics";
 import type { PaletteCommand } from "../lib/commandPalette";
 import { usePaletteCommands } from "../composables/usePaletteCommands";
 import CompositionTree from "../components/CompositionTree.vue";
+import EmptyState from "../components/EmptyState.vue";
 import FlatPathPanel from "../components/FlatPathPanel.vue";
 import { aqlPathsForFlatPaths } from "../lib/aql/aqlPathIndex";
+import { precedingVersionUid } from "../lib/versionUid";
 import SearchOverlay from "../components/SearchOverlay.vue";
 import TourReplayButton from "../components/TourReplayButton.vue";
 import JsonViewer from "../components/JsonViewer.vue";
@@ -22,6 +24,7 @@ import { useFocusTrap } from "../composables/useFocusTrap";
 import CompositionStateBanner, {
   type CompositionState,
 } from "../components/CompositionStateBanner.vue";
+import ReadableTime from "../components/ReadableTime.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -128,6 +131,50 @@ async function handleRestore() {
   }
 }
 
+// The newest version listed for the composition on screen. Filled by the
+// Versions tab and kept while moving between that composition's versions.
+const latestListed = ref<string | null>(null);
+watch([() => serverStore.activeServerId, versionedObjectUid], () => {
+  latestListed.value = null;
+});
+
+// `uid::system::3` -> 3. A bare uid names no particular version.
+function versionNumber(versionUid: string): number {
+  return Number.parseInt(versionUid.split("::")[2] ?? "", 10);
+}
+
+// The version displayed, which a bare route uid does not name.
+const shownVersionUid = computed(() =>
+  precedingVersionUid(compositionUid.value, composition.value),
+);
+
+// What the banner reports: the server's own answer (Better), else "an older
+// version" when the version on screen precedes the newest one listed.
+const shownState = computed<CompositionState | null>(() => {
+  if (compositionState.value) return compositionState.value;
+  const latest = latestListed.value;
+  if (!latest) return null;
+  // False too when the uid on screen names no version.
+  const isOlder = versionNumber(shownVersionUid.value) < versionNumber(latest);
+  if (!isOlder) return null;
+  return { deleted: false, is_latest: false, latest_uid: latest };
+});
+
+// Only the latest version of an existing composition can be edited or deleted.
+const canWrite = computed(
+  () => !shownState.value?.deleted && shownState.value?.is_latest !== false,
+);
+
+function isOnScreen(versionUid: string): boolean {
+  return versionUid === shownVersionUid.value;
+}
+
+function viewVersion(versionUid: string) {
+  activeTab.value = "pretty";
+  openVersion(versionUid);
+  void analytics.track("composition_version_viewed", { mode: "open" });
+}
+
 // Search state
 const showPanelSearch = ref(false);
 const panelSearchQuery = ref("");
@@ -228,15 +275,27 @@ watch(activeTab, async (tab) => {
   if (tab !== "versions" || !serverStore.activeServerId || versions.value.length > 0) return;
   versionsLoading.value = true;
   versionsError.value = null;
+  const serverId = serverStore.activeServerId;
+  const objectUid = versionedObjectUid.value;
+  // A reply can arrive after the viewer has moved to another composition.
+  const isStale = () =>
+    serverId !== serverStore.activeServerId || objectUid !== versionedObjectUid.value;
   try {
-    versions.value = await invoke<CompositionVersion[]>("get_composition_versions", {
-      serverId: serverStore.activeServerId,
+    const listed = await invoke<CompositionVersion[]>("get_composition_versions", {
+      serverId,
       ehrId: ehrId.value,
-      versionedObjectUid: versionedObjectUid.value,
+      versionedObjectUid: objectUid,
     });
+    if (isStale()) return;
+    versions.value = listed;
+    latestListed.value = listed.reduce<string | null>(
+      (latest, v) =>
+        !latest || versionNumber(v.version_id) > versionNumber(latest) ? v.version_id : latest,
+      null,
+    );
     void analytics.track("composition_version_viewed", { mode: "list" });
   } catch (e) {
-    versionsError.value = String(e);
+    if (!isStale()) versionsError.value = String(e);
   } finally {
     versionsLoading.value = false;
   }
@@ -335,7 +394,7 @@ async function handleDelete() {
     await compositionStore.deleteComposition(
       serverStore.activeServerId,
       ehrId.value,
-      compositionUid.value,
+      precedingVersionUid(compositionUid.value, composition.value),
     );
     deleteSucceeded = true;
     showDeleteDialog.value = false;
@@ -393,7 +452,7 @@ usePaletteCommands(() => {
       showFlatPaths.value = !showFlatPaths.value;
     },
   });
-  if (!compositionState.value?.deleted) {
+  if (canWrite.value) {
     commands.push(
       {
         id: "composition:edit",
@@ -473,14 +532,14 @@ useFocusTrap(dialogOverlayEl);
           data-tour="composition-copy"
         />
         <EditButton
-          v-if="!compositionState?.deleted"
+          v-if="canWrite"
           title="Edit composition"
           variant="bordered"
           size="md"
           @click="handleEdit"
         />
         <DeleteButton
-          v-if="!compositionState?.deleted"
+          v-if="canWrite"
           title="Delete composition"
           variant="bordered"
           size="md"
@@ -490,12 +549,12 @@ useFocusTrap(dialogOverlayEl);
     </div>
 
     <CompositionStateBanner
-      v-if="compositionState"
-      :state="compositionState"
+      v-if="shownState"
+      :state="shownState"
       :restoring="restoring"
       :error="restoreError"
       @restore="handleRestore"
-      @view-latest="openVersion(compositionState.latest_uid)"
+      @view-latest="openVersion(shownState.latest_uid)"
     />
 
     <div v-if="loading" class="loading">Loading composition...</div>
@@ -574,9 +633,11 @@ useFocusTrap(dialogOverlayEl);
         <div v-if="activeTab === 'versions'" class="versions-view">
           <div v-if="versionsLoading" class="loading">Loading version history...</div>
           <div v-else-if="versionsError" class="error-msg">{{ versionsError }}</div>
-          <div v-else-if="versions.length === 0" class="empty-versions">
-            No version history available for this composition.
-          </div>
+          <EmptyState
+            v-else-if="versions.length === 0"
+            quiet
+            title="This composition has no version history."
+          />
           <template v-else>
             <div v-if="contributionLookupError" class="contribution-lookup-error">
               {{ contributionLookupError }}
@@ -591,15 +652,26 @@ useFocusTrap(dialogOverlayEl);
                   <span v-if="v.commit_audit?.committer_name">{{
                     v.commit_audit.committer_name
                   }}</span>
-                  <span v-if="v.time_committed">{{ v.time_committed }}</span>
+                  <ReadableTime v-if="v.time_committed" :value="v.time_committed" />
                 </div>
                 <div v-if="v.commit_audit?.description" class="version-row-description">
                   {{ v.commit_audit.description }}
                 </div>
               </div>
-              <button type="button" class="btn btn-sm" @click="viewContribution(v.version_id)">
-                View Contribution
-              </button>
+              <div class="version-row-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  :disabled="isOnScreen(v.version_id)"
+                  data-tooltip="Show this version in the Pretty, JSON and FLAT views"
+                  @click="viewVersion(v.version_id)"
+                >
+                  {{ isOnScreen(v.version_id) ? "Viewing" : "View version" }}
+                </button>
+                <button type="button" class="btn btn-sm" @click="viewContribution(v.version_id)">
+                  View Contribution
+                </button>
+              </div>
             </div>
           </template>
         </div>
@@ -666,7 +738,8 @@ useFocusTrap(dialogOverlayEl);
 .viewer-header {
   display: flex;
   align-items: center;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
   padding: 12px 24px;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-bg);
@@ -681,17 +754,24 @@ useFocusTrap(dialogOverlayEl);
 .header-actions {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
 }
 
 .tab-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--color-border);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   overflow: hidden;
 }
 .tab {
+  flex: 1 0 auto;
+  white-space: nowrap;
   padding: 4px 12px;
   background: var(--color-surface);
   color: var(--color-text-secondary);
@@ -699,9 +779,6 @@ useFocusTrap(dialogOverlayEl);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.15s;
-}
-.tab:not(:last-child) {
-  border-right: 1px solid var(--color-border);
 }
 .tab.active {
   background: var(--color-primary-dim);
@@ -755,11 +832,6 @@ useFocusTrap(dialogOverlayEl);
   flex-direction: column;
   gap: 8px;
 }
-.empty-versions {
-  padding: 16px 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
-}
 .contribution-lookup-error {
   padding: 8px 12px;
   background: rgba(255, 90, 90, 0.1);
@@ -777,6 +849,10 @@ useFocusTrap(dialogOverlayEl);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
+}
+.version-row-actions {
+  display: flex;
+  gap: 8px;
 }
 .version-row-main {
   min-width: 0;

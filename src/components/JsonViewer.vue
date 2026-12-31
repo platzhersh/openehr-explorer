@@ -427,7 +427,12 @@ const copyText = computed(() => JSON.stringify(props.value, null, 2));
             <span v-if="line.isOpener && effectiveCollapsed.has(line.id)" class="jv-punct">{{
               line.closingBracket
             }}</span>
-            <span v-if="line.trailingComma" class="jv-punct">,</span>
+            <!-- An expanded opener leaves the comma to its closing-bracket line. -->
+            <span
+              v-if="line.trailingComma && (!line.isOpener || effectiveCollapsed.has(line.id))"
+              class="jv-punct"
+              >,</span
+            >
           </span>
         </div>
       </div>

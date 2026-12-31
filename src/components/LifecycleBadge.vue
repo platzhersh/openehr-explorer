@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WarningIcon from "./WarningIcon.vue";
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -153,7 +154,7 @@ const warningTooltip =
         :data-tooltip="warningTooltip"
         aria-label="Non-standard lifecycle value"
       >
-        ⚠
+        <WarningIcon />
       </span>
     </span>
 
@@ -253,8 +254,6 @@ const warningTooltip =
   border-radius: 3px;
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
   line-height: 1.4;
 }
 
@@ -405,9 +404,7 @@ const warningTooltip =
 .lifecycle-popover .lifecycle-table th {
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
   color: var(--color-text-muted, #8b98a5);
-  letter-spacing: 0.04em;
 }
 
 .lifecycle-popover .lifecycle-table td {
@@ -427,8 +424,6 @@ const warningTooltip =
   border-radius: 3px;
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -462,7 +457,6 @@ const warningTooltip =
   line-height: 1.5;
   color: var(--color-text-muted, #8b98a5);
   background: rgba(255, 255, 255, 0.03);
-  border-left: 2px solid rgba(100, 255, 218, 0.4);
   border-radius: 2px;
 }
 

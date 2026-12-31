@@ -22,6 +22,7 @@ import {
 } from "../lib/templateExample";
 import type { ServerProfile } from "../stores/server";
 import JsonViewer from "./JsonViewer.vue";
+import InfoTip from "./InfoTip.vue";
 import XmlViewer from "./XmlViewer.vue";
 import DismissibleError from "./DismissibleError.vue";
 
@@ -184,12 +185,18 @@ async function useInNewComposition() {
           </option>
         </select>
       </label>
-      <label class="field">
-        <span class="field-label">Type</span>
+      <div class="field">
+        <span class="field-label type-label">
+          Type
+          <InfoTip
+            label="About Type"
+            text="“output” adds the values the CDR fills in, such as uid and time_committed."
+          />
+        </span>
         <select v-model="options.type" class="input" aria-label="Type">
           <option v-for="t in EXAMPLE_TYPES" :key="t" :value="t">{{ t }}</option>
         </select>
-      </label>
+      </div>
       <label class="field">
         <span class="field-label">Detail level</span>
         <select
@@ -219,11 +226,7 @@ async function useInNewComposition() {
       </button>
     </form>
 
-    <p class="hint">
-      <strong>output</strong> adds the values the CDR fills in, such as <code>uid</code> and
-      <code>time_committed</code>.
-      <template v-if="support.note"> {{ support.note }}</template>
-    </p>
+    <p v-if="support.note" class="hint">{{ support.note }}</p>
 
     <DismissibleError v-if="error" @dismiss="error = null">{{ error }}</DismissibleError>
 
@@ -244,6 +247,14 @@ async function useInNewComposition() {
 </template>
 
 <style scoped>
+.type-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.type-label :deep(.info-tip) {
+  margin: -3px 0;
+}
 .example-tab {
   display: flex;
   flex-direction: column;

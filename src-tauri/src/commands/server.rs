@@ -94,6 +94,14 @@ impl ServerProfile {
     pub fn server_root(&self) -> String {
         join_server_root(&self.base_url, self.api_path_prefix.as_deref())
     }
+
+    /// FerroEHR's extensions API (`/rest/extensions/v1`), a sibling of the openEHR
+    /// root. Its admin routes (template and stored-query delete, ...) live here, not
+    /// under `api_root()`; both are listed in the OpenAPI documents the server serves
+    /// under `/rest/api-docs/`.
+    pub fn ferroehr_extensions_root(&self) -> String {
+        format!("{}/rest/extensions/v1", self.server_root())
+    }
 }
 
 impl From<ServerProfileInput> for ServerProfile {
@@ -1488,6 +1496,34 @@ mod tests {
             normalize_api_path_prefix(Some("/".into())),
             Some(String::new())
         );
+    }
+
+    /// OEH-30: the standard openEHR resources (EHR, COMPOSITION, DIRECTORY, ...) sit
+    /// under the same default root for every vendor. Better's own `/rest/v1` is a
+    /// proprietary API reached through `server_root()`, not the openEHR root; a
+    /// different mount point is a per-profile `api_path_prefix`, not a `server_type`.
+    #[test]
+    fn standard_api_root_is_the_same_for_every_server_type() {
+        for server_type in [
+            ServerType::Ehrbase,
+            ServerType::BetterPlatform,
+            ServerType::FerroEhr,
+            ServerType::Generic,
+        ] {
+            let p = ServerProfile {
+                id: "p".into(),
+                name: "p".into(),
+                base_url: "https://cdr.example.com/".into(),
+                server_type,
+                auth_method: AuthMethod::None,
+                admin_auth_method: None,
+                terminology_url: None,
+                api_path_prefix: None,
+                is_default: false,
+            };
+            assert_eq!(p.api_root(), "https://cdr.example.com/rest/openehr/v1");
+            assert_eq!(p.server_root(), "https://cdr.example.com");
+        }
     }
 
     #[test]

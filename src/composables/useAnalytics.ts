@@ -101,6 +101,8 @@ export type AnalyticsEvent =
   | "ehr_searched"
   | "ehr_tab_viewed"
   | "ehr_status_version_viewed"
+  // EHR_STATUS edited (OEH-16). `outcome`: `success` | `error`. Never the subject.
+  | "ehr_status_updated"
   | "ehr_list_sorted"
   // --- DIRECTORY (OEH-27) ---
   | "directory_created"
@@ -130,6 +132,8 @@ export type AnalyticsEvent =
   | "aql_results_copied"
   | "aql_stored_query_viewed"
   | "aql_stored_query_executed"
+  // A stored query version was deleted (OEH-40). `outcome`: `success` | `error`.
+  | "aql_stored_query_deleted"
   // --- template ---
   | "template_inspected"
   | "template_uploaded"
@@ -149,6 +153,8 @@ export type AnalyticsEvent =
   // "Open Directory" for the config folder clicked in Settings. No props.
   | "settings_config_dir_opened"
   | "documentation_opened"
+  // The website's guides were opened (sidebar, palette or shortcut). No props.
+  | "guides_opened"
   // A `openehr-explorer://` link was received (OEH-178). Props: `action`
   // (fixed enum) and `src` (a tag from the fixed `KNOWN_SOURCES` list, else "other").
   | "deep_link_opened"

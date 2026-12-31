@@ -1,0 +1,17 @@
+# cargo-audit configuration (run from src-tauri/, see .github/workflows/audit.yml).
+#
+# Only "unmaintained" notices are ignored here, never vulnerabilities. Each entry
+# says why it can't be fixed in this repository; re-check on each dependency update
+# and drop the entry as soon as the upstream chain has moved on.
+
+[advisories]
+ignore = [
+  # zbus_names, zvariant and zvariant_derive are flagged unmaintained, with no fixed
+  # upgrade. They arrive through zbus 5.x from tauri-plugin-opener and from the keyring
+  # secret-service store (`cargo tree -i zbus_names`), so only an upstream change in
+  # zbus, tauri-plugin-opener or keyring removes them. Maintenance status only; there
+  # is no known vulnerability.
+  "RUSTSEC-2026-0370", # zvariant
+  "RUSTSEC-2026-0371", # zbus_names
+  "RUSTSEC-2026-0372", # zvariant_derive
+]

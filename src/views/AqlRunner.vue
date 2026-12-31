@@ -1,10 +1,16 @@
 <script setup lang="ts">
+import { columnHeaders } from "../lib/aql/columns";
 import { vListKeyboard } from "../directives/listKeyboard";
 import { ref, computed, watch, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import { useServerStore } from "../stores/server";
-import { useQueryStore, type SavedQuery, type StoredQuerySummary } from "../stores/query";
+import {
+  DEFAULT_AQL_QUERY,
+  useQueryStore,
+  type SavedQuery,
+  type StoredQuerySummary,
+} from "../stores/query";
 import { useTemplateStore } from "../stores/template";
 import { useAnalytics } from "../composables/useAnalytics";
 import { usePaletteCommands } from "../composables/usePaletteCommands";
@@ -27,7 +33,11 @@ import type { AqlPathEntry } from "../lib/aql/aqlPathIndex";
 import DismissibleError from "../components/DismissibleError.vue";
 import CopyButton from "../components/CopyButton.vue";
 import DownloadToast from "../components/DownloadToast.vue";
+import EmptyState from "../components/EmptyState.vue";
+import NoServerState from "../components/NoServerState.vue";
 import DownloadIcon from "../components/DownloadIcon.vue";
+import StoredQueryDeleteConfirmDialog from "../components/StoredQueryDeleteConfirmDialog.vue";
+import { supportsStoredQueryDelete } from "../lib/storedQueryDelete";
 import { useFileDownload } from "../composables/useFileDownload";
 
 const analytics = useAnalytics();
@@ -99,6 +109,10 @@ const {
   { rowHeight: QUERY_ROW_HEIGHT },
 );
 
+function retryStoredQueries() {
+  if (serverStore.activeServerId) queryStore.loadStoredQueries(serverStore.activeServerId);
+}
+
 // Load data after component is mounted to avoid blocking render
 onMounted(() => {
   if (!serverStore.activeServerId) return;
@@ -154,6 +168,43 @@ async function selectStoredQuery(sq: StoredQuerySummary) {
     sq.version,
   );
   void analytics.track("aql_stored_query_viewed");
+}
+
+// Deleting a stored query version (vendor admin API, ADR-0030): only offered where the
+// route is known and the query has a version.
+const canDeleteStoredQuery = computed(() =>
+  supportsStoredQueryDelete(
+    serverStore.activeServer?.server_type,
+    queryStore.selectedStoredQuery?.version,
+  ),
+);
+const showStoredDeleteConfirm = ref(false);
+const deletingStored = ref(false);
+const storedDeleteError = ref<string | null>(null);
+
+function askDeleteStoredQuery() {
+  storedDeleteError.value = null;
+  showStoredDeleteConfirm.value = true;
+}
+
+async function confirmDeleteStoredQuery() {
+  const serverId = serverStore.activeServerId;
+  const selected = queryStore.selectedStoredQuery;
+  if (!serverId || !selected?.version) return;
+  deletingStored.value = true;
+  storedDeleteError.value = null;
+  try {
+    await queryStore.deleteStoredQuery(serverId, selected.qualified_query_name, selected.version);
+    void analytics.track("aql_stored_query_deleted", { outcome: "success" });
+    showStoredDeleteConfirm.value = false;
+    queryStore.clearSelectedStoredQuery();
+    await queryStore.loadStoredQueries(serverId);
+  } catch (e) {
+    storedDeleteError.value = String(e);
+    void analytics.track("aql_stored_query_deleted", { outcome: "error" });
+  } finally {
+    deletingStored.value = false;
+  }
 }
 
 async function runStoredQuery() {
@@ -262,6 +313,10 @@ async function saveCurrentQuery() {
   void analytics.track("aql_query_saved");
 }
 
+function loadExampleQuery() {
+  queryText.value = DEFAULT_AQL_QUERY;
+}
+
 function loadQuery(query: SavedQuery) {
   queryText.value = query.query;
   void analytics.track("aql_query_loaded");
@@ -277,13 +332,21 @@ function cellToString(cell: unknown): string {
   return typeof cell === "string" ? cell : JSON.stringify(cell);
 }
 
+const resultHeaders = computed(() => columnHeaders(queryStore.result?.columns ?? []));
+
+// The path behind an alias. Nothing to add when the header already is the path.
+function pathTooltip(column: number): string | undefined {
+  const path = queryStore.result?.columns[column]?.path;
+  return path && path !== resultHeaders.value[column] ? path : undefined;
+}
+
 type ResultFormat = "csv" | "json" | "tsv";
 
 function serializeResults(format: ResultFormat): string | null {
   const result = queryStore.result;
   if (!result) return null;
 
-  const headers = result.columns.map((c) => c.path || c.name);
+  const headers = columnHeaders(result.columns);
   if (format === "csv") {
     const quote = (cell: unknown) => `"${cellToString(cell).replace(/"/g, '""')}"`;
     const rows = result.rows.map((row, idx) => [String(idx + 1), ...row.map(quote)].join(","));
@@ -295,7 +358,7 @@ function serializeResults(format: ResultFormat): string | null {
     const rows = result.rows.map((row) => row.map(clean).join("\t"));
     return [headers.join("\t"), ...rows].join("\n");
   }
-  // Array of objects keyed by column path/name, keeping nested values as-is.
+  // Array of objects keyed by column header, keeping nested values as-is.
   const objects = result.rows.map((row) =>
     Object.fromEntries(headers.map((h, i) => [h, row[i] ?? null])),
   );
@@ -482,20 +545,39 @@ usePaletteCommands(() => [
               />
             </div>
           </div>
-          <div v-if="queryStore.savedQueries.length === 0" class="empty-state">
-            <p>No saved queries yet.</p>
-          </div>
+          <EmptyState
+            v-if="queryStore.savedQueries.length === 0"
+            title="No saved queries yet"
+            description="Saved queries stay on this computer."
+          >
+            <template #actions>
+              <button
+                v-if="queryText.trim()"
+                type="button"
+                class="btn btn-sm"
+                @click="showSaveDialog = true"
+              >
+                Save current query
+              </button>
+              <button v-else type="button" class="btn btn-sm" @click="loadExampleQuery">
+                Load example query
+              </button>
+            </template>
+          </EmptyState>
         </div>
 
         <div class="panel-header" data-tour="aql-stored-queries">
           <h3>Stored Queries <span class="panel-header-qualifier">(server)</span></h3>
         </div>
         <div ref="storedListEl" v-list-keyboard class="saved-list" @scroll="onStoredScroll">
-          <div v-if="queryStore.storedQueriesLoading" class="empty-state">
-            <p>Loading…</p>
-          </div>
-          <div v-else-if="queryStore.storedQueriesError" class="empty-state">
-            <p>Not available on this server.</p>
+          <EmptyState v-if="queryStore.storedQueriesLoading" quiet title="Loading…" />
+          <div
+            v-else-if="queryStore.storedQueriesError"
+            class="error-msg stored-error"
+            role="alert"
+          >
+            <span>Failed to load stored queries: {{ queryStore.storedQueriesError }}</span>
+            <button type="button" class="btn" @click="retryStoredQueries">Retry</button>
           </div>
           <template v-else>
             <div
@@ -520,16 +602,19 @@ usePaletteCommands(() => [
                   type="button"
                   class="saved-name row-action"
                   data-list-item
+                  :data-tooltip="sq.qualified_query_name"
                   @click="selectStoredQuery(sq)"
                 >
-                  {{ sq.qualified_query_name }}
+                  <span class="stored-name">{{ sq.qualified_query_name }}</span>
                   <span v-if="sq.version" class="stored-version">v{{ sq.version }}</span>
                 </button>
               </div>
             </div>
-            <div v-if="queryStore.storedQueries.length === 0" class="empty-state">
-              <p>No stored queries on this server.</p>
-            </div>
+            <EmptyState
+              v-if="queryStore.storedQueries.length === 0"
+              quiet
+              title="No stored queries on this server."
+            />
           </template>
         </div>
       </div>
@@ -563,9 +648,25 @@ usePaletteCommands(() => [
                 </span>
                 <span class="stored-version stored-readonly">Read-only</span>
               </h3>
-              <button type="button" class="btn btn-sm" @click="queryStore.clearSelectedStoredQuery">
-                Close
-              </button>
+              <div class="stored-query-header-actions">
+                <button
+                  v-if="canDeleteStoredQuery"
+                  type="button"
+                  class="btn btn-sm"
+                  data-tooltip="Delete this version"
+                  data-tooltip-desc="Permanently removes it from the server (admin rights needed)"
+                  @click="askDeleteStoredQuery"
+                >
+                  Delete
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  @click="queryStore.clearSelectedStoredQuery"
+                >
+                  Close
+                </button>
+              </div>
             </div>
             <div class="stored-query-aql">
               <AqlEditor :model-value="queryStore.selectedStoredQuery.q ?? ''" read-only />
@@ -717,8 +818,12 @@ usePaletteCommands(() => [
                 <thead>
                   <tr>
                     <th class="row-number-header">#</th>
-                    <th v-for="col in queryStore.result.columns" :key="col.name">
-                      {{ col.path || col.name }}
+                    <th
+                      v-for="(header, i) in resultHeaders"
+                      :key="header"
+                      :data-tooltip="pathTooltip(i)"
+                    >
+                      {{ header }}
                     </th>
                   </tr>
                 </thead>
@@ -742,10 +847,21 @@ usePaletteCommands(() => [
             </div>
           </div>
 
-          <div v-else class="empty-state">
-            <h3>Run a query</h3>
-            <p>Write an AQL query above and press {{ runShortcut }} to execute.</p>
-          </div>
+          <NoServerState v-else-if="!serverStore.activeServerId" purpose="to run queries on it." />
+          <EmptyState
+            v-else
+            title="No results yet"
+            :description="`Run the query to see its rows here (${runShortcut}).`"
+          >
+            <template #actions>
+              <button v-if="queryText.trim()" type="button" class="btn" @click="runQuery">
+                Run query
+              </button>
+              <button v-else type="button" class="btn" @click="loadExampleQuery">
+                Load example query
+              </button>
+            </template>
+          </EmptyState>
         </div>
       </div>
     </div>
@@ -754,6 +870,17 @@ usePaletteCommands(() => [
       :toast="downloadToast"
       @reveal="revealDownload"
       @dismiss="dismissDownloadToast"
+    />
+
+    <StoredQueryDeleteConfirmDialog
+      v-if="showStoredDeleteConfirm && queryStore.selectedStoredQuery?.version"
+      :query-name="queryStore.selectedStoredQuery.qualified_query_name"
+      :version="queryStore.selectedStoredQuery.version"
+      :server-name="serverStore.activeServer?.name ?? null"
+      :error="storedDeleteError"
+      :busy="deletingStored"
+      @confirm="confirmDeleteStoredQuery"
+      @cancel="showStoredDeleteConfirm = false"
     />
   </div>
 </template>
@@ -828,13 +955,21 @@ usePaletteCommands(() => [
   background: var(--color-surface);
 }
 .saved-item.active {
-  background: var(--color-surface);
-  box-shadow: inset 2px 0 0 var(--color-primary);
+  background: var(--color-surface-selected);
 }
 .saved-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   font-size: 13px;
 }
+.stored-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .stored-version {
+  flex-shrink: 0;
   margin-left: 6px;
   padding: 1px 6px;
   font-size: 10px;
@@ -861,6 +996,11 @@ usePaletteCommands(() => [
   align-items: center;
   margin-bottom: 8px;
 }
+.stored-query-header-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .stored-query-header h3 {
   font-size: 14px;
   font-weight: 600;
@@ -875,10 +1015,6 @@ usePaletteCommands(() => [
   border: 1px dashed var(--color-border);
   border-radius: var(--radius);
   cursor: default;
-}
-.stored-readonly {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 /* Let the read-only editor size to its content instead of AqlEditor's
    120px minimum; the wrapper above scrolls past 160px. */
@@ -933,6 +1069,8 @@ usePaletteCommands(() => [
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 12px 24px;
   border-bottom: 1px solid var(--color-border);
 }
@@ -942,6 +1080,9 @@ usePaletteCommands(() => [
 }
 .editor-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
   gap: 8px;
 }
 
@@ -981,8 +1122,6 @@ usePaletteCommands(() => [
   font-weight: 500;
   color: var(--color-text-muted);
   white-space: nowrap;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   cursor: pointer;
 }
 
@@ -1119,5 +1258,14 @@ usePaletteCommands(() => [
   padding: 8px 12px;
   font-size: 12px;
   color: var(--color-error);
+}
+
+.stored-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px;
+  overflow-wrap: anywhere;
 }
 </style>

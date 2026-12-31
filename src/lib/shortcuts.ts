@@ -38,6 +38,7 @@ export function shortcutGroups(): ShortcutGroup[] {
         { keys: ["Mod", "B"], action: "Collapse / expand the sidebar" },
         { keys: ["Mod", "Shift", "I"], action: "Toggle the Request Inspector" },
         { keys: ["Mod", "Shift", "D"], action: "Open the documentation" },
+        { keys: ["Mod", "Shift", "G"], action: "Open the guides" },
         { keys: ["Mod", "Enter"], action: "Run the query", context: "AQL Runner" },
         { keys: ["?"], action: "Show this list" },
         { keys: ["Esc"], action: "Close a dialog or panel" },

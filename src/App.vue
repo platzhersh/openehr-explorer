@@ -16,6 +16,8 @@ import {
   upgradedFromVersion,
 } from "./lib/analyticsProps";
 import { useSidebarCollapsed } from "./composables/useSidebarCollapsed";
+import { recordRecent } from "./composables/useRecentItems";
+import { recentItemForRoute } from "./lib/commandPalette";
 import { isMacPlatform, pathForShortcutKey } from "./lib/navShortcuts";
 import AppSidebar from "./components/AppSidebar.vue";
 import ServerSwitcher from "./components/ServerSwitcher.vue";
@@ -24,6 +26,7 @@ import UpdateNotification from "./components/UpdateNotification.vue";
 import AnalyticsConsentDialog from "./components/AnalyticsConsentDialog.vue";
 import CommandPaletteButton from "./components/CommandPaletteButton.vue";
 import CommandPalette from "./components/CommandPalette.vue";
+import { newCompositionRequest } from "./composables/useNewComposition";
 import DeepLinkDialog from "./components/DeepLinkDialog.vue";
 import HeardAboutDialog from "./components/HeardAboutDialog.vue";
 import ToursPreferenceDialog from "./components/ToursPreferenceDialog.vue";
@@ -60,6 +63,11 @@ function openPalette(source: "shortcut" | "sidebar") {
   void analytics.track("command_palette_opened", { source });
 }
 
+// A view asked for a new composition: the palette opens on its template picker.
+watch(newCompositionRequest, (request) => {
+  if (request) showPalette.value = true;
+});
+
 // App version, fetched once on launch — feeds both the What's New gate and
 // the modal's "dismiss up to this version" call.
 const appVersion = ref<string | null>(null);
@@ -72,6 +80,13 @@ const settingsStore = useSettingsStore();
 const updateStore = useUpdateStore();
 const tourStore = useTourStore();
 const whatsNewStore = useWhatsNewStore();
+
+// Remember the EHRs and templates opened on each server so the command palette can offer them again.
+router.afterEach((to) => {
+  const serverId = serverStore.activeServerId;
+  const item = recentItemForRoute(to.name, to.params);
+  if (serverId && item) recordRecent(serverId, item);
+});
 const analytics = useAnalytics();
 
 // Unlisten handle for the native "Check for Updates…" menu item (see
@@ -122,8 +137,17 @@ function handleKeydown(e: KeyboardEvent) {
   // Ctrl/Cmd + Shift + D: Open Documentation
   if (e.shiftKey && e.key.toLowerCase() === "d") {
     e.preventDefault();
+    if (e.repeat) return; // holding the keys would open a tab per repeat
     openUrl("https://openehr-explorer.dev/docs.html");
     void analytics.track("documentation_opened");
+    return;
+  }
+  // Ctrl/Cmd + Shift + G: Open Guides
+  if (e.shiftKey && e.key.toLowerCase() === "g") {
+    e.preventDefault();
+    if (e.repeat) return; // holding the keys would open a tab per repeat
+    openUrl("https://openehr-explorer.dev/guides.html");
+    void analytics.track("guides_opened");
     return;
   }
   // Ctrl/Cmd + 1..N: jump to the Nth sidebar tab; Ctrl/Cmd + ,: Settings
@@ -342,7 +366,11 @@ onMounted(async () => {
   // analytics consent — have loaded.
   const profilesLoad = serverStore.loadProfiles().then(
     () => null,
-    (e: unknown) => e,
+    (e: unknown) => {
+      // Log now: if `loadSettings()` rejects below, the report is never reached.
+      console.error("Failed to load server profiles:", e);
+      return e;
+    },
   );
   inspectorStore.startListening();
   serverStore.startTrackingRequests();
@@ -365,8 +393,10 @@ onMounted(async () => {
     !settingsStore.settings.heard_about_us_asked;
   showHeardAbout.value = askHeardAboutAtStartup;
   void profilesLoad.then((err) => {
-    if (err === null) return;
-    console.error("Failed to load server profiles:", err);
+    if (err === null) {
+      serverStore.reportUnreadableCredentials();
+      return;
+    }
     reportFailure("startup_error", { stage: "profiles", reason: classifyConnectionError(err) });
   });
   document.addEventListener("keydown", handleKeydown);
@@ -550,7 +580,7 @@ watch(
 </template>
 
 <style>
-/* .btn, .badge, .input, .error-msg, .empty-state, etc. — a separate
+/* .btn, .badge, .input, .error-msg, etc. — a separate
    stylesheet (rather than inline here) so .storybook/preview.css can
    import the exact same file instead of duplicating it. */
 @import "./styles/tokens.css";

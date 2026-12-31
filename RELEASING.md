@@ -201,8 +201,10 @@ signed CDN URLs as "isn't commonly downloaded".
 - **Download counts:** every `gh release download` increments the asset's
   public `download_count` (badge, downloads sparkline). The Pages workflow
   therefore skips this step on PRs and caches the installers
-  (`actions/cache`), fetching each version once. Don't add other CI steps that
-  download release assets on every run.
+  (`actions/cache`), so each version is normally fetched once. GitHub evicts a
+  cache unused for 7 days, so a run after a long quiet period downloads the
+  listed versions once more. Don't add other CI steps that download release
+  assets on every run.
 
 ## Windows code signing
 
@@ -250,7 +252,7 @@ date and reply in the tracking issue (OEH-129), then re-scan after a few days.
 
 ## The `openehr-aql-editor` npm package
 
-Versioned independently of the app (ADR-0044). To release: bump `version` in `packages/aql-editor/package.json`,
+Versioned independently of the app (ADR-0045). To release: bump `version` in `packages/aql-editor/package.json`,
 merge to `main`, then tag and push:
 
 ```bash
@@ -276,7 +278,7 @@ secret isn't configured, rather than failing the release:
 | `HOMEBREW_TAP_TOKEN` | Publishing the Homebrew Cask | `publish-homebrew-cask` skips with a notice |
 | `SCOOP_BUCKET_TOKEN` | Publishing the Scoop manifest | `publish-scoop-bucket` skips with a notice |
 | `WINGET_TOKEN` | Publishing the WinGet manifest | `winget.yml` job condition is false; nothing runs |
-| `NPM_TOKEN` | Publishing the `openehr-aql-editor` npm package ([ADR-0044](docs/adr/ADR-0044-aql-editor-npm-package-and-online-editor.md)) | `aql-editor-publish.yml` fails at the publish step; the app release is unaffected |
+| `NPM_TOKEN` | Publishing the `openehr-aql-editor` npm package ([ADR-0045](docs/adr/ADR-0045-aql-editor-npm-package-and-online-editor.md)) | `aql-editor-publish.yml` fails at the publish step; the app release is unaffected |
 | `VT_API_KEY` | VirusTotal scan of Windows installers | Scan step is skipped (only runs on tag pushes anyway) |
 
 None of these being unset blocks a release from happening — they only widen

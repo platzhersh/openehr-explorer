@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
+import { expect, userEvent, within } from "storybook/test";
 import { SAMPLE_COMPOSITION } from "../lib/storybook-fixtures";
 import JsonViewer from "./JsonViewer.vue";
 
@@ -72,5 +73,23 @@ export const Primitive: Story = {
 export const EmptyObject: Story = {
   args: {
     value: {},
+  },
+};
+
+/** A comma follows a closing bracket or a collapsed container, never an open bracket. */
+export const Commas: Story = {
+  args: {
+    value: { list: [1], after: true },
+  },
+  play: async ({ canvasElement }) => {
+    const lines = () =>
+      [...canvasElement.querySelectorAll(".jv-content")].map((el) =>
+        el.textContent?.replace(/\s+/g, ""),
+      );
+    await expect(lines()).toEqual(["{", '"list":[', "1", "],", '"after":true', "}"]);
+
+    const toggles = within(canvasElement).getAllByRole("button", { expanded: true });
+    await userEvent.click(toggles[1]);
+    await expect(lines()[1]).toBe('"list":[…1item],');
   },
 };

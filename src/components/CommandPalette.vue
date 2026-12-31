@@ -8,11 +8,13 @@
  */
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { invoke } from "@tauri-apps/api/core";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   filterChoices,
   filterCommands,
   paletteCommands,
+  recentCommand,
   type PaletteAction,
   type PaletteChoice,
   type PaletteCommand,
@@ -25,9 +27,11 @@ import { useTourStore } from "../stores/tour";
 import { TOURS } from "../lib/tours";
 import { useInspectorStore } from "../stores/inspector";
 import { useWhatsNewStore } from "../stores/whatsNew";
+import { newCompositionRequest } from "../composables/useNewComposition";
 import { useShortcutsDialog } from "../composables/useShortcutsDialog";
 import { contextCommands } from "../composables/usePaletteCommands";
 import { useSidebarCollapsed } from "../composables/useSidebarCollapsed";
+import { clearRecent, recentItems } from "../composables/useRecentItems";
 import { useAnalytics } from "../composables/useAnalytics";
 
 const emit = defineEmits<{ close: [] }>();
@@ -75,9 +79,16 @@ const tourChoices: PaletteChoice[] = TOURS.filter((t) => !NEEDS_PARAMS.has(t.id)
   label: t.label,
 }));
 
+// Not a template id: template ids never contain a colon.
+const UPLOAD_TEMPLATE = "action:upload-template";
+
 const choices = computed<PaletteChoice[]>(() => {
   if (pending.value?.id === "composition:new") {
     if (loadState.value !== "ready") return [];
+    // Without a template there is nothing to compose from: offer the way to get one.
+    if (templateStore.templates.length === 0) {
+      return [{ id: UPLOAD_TEMPLATE, label: "Upload a template", detail: "No templates yet" }];
+    }
     return templateStore.templates.map((t) => ({
       id: t.template_id,
       label: t.template_id,
@@ -104,10 +115,19 @@ const choices = computed<PaletteChoice[]>(() => {
 });
 
 const matchedChoices = computed(() => filterChoices(text.value, choices.value));
-// The current view's own commands come first, then the global ones.
-const matchedCommands = computed(() =>
-  filterCommands(text.value, [...contextCommands(), ...paletteCommands]),
+// Recently opened EHRs and templates on this server: the latest few lead the empty list,
+// all of them are searchable.
+const RECENT_SHOWN_EMPTY = 3;
+const recentCommands = computed(() =>
+  recentItems(serverStore.activeServerId).map((item) => recentCommand(item)),
 );
+// The current view's own commands come first, then recent items, then the global ones.
+const matchedCommands = computed(() => {
+  const recent = text.value.trim()
+    ? recentCommands.value
+    : recentCommands.value.slice(0, RECENT_SHOWN_EMPTY);
+  return filterCommands(text.value, [...contextCommands(), ...recent, ...paletteCommands]);
+});
 
 const rows = computed<Row[]>(() => {
   if (pending.value?.pick) {
@@ -135,7 +155,9 @@ const ASYNC_PICKS: Record<string, string | undefined> = {
   "composition:new": "templates",
 };
 
-const showList = computed(() => !pending.value || !!pending.value.pick);
+// A brief confirmation shown in place of the list, e.g. after copying the server URL.
+const notice = ref<string | null>(null);
+const showList = computed(() => !notice.value && (!pending.value || !!pending.value.pick));
 const emptyText = computed(() => {
   const pick = pending.value?.pick;
   if (!pick) return "No matching commands";
@@ -176,14 +198,29 @@ watch(
   },
 );
 
-onMounted(() => input.value?.focus());
+// Set when a view opened the palette to create a composition in a given EHR.
+let composeEhrId: string | undefined;
+
+onMounted(() => {
+  input.value?.focus();
+  const request = newCompositionRequest.value;
+  const command = paletteCommands.find((c) => c.id === "composition:new");
+  if (!request || !command) return;
+  newCompositionRequest.value = null;
+  composeEhrId = request.ehrId;
+  void choose(command);
+});
 
 // The fixed command id only — never the typed value or the picked query/server.
 function trackRun(command: PaletteCommand) {
-  void analytics.track("command_palette_command_run", { command: command.id });
+  void analytics.track("command_palette_command_run", {
+    command: command.analyticsId ?? command.id,
+  });
 }
 
+const NOTICE_MS = 1100;
 const DOCS_URL = "https://openehr-explorer.dev/docs.html";
+const GUIDES_URL = "https://openehr-explorer.dev/guides.html";
 
 async function perform(action: PaletteAction) {
   switch (action) {
@@ -191,12 +228,26 @@ async function perform(action: PaletteAction) {
       await openUrl(DOCS_URL);
       void analytics.track("documentation_opened");
       break;
+    case "open-guides":
+      await openUrl(GUIDES_URL);
+      void analytics.track("guides_opened");
+      break;
     case "show-whats-new":
       whatsNewStore.showLatest();
       void analytics.track("whats_new_shown", {
         version: whatsNewStore.entries[0]?.version ?? "unknown",
         source: "palette",
       });
+      break;
+    case "reveal-config-dir":
+      try {
+        await revealItemInDir(await invoke<string>("get_config_dir"));
+      } catch (e) {
+        console.error("Failed to reveal the config folder:", e);
+      }
+      break;
+    case "clear-recent":
+      clearRecent();
       break;
     case "toggle-sidebar":
       sidebar.toggle();
@@ -217,9 +268,32 @@ async function perform(action: PaletteAction) {
   }
 }
 
+/** Copies the active server's base URL and says so for a moment before closing. */
+async function copyServerUrl() {
+  const profile = serverStore.profiles.find((p) => p.id === serverStore.activeServerId);
+  if (!profile) {
+    notice.value = "No active server";
+  } else {
+    try {
+      await navigator.clipboard.writeText(profile.base_url);
+      notice.value = `Copied ${profile.base_url}`;
+    } catch (e) {
+      console.error("Failed to copy the server URL:", e);
+      notice.value = "Couldn't copy to the clipboard";
+    }
+  }
+  setTimeout(() => emit("close"), NOTICE_MS);
+}
+
 async function run(command: PaletteCommand, value = "") {
+  if (command.action === "copy-server-url") {
+    trackRun(command);
+    await copyServerUrl();
+    return;
+  }
   emit("close");
   trackRun(command);
+  if (command.externalUrl) await openUrl(command.externalUrl);
   if (command.run) await command.run();
   if (command.action) await perform(command.action);
   if (command.to) await router.push(command.to(value));
@@ -241,7 +315,14 @@ async function runChoice(command: PaletteCommand, choice: PaletteChoice) {
     return;
   }
   if (command.id === "composition:new") {
-    if (command.to) await router.push(command.to(choice.id));
+    if (choice.id === UPLOAD_TEMPLATE) {
+      await router.push("/templates");
+    } else if (composeEhrId) {
+      await router.push({
+        name: "compose-for-ehr",
+        params: { templateId: choice.id, ehrId: composeEhrId },
+      });
+    } else if (command.to) await router.push(command.to(choice.id));
     return;
   }
   const saved = queryStore.savedQueries.find((q) => q.id === choice.id);
@@ -391,6 +472,7 @@ function onKeydown(e: KeyboardEvent) {
           </li>
           <li v-if="rows.length === 0" class="palette-empty">{{ emptyText }}</li>
         </ul>
+        <output v-else-if="notice" class="palette-help">{{ notice }}</output>
         <p v-else class="palette-help">
           <kbd class="palette-kbd">Enter</kbd> to
           {{ pending?.prompt?.optional ? "go (empty shows all)" : "go" }} ·
@@ -533,6 +615,7 @@ function onKeydown(e: KeyboardEvent) {
 
 .palette-empty,
 .palette-help {
+  display: block;
   padding: 14px 16px;
   font-size: 13px;
   color: var(--color-text-secondary);

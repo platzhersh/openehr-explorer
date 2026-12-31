@@ -56,7 +56,7 @@ jobs:
       - run: npm run test
       - run: npm run build
 
-      # The standalone editor package (ADR-0044): build it and check what would be published.
+      # The standalone editor package (ADR-0045): build it and check what would be published.
       - run: npm run build:aql-editor
       - run: npm pack --dry-run
         working-directory: packages/aql-editor
@@ -71,7 +71,7 @@ jobs:
       - run: npm ci --ignore-scripts
         working-directory: website
 
-      # Nothing from a shared link may reach the website's analytics (ADR-0044).
+      # Nothing from a shared link may reach the website's analytics (ADR-0045).
       # Runs the built site in Chromium; no request leaves the runner.
       - run: npm run test:website
 

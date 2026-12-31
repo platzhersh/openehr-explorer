@@ -6,6 +6,9 @@ import { useSettingsStore } from "../stores/settings";
 import { useTourStore } from "../stores/tour";
 import { useAnalytics } from "../composables/useAnalytics";
 import CopyButton from "../components/CopyButton.vue";
+import InfoTip from "../components/InfoTip.vue";
+import EmptyState from "../components/EmptyState.vue";
+import NoServerState from "../components/NoServerState.vue";
 import TerminologySystemSelect from "../components/TerminologySystemSelect.vue";
 import TerminologyPropertiesTable from "../components/TerminologyPropertiesTable.vue";
 import TourReplayButton from "../components/TourReplayButton.vue";
@@ -370,51 +373,28 @@ function useConceptInLookup(concept: TerminologyConcept) {
             view-label="Terminology Browser"
           />
         </div>
-        <p class="subtitle">
-          Query the FHIR terminology server configured for this connection: describe a code, expand
-          a value set, and test membership or subsumption.
+        <p class="subtitle" data-tour="terminology-scope-note">
+          Look up codes on a
+          <a href="https://www.hl7.org/fhir/terminology-service.html" target="_blank" rel="noopener"
+            >FHIR terminology server</a
+          >, separate from your openEHR server.
         </p>
       </div>
     </div>
 
-    <div class="info-banner" data-tour="terminology-scope-note">
-      <svg
-        class="info-icon"
-        width="20"
-        height="20"
-        viewBox="0 0 20 20"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-hidden="true"
-      >
-        <circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" />
-        <path d="M10 10V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-        <circle cx="10" cy="7" r="0.75" fill="currentColor" />
-      </svg>
-      <div class="info-content">
-        <strong>Not part of openEHR itself</strong> — this talks directly to a
-        <a href="https://www.hl7.org/fhir/terminology-service.html" target="_blank" rel="noopener"
-          >FHIR Terminology Service</a
-        >, a separate HL7 standard for code systems and value sets. openEHR doesn't define
-        terminology operations of its own; the app just calls the FHIR server configured in
-        <router-link to="/settings">Settings</router-link>
-        or on the server profile, independently of your openEHR CDR.
-      </div>
-    </div>
+    <NoServerState v-if="!serverStore.activeServerId" purpose="to query its terminology server." />
 
-    <div v-if="!serverStore.activeServerId" class="empty-state">
-      <h3>No server selected</h3>
-      <p>Select a server to query its configured terminology server.</p>
-    </div>
-
-    <div v-else-if="!effectiveTerminologyUrl" class="empty-state terminology-disabled">
-      <h3>No terminology server configured</h3>
-      <p>
-        Set a default terminology server URL in
-        <router-link to="/settings">Settings</router-link>, or override it per-server in
-        <router-link to="/servers">Server Manager</router-link>, to browse terminologies here.
-      </p>
-    </div>
+    <EmptyState
+      v-else-if="!effectiveTerminologyUrl"
+      class="terminology-disabled"
+      title="No terminology server configured"
+    >
+      Set a default URL in Settings, or one per server in the
+      <router-link to="/servers">Server Manager</router-link>.
+      <template #actions>
+        <router-link to="/settings" class="btn btn-primary">Open Settings</router-link>
+      </template>
+    </EmptyState>
 
     <template v-else>
       <div class="tab-bar" role="tablist" data-tour="terminology-tabs">
@@ -432,14 +412,15 @@ function useConceptInLookup(concept: TerminologyConcept) {
         </button>
       </div>
 
-      <div class="tab-blurb">
-        <p>
-          <span class="operation-name">{{ activeTabInfo.operation }}</span> —
-          {{ activeTabInfo.blurb }}
-          <a :href="activeTabInfo.docUrl" target="_blank" rel="noopener" class="doc-link"
-            >FHIR spec ↗</a
-          >
-        </p>
+      <div class="tab-help">
+        <InfoTip
+          :label="activeTabInfo.operation"
+          :text="activeTabInfo.blurb"
+          data-testid="tab-help"
+        />
+        <a :href="activeTabInfo.docUrl" target="_blank" rel="noopener" class="doc-link"
+          >FHIR spec ↗</a
+        >
       </div>
 
       <!-- Describe a Code -->
@@ -474,7 +455,7 @@ function useConceptInLookup(concept: TerminologyConcept) {
             <CopyButton :text="lookupResult.code" title="Copy code" />
           </div>
           <div class="result-meta">
-            <span class="badge">{{ lookupResult.system }}</span>
+            <span class="term-system">{{ lookupResult.system }}</span>
             <span class="term-code">{{ lookupResult.code }}</span>
           </div>
 
@@ -519,10 +500,6 @@ function useConceptInLookup(concept: TerminologyConcept) {
               {{ expandLoading ? "Expanding…" : "Expand" }}
             </button>
           </div>
-          <p class="form-help">
-            A canonical value set URL — e.g. a FHIR core value set, or one bound to a template
-            node's term binding (see a template's "Bound Concepts" panel). Try one of:
-          </p>
           <div class="preset-chips">
             <button
               v-for="preset in EXPAND_PRESETS"
@@ -534,6 +511,10 @@ function useConceptInLookup(concept: TerminologyConcept) {
             >
               {{ preset.label }}
             </button>
+            <InfoTip
+              label="About value set URLs"
+              text="Use a canonical value set URL, such as a FHIR core value set or one bound to a template node (see a template's “Bound Concepts” panel)."
+            />
           </div>
         </form>
 
@@ -541,7 +522,7 @@ function useConceptInLookup(concept: TerminologyConcept) {
 
         <div v-else-if="expandResult" class="result-card">
           <div class="result-meta">
-            <span class="badge"
+            <span class="term-system"
               >{{ expandResult.concepts.length }} shown{{
                 expandResult.total != null ? ` of ${expandResult.total}` : ""
               }}</span
@@ -616,7 +597,7 @@ function useConceptInLookup(concept: TerminologyConcept) {
               class="badge outcome-badge"
               :class="validateResult.result ? 'outcome-valid' : 'outcome-invalid'"
             >
-              {{ validateResult.result ? "VALID" : "INVALID" }}
+              {{ validateResult.result ? "Valid" : "Invalid" }}
             </span>
             <span v-if="validateResult.display" class="result-display">{{
               validateResult.display
@@ -694,39 +675,14 @@ function useConceptInLookup(concept: TerminologyConcept) {
   align-items: center;
   gap: 8px;
 }
+.subtitle a {
+  color: var(--color-primary);
+  text-decoration: underline;
+}
 .subtitle {
   margin-top: 4px;
   font-size: 13px;
   color: var(--color-text-secondary);
-}
-
-.info-banner {
-  display: flex;
-  gap: 12px;
-  padding: 12px 16px;
-  margin-bottom: 20px;
-  background: rgba(100, 149, 237, 0.08);
-  border: 1px solid rgba(100, 149, 237, 0.2);
-  border-left: 3px solid rgba(100, 149, 237, 0.6);
-  border-radius: var(--radius);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.info-icon {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  color: rgba(100, 149, 237, 0.8);
-}
-.info-content {
-  color: var(--color-text-secondary);
-}
-.info-content a {
-  color: var(--color-primary);
-  text-decoration: none;
-}
-.info-content a:hover {
-  text-decoration: underline;
 }
 
 .terminology-disabled a {
@@ -757,18 +713,14 @@ function useConceptInLookup(concept: TerminologyConcept) {
   color: #fff;
 }
 
-.tab-blurb {
-  margin-bottom: 20px;
+.tab-help {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
   font-size: 12px;
-  color: var(--color-text-secondary);
-  line-height: 1.5;
-}
-.operation-name {
-  font-family: var(--font-mono);
-  color: var(--color-primary);
 }
 .doc-link {
-  margin-left: 4px;
   color: var(--color-primary);
   text-decoration: none;
   white-space: nowrap;
@@ -809,13 +761,6 @@ function useConceptInLookup(concept: TerminologyConcept) {
 }
 .count-field {
   width: 90px;
-}
-
-.form-help {
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--color-text-muted);
-  line-height: 1.4;
 }
 .preset-chips {
   display: flex;
@@ -869,6 +814,10 @@ function useConceptInLookup(concept: TerminologyConcept) {
   margin-bottom: 6px;
 }
 
+.term-system {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
 .designation-list {
   list-style: none;
   display: flex;
@@ -876,11 +825,6 @@ function useConceptInLookup(concept: TerminologyConcept) {
   gap: 4px;
   font-size: 13px;
 }
-.designation-list li::before {
-  content: "— ";
-  color: var(--color-text-muted);
-}
-
 .result-table {
   width: 100%;
   border-collapse: collapse;
@@ -916,8 +860,6 @@ function useConceptInLookup(concept: TerminologyConcept) {
 
 .outcome-badge {
   font-weight: 700;
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
   font-size: 11px;
 }
 .outcome-valid {

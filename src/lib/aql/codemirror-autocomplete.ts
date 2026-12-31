@@ -1,6 +1,7 @@
 import {
   autocompletion,
   type CompletionContext,
+  type CompletionResult,
   type Completion,
   startCompletion,
 } from "@codemirror/autocomplete";
@@ -100,119 +101,116 @@ export interface AqlCompletionConfig {
 }
 
 /**
+ * What a COMPOSITION alias can be followed by: the context template's paths,
+ * then the RM paths every composition has.
+ */
+function compositionCompletions(templatePaths: AqlPathEntry[]): Completion[] {
+  const fromTemplate: Completion[] = templatePaths.map((p) => ({
+    label: p.label,
+    type: "property",
+    detail: p.rmType,
+    info: p.aqlPath,
+    // The "/" after the alias is already typed.
+    apply: p.aqlPath.replace(/^\//, ""),
+  }));
+  const offered = new Set(fromTemplate.map((c) => c.apply));
+  return [...fromTemplate, ...COMPOSITION_PATH_COMPLETIONS.filter((c) => !offered.has(c.label))];
+}
+
+/** What can follow `alias/`, or `null` where no paths are known for it. */
+function pathCompletions(
+  binding: NonNullable<ReturnType<typeof findAlias>>,
+  config: AqlCompletionConfig,
+): Completion[] | null {
+  // Layer 3: Template-aware paths for archetype-constrained aliases
+  const paths = binding.archetypeId ? config.templatePaths.get(binding.archetypeId) : undefined;
+  if (paths && paths.length > 0) {
+    return paths.map((p) => ({
+      label: p.label,
+      type: "property",
+      detail: p.rmType,
+      info: p.aqlPath,
+      apply: p.aqlPath,
+    }));
+  }
+
+  // Layer 2: Static RM paths based on RM type
+  if (binding.rmType === "EHR") return EHR_PATH_COMPLETIONS;
+  if (binding.rmType === "COMPOSITION") return compositionCompletions(config.allTemplatePaths);
+  return null;
+}
+
+/** The 3-tier completion source behind `aqlAutocomplete`. */
+export function aqlCompletionSource(config: { value: AqlCompletionConfig }) {
+  return (context: CompletionContext): CompletionResult | null => {
+    const textBefore = context.state.doc.sliceString(0, context.pos);
+    const fullText = context.state.doc.toString();
+
+    // Check if we're after an alias/ pattern (e.g., "e/", "c/", "obs/")
+    // This regex captures: alias + "/" + optional path continuation
+    const aliasMatch = textBefore.match(/\b([a-zA-Z_]\w*)\/([\w/[\]@]*)$/);
+
+    if (aliasMatch) {
+      const alias = aliasMatch[1];
+      const pathPart = aliasMatch[2]; // The part after the slash
+      const bindings = parseAliases(fullText);
+      const binding = findAlias(bindings, alias);
+
+      const options = binding && pathCompletions(binding, config.value);
+      // From the start of the path part (after the /).
+      if (options) return { from: context.pos - pathPart.length, options };
+    }
+
+    // Layer 1: Keywords and RM types (when not in path context)
+    const word = context.matchBefore(/\w*/);
+    if (!word || (word.from === word.to && !context.explicit)) {
+      return null;
+    }
+
+    // Check if the word before cursor might be an alias (look for it in bindings)
+    const wordText = context.state.doc.sliceString(word.from, word.to);
+    const bindings = parseAliases(fullText);
+    const possibleAlias = findAlias(bindings, wordText);
+
+    // If this word is a known alias, suggest adding "/" for path completion
+    if (possibleAlias) {
+      return {
+        from: word.from,
+        options: [
+          {
+            label: `${wordText}/`,
+            type: "property",
+            info: `Access ${possibleAlias.rmType} paths`,
+            apply: (view, _completion, from, to) => {
+              // Insert the alias with slash
+              view.dispatch({
+                changes: { from, to, insert: `${wordText}/` },
+                selection: { anchor: from + wordText.length + 1 },
+              });
+              // Re-trigger autocomplete to show path suggestions
+              startCompletion(view);
+            },
+          },
+          ...KEYWORD_COMPLETIONS,
+          ...RM_TYPE_COMPLETIONS,
+        ],
+      };
+    }
+
+    return {
+      from: word.from,
+      options: [...KEYWORD_COMPLETIONS, ...RM_TYPE_COMPLETIONS],
+    };
+  };
+}
+
+/**
  * Create AQL autocomplete extension with 3-tier completion
  */
 export function aqlAutocomplete(config: { value: AqlCompletionConfig }) {
   return autocompletion({
     activateOnTyping: true,
     // Trigger autocomplete when typing "/" for path completions
-    override: [
-      (context: CompletionContext) => {
-        const textBefore = context.state.doc.sliceString(0, context.pos);
-        const fullText = context.state.doc.toString();
-
-        // Check if we're after an alias/ pattern (e.g., "e/", "c/", "obs/")
-        // This regex captures: alias + "/" + optional path continuation
-        const aliasMatch = textBefore.match(/\b([a-zA-Z_]\w*)\/([\w/[\]@]*)$/);
-
-        if (aliasMatch) {
-          const alias = aliasMatch[1];
-          const pathPart = aliasMatch[2]; // The part after the slash
-          const bindings = parseAliases(fullText);
-          const binding = findAlias(bindings, alias);
-
-          if (binding) {
-            // Calculate the correct position: start of path part (after the /)
-            const slashPos = context.pos - pathPart.length;
-
-            // Layer 3: Template-aware paths for archetype-constrained aliases
-            if (binding.archetypeId) {
-              const paths = config.value.templatePaths.get(binding.archetypeId);
-              if (paths && paths.length > 0) {
-                return {
-                  from: slashPos,
-                  options: paths.map((p) => ({
-                    label: p.label,
-                    type: "property",
-                    detail: p.rmType,
-                    info: p.aqlPath,
-                    apply: p.aqlPath,
-                  })),
-                };
-              }
-              // Fallback to all template paths if no specific archetype match.
-              // They are rooted at the composition, so only fit its alias.
-              if (binding.rmType === "COMPOSITION" && config.value.allTemplatePaths.length > 0) {
-                return {
-                  from: slashPos,
-                  options: config.value.allTemplatePaths.slice(0, 100).map((p) => ({
-                    label: p.label,
-                    type: "property",
-                    detail: p.rmType,
-                    info: p.aqlPath,
-                    // The "/" after the alias is already typed.
-                    apply: p.aqlPath.replace(/^\//, ""),
-                  })),
-                };
-              }
-            }
-
-            // Layer 2: Static RM paths based on RM type
-            if (binding.rmType === "EHR") {
-              return {
-                from: slashPos,
-                options: EHR_PATH_COMPLETIONS,
-              };
-            } else if (binding.rmType === "COMPOSITION") {
-              return {
-                from: slashPos,
-                options: COMPOSITION_PATH_COMPLETIONS,
-              };
-            }
-          }
-        }
-
-        // Layer 1: Keywords and RM types (when not in path context)
-        const word = context.matchBefore(/\w*/);
-        if (!word || (word.from === word.to && !context.explicit)) {
-          return null;
-        }
-
-        // Check if the word before cursor might be an alias (look for it in bindings)
-        const wordText = context.state.doc.sliceString(word.from, word.to);
-        const bindings = parseAliases(fullText);
-        const possibleAlias = findAlias(bindings, wordText);
-
-        // If this word is a known alias, suggest adding "/" for path completion
-        if (possibleAlias) {
-          return {
-            from: word.from,
-            options: [
-              {
-                label: `${wordText}/`,
-                type: "property",
-                info: `Access ${possibleAlias.rmType} paths`,
-                apply: (view, _completion, from, to) => {
-                  // Insert the alias with slash
-                  view.dispatch({
-                    changes: { from, to, insert: `${wordText}/` },
-                    selection: { anchor: from + wordText.length + 1 },
-                  });
-                  // Re-trigger autocomplete to show path suggestions
-                  startCompletion(view);
-                },
-              },
-              ...KEYWORD_COMPLETIONS,
-              ...RM_TYPE_COMPLETIONS,
-            ],
-          };
-        }
-
-        return {
-          from: word.from,
-          options: [...KEYWORD_COMPLETIONS, ...RM_TYPE_COMPLETIONS],
-        };
-      },
-    ],
+    override: [aqlCompletionSource(config)],
   });
 }

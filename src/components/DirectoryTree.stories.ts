@@ -50,6 +50,27 @@ export const WithCompositions: Story = {
   },
 };
 
+/** Items show the composition's name and date; a ref to an unknown one keeps its ID. */
+export const NamedCompositions: Story = {
+  args: {
+    ...WithCompositions.args,
+    compositions: [
+      {
+        uid: "8f3c1e2a-1234-4a5b-8c9d-1234567890ab::local::2",
+        template_id: "vital_signs.v1",
+        name: "Vital signs",
+        composer: null,
+        time_committed: "2026-08-19T10:05:00Z",
+      },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Vital signs")).toBeVisible();
+    await expect(canvas.getByText("a1b2c3d4-5678-4a5b-8c9d-0987654321ba")).toBeVisible();
+  },
+};
+
 export const NestedFolders: Story = {
   args: {
     folder: {

@@ -1,6 +1,25 @@
+/**
+ * An archetype ID: `originator-RM_NAME-RM_ENTITY.concept.vN`. The originator is
+ * not fixed to `openEHR` (e.g. `org.example-EHR-OBSERVATION.x.v1`). Lenient on
+ * the tail so a half-typed ID still binds while the user is completing it.
+ * Template node IDs such as `at0001` or `id5` have no `-` and never match.
+ */
+const ARCHETYPE_ID = /^[A-Za-z][\w.]*-[A-Za-z]\w*-[A-Z][A-Z_]*\.[\w.-]+$/;
+
+export function isArchetypeId(value: string | undefined): value is string {
+  return value !== undefined && ARCHETYPE_ID.test(value);
+}
+
 export interface AliasBinding {
   alias: string;
   rmType: string;
+  /**
+   * Set only when the `[...]` predicate contains an archetype ID. A predicate
+   * of any other kind (`obs[name/value='Blood Pressure']`, `e[ehr_id/value=...]`)
+   * leaves it undefined, and completion then uses the generic RM-shape paths
+   * (tier 2) instead of the template's, with no indication to the user. Known,
+   * intentional limitation: nothing else in a predicate identifies an archetype.
+   */
   archetypeId?: string;
 }
 
@@ -44,11 +63,9 @@ export function parseAliases(queryText: string): AliasBinding[] {
 
     let archetypeId: string | undefined;
     if (bracketContent) {
-      // Extract archetype ID if it looks like one (openEHR-EHR-...)
-      const archetypeMatch = bracketContent.match(/(openEHR-[\w.-]+)/);
-      if (archetypeMatch) {
-        archetypeId = archetypeMatch[1];
-      }
+      // Split on what cannot occur inside an ID and test whole tokens, which
+      // keeps the check anchored (linear) instead of searching with a regex.
+      archetypeId = bracketContent.split(/[\s,=[\]'"/]+/).find(isArchetypeId);
     }
 
     bindings.push({ alias, rmType, archetypeId });

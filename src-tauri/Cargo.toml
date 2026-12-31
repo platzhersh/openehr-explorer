@@ -1,6 +1,6 @@
 [package]
 name = "openehr-explorer"
-version = "0.15.1"
+version = "0.16.1"
 description = "Cross-platform desktop browser for openEHR CDR instances"
 authors = ["Christian Glatthard", "openEHR Explorer Contributors"]
 homepage = "https://openehr-explorer.dev/"
@@ -41,3 +41,12 @@ rand = "0.10.3"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
 
+
+# Checks that the patched zbus is the one in use (tests/dbus_unknown_header.rs).
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = "5.19.0"
+
+# zbus 5.19.0 with the fix for RUSTSEC-2026-0724 backported. Drop this once the Tauri
+# plugins and keyring are on zbus 6. See vendor/zbus/PATCHES.md.
+[patch.crates-io]
+zbus = { path = "vendor/zbus" }

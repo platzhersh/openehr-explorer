@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import InfoTip from "../components/InfoTip.vue";
+import CollapsibleSection from "../components/CollapsibleSection.vue";
 import { ref, nextTick, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { PaletteCommand } from "../lib/commandPalette";
@@ -44,6 +46,7 @@ const form = ref<GlobalSettings>({
 });
 const saving = ref(false);
 const saveResult = ref<string | null>(null);
+const showAnalyticsDetails = ref(false);
 const saveError = ref<string | null>(null);
 const configDir = ref<string | null>(null);
 const toursResetMessage = ref<string | null>(null);
@@ -250,8 +253,7 @@ usePaletteCommands(() => [
             placeholder="https://tx.fhir.ch/r4"
           />
           <p class="form-help">
-            Used for resolving external codes (SNOMED CT, LOINC, etc.) unless a server profile
-            overrides it. Leave empty to disable code resolution globally.
+            Resolves codes such as SNOMED CT and LOINC. Leave empty to turn this off.
             <a href="#" @click.prevent="openTerminologyDocs">Which server should I use?</a>
           </p>
         </div>
@@ -262,25 +264,29 @@ usePaletteCommands(() => [
         <div class="section-divider"></div>
 
         <div class="form-group">
-          <ToggleSwitch
-            v-model="form.send_user_agent"
-            label="Identify openEHR Explorer to servers (User-Agent)"
-          />
-          <p class="form-help">
-            When enabled, requests to openEHR servers carry a
-            <code>User-Agent: openehr-explorer/&lt;version&gt;</code> header so server operators can
-            tell which client is connecting. Turn off to send no User-Agent.
-          </p>
+          <div class="toggle-row">
+            <ToggleSwitch
+              v-model="form.send_user_agent"
+              label="Identify openEHR Explorer to servers (User-Agent)"
+            />
+            <InfoTip
+              label="About the User-Agent"
+              text="Requests carry User-Agent: openehr-explorer/&lt;version&gt; so server operators can tell which client is connecting. Turn off to send none."
+            />
+          </div>
         </div>
 
         <div class="form-group">
-          <ToggleSwitch
-            v-model="form.snippet_attribution"
-            label="Credit openEHR Explorer in copied code"
-          />
-          <p class="form-help">
-            Adds one comment line to snippets copied from the Request Inspector.
-          </p>
+          <div class="toggle-row">
+            <ToggleSwitch
+              v-model="form.snippet_attribution"
+              label="Credit openEHR Explorer in copied code"
+            />
+            <InfoTip
+              label="About the credit line"
+              text="Adds one comment line to snippets copied from the Request Inspector."
+            />
+          </div>
         </div>
       </div>
 
@@ -289,21 +295,22 @@ usePaletteCommands(() => [
         <div class="section-divider"></div>
 
         <div class="form-group">
-          <ToggleSwitch
-            v-model="form.check_updates_on_startup"
-            label="Check for updates on app startup"
-          />
-          <p class="form-help">
-            When enabled, openEHR Explorer checks GitHub Releases on launch and shows a notification
-            if a new version is available. No personal data is sent; only the current app version
-            and platform are transmitted as part of the update request.
-          </p>
+          <div class="toggle-row">
+            <ToggleSwitch
+              v-model="form.check_updates_on_startup"
+              label="Check for updates on app startup"
+            />
+            <InfoTip
+              label="About the update check"
+              text="Checks GitHub Releases on launch and shows a notification if there is a new version. Only the app version and platform are sent."
+            />
+          </div>
         </div>
 
         <div class="form-group">
           <button
             type="button"
-            class="btn btn-sm btn-primary"
+            class="btn btn-sm"
             @click="checkForUpdatesNow()"
             :disabled="updateStore.status === 'checking'"
           >
@@ -337,17 +344,16 @@ usePaletteCommands(() => [
         <div class="section-divider"></div>
 
         <div class="form-group">
-          <ToggleSwitch
-            v-model="form.tours_enabled"
-            label="Automatically show feature tours and What's New on updates"
-          />
-          <p class="form-help">
-            When enabled, a one-time app tour introduces the sidebar and Request Inspector on first
-            launch, each screen's tour is offered the first time you visit it, and a summary appears
-            after an update that changed something worth knowing about. You can always replay a tour
-            manually via the compass icon in a screen's header or in the Request Inspector header,
-            regardless of this setting.
-          </p>
+          <div class="toggle-row">
+            <ToggleSwitch
+              v-model="form.tours_enabled"
+              label="Automatically show feature tours and What's New on updates"
+            />
+            <InfoTip
+              label="About tours"
+              text="Shows an app tour on first launch, a tour on your first visit to each screen and a summary after updates. The compass icon replays a tour even when this is off."
+            />
+          </div>
         </div>
 
         <div class="form-group tour-actions-group">
@@ -370,32 +376,38 @@ usePaletteCommands(() => [
             label="Help improve openEHR Explorer by sharing anonymous usage data"
           />
           <p class="form-help">
-            When enabled, openEHR Explorer sends coarse-grained, anonymous feature-usage events to
-            <a href="https://aptabase.com" target="_blank" rel="noopener">Aptabase</a> (a
-            privacy-first, GDPR-compliant analytics service). We collect: which features are used
-            (e.g. <em>aql_executed</em>, <em>composition_viewed</em>), the CDR platform type
-            (<em>ehrbase</em>/<em>better_platform</em>/<em>ferro_ehr</em>/<em>generic</em>), and
-            standard system info that accompanies every event: app version, OS name and version,
-            language, and webview engine version. If the app crashes or hits an unexpected error, we
-            also receive the error type and the source file and line where it happened &mdash; never
-            the error message itself.
+            Anonymous feature usage, sent to Aptabase. Never server URLs, credentials or patient
+            data. One <em>session_started</em> ping is sent at each launch even when this is off.
           </p>
-          <p class="form-help">
-            We <strong>never</strong> collect server URLs, credentials, patient data, EHR IDs,
-            composition content, query text, template content, or anything you type (the only
-            exception is the one-time optional &ldquo;How did you hear about us?&rdquo; question,
-            which you can skip). Your IP address reaches Aptabase's server with each request; per
-            Aptabase's published policy it is not stored, and no cookies are used. Default is
-            <strong>off</strong>.
-          </p>
-          <p class="form-help">
-            <strong>One exception:</strong> regardless of this toggle, the app sends a single
-            <em>session_started</em> ping once per launch so the project can count total sessions
-            and see how many users opt in. Its only property is your consent choice (<em>yes</em> or
-            <em>no</em>), with no feature usage; like every event it also carries the standard
-            system info listed above and a random session ID. When you toggle this off,
-            <strong>all other</strong> event collection stops immediately.
-          </p>
+          <CollapsibleSection v-model:open="showAnalyticsDetails" title="What is collected">
+            <p class="form-help">
+              When enabled, openEHR Explorer sends coarse-grained, anonymous feature-usage events to
+              <a href="https://aptabase.com" target="_blank" rel="noopener">Aptabase</a> (a
+              privacy-first, GDPR-compliant analytics service). We collect: which features are used
+              (e.g. <em>aql_executed</em>, <em>composition_viewed</em>), the CDR platform type
+              (<em>ehrbase</em>/<em>better_platform</em>/<em>ferro_ehr</em>/<em>generic</em>), and
+              standard system info that accompanies every event: app version, OS name and version,
+              language, and webview engine version. If the app crashes or hits an unexpected error,
+              we also receive the error type and the source file and line where it happened &mdash;
+              never the error message itself.
+            </p>
+            <p class="form-help">
+              We <strong>never</strong> collect server URLs, credentials, patient data, EHR IDs,
+              composition content, query text, template content, or anything you type (the only
+              exception is the one-time optional &ldquo;How did you hear about us?&rdquo; question,
+              which you can skip). Your IP address reaches Aptabase's server with each request; per
+              Aptabase's published policy it is not stored, and no cookies are used. Default is
+              <strong>off</strong>.
+            </p>
+            <p class="form-help">
+              <strong>One exception:</strong> regardless of this toggle, the app sends a single
+              <em>session_started</em> ping once per launch so the project can count total sessions
+              and see how many users opt in. Its only property is your consent choice (<em>yes</em>
+              or <em>no</em>), with no feature usage; like every event it also carries the standard
+              system info listed above and a random session ID. When you toggle this off,
+              <strong>all other</strong> event collection stops immediately.
+            </p>
+          </CollapsibleSection>
         </div>
       </div>
 
@@ -403,10 +415,9 @@ usePaletteCommands(() => [
         <button class="btn btn-primary" @click="save" :disabled="saving">
           {{ saving ? "Saving..." : "Save" }}
         </button>
+        <div v-if="saveResult" class="save-result success">{{ saveResult }}</div>
+        <div v-if="saveError" class="save-result error">{{ saveError }}</div>
       </div>
-
-      <div v-if="saveResult" class="save-result success">{{ saveResult }}</div>
-      <div v-if="saveError" class="save-result error">{{ saveError }}</div>
     </div>
 
     <!-- Settings Files Info -->
@@ -449,6 +460,12 @@ usePaletteCommands(() => [
   font-size: 15px;
   font-weight: 600;
   margin-bottom: 8px;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .section-divider {
@@ -500,12 +517,22 @@ usePaletteCommands(() => [
   gap: 8px;
 }
 
+/* Stays in view while the page scrolls. */
 .form-actions {
-  margin-top: 20px;
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 20px -20px -20px;
+  padding: 12px 20px;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+  border-radius: 0 0 var(--radius) var(--radius);
 }
 
 .save-result {
-  margin-top: 12px;
   padding: 8px 12px;
   border-radius: var(--radius);
   font-size: 13px;

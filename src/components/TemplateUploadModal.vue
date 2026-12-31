@@ -68,14 +68,18 @@ useFocusTrap(dialogOverlayEl);
     <dialog open class="dialog" aria-modal="true" aria-labelledby="template-upload-title">
       <div class="dialog-header">
         <h2 id="template-upload-title">Upload Template</h2>
-        <button type="button" class="close-btn" @click="handleClose">×</button>
+        <button
+          type="button"
+          class="close-btn"
+          aria-label="Close"
+          data-tooltip="Close"
+          @click="handleClose"
+        >
+          ×
+        </button>
       </div>
 
       <div class="dialog-body">
-        <p class="dialog-intro">
-          Publish an Operational Template (OPT) XML file to the active server.
-        </p>
-
         <TemplateUploadZone
           :drag-over="dragOver"
           :uploading="uploading"
@@ -91,10 +95,6 @@ useFocusTrap(dialogOverlayEl);
           @drop="handleDrop"
           @choose-file="handleFileSelect"
         />
-
-        <div class="dialog-actions">
-          <button type="button" class="btn btn-secondary" @click="handleClose">Close</button>
-        </div>
       </div>
     </dialog>
   </div>
@@ -158,18 +158,5 @@ useFocusTrap(dialogOverlayEl);
 
 .dialog-body {
   padding: 24px;
-}
-
-.dialog-intro {
-  margin: 0 0 16px;
-  font-size: 13px;
-  color: var(--color-text-secondary);
-}
-
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-top: 24px;
 }
 </style>

@@ -5,7 +5,9 @@ import { useServerStore } from "../stores/server";
 import { useContributionStore } from "../stores/contribution";
 import { useAnalytics } from "../composables/useAnalytics";
 import TourReplayButton from "../components/TourReplayButton.vue";
+import EmptyState from "../components/EmptyState.vue";
 import CopyButton from "../components/CopyButton.vue";
+import ReadableTime from "../components/ReadableTime.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -15,15 +17,6 @@ const analytics = useAnalytics();
 
 const ehrId = computed(() => route.params.ehrId as string);
 const contributionUid = computed(() => route.params.contributionUid as string);
-
-watch(
-  [() => serverStore.activeServerId, ehrId, contributionUid],
-  ([serverId, ehr, uid]) => {
-    if (!serverId || !ehr || !uid) return;
-    void load(serverId, ehr, uid);
-  },
-  { immediate: true },
-);
 
 // Callers that navigate here pass `contributionSource` in the router's
 // history state (not the URL) so `contribution_viewed` can report which entry
@@ -50,6 +43,15 @@ async function load(serverId: string, ehr: string, uid: string) {
     void analytics.track("contribution_viewed", { from });
   }
 }
+
+watch(
+  [() => serverStore.activeServerId, ehrId, contributionUid],
+  ([serverId, ehr, uid]) => {
+    if (!serverId || !ehr || !uid) return;
+    void load(serverId, ehr, uid);
+  },
+  { immediate: true },
+);
 
 function goBack() {
   router.push({ name: "ehr-detail", params: { ehrId: ehrId.value } });
@@ -101,7 +103,9 @@ function openVersion(versionId: string) {
         </div>
         <div class="detail-row" v-if="contributionStore.detail.audit.time_committed">
           <span class="detail-label">Time Committed</span>
-          <span class="detail-value">{{ contributionStore.detail.audit.time_committed }}</span>
+          <span class="detail-value"
+            ><ReadableTime :value="contributionStore.detail.audit.time_committed"
+          /></span>
         </div>
         <div class="detail-row" v-if="contributionStore.detail.audit.system_id">
           <span class="detail-label">System ID</span>
@@ -116,9 +120,11 @@ function openVersion(versionId: string) {
 
       <h3 class="section-title">Versions ({{ contributionStore.detail.versions.length }})</h3>
 
-      <div v-if="contributionStore.detail.versions.length === 0" class="empty-state">
-        <p>This contribution has no version references.</p>
-      </div>
+      <EmptyState
+        v-if="contributionStore.detail.versions.length === 0"
+        quiet
+        title="This contribution has no version references."
+      />
       <div v-else class="version-list">
         <div v-for="v in contributionStore.detail.versions" :key="v.id" class="version-item">
           <div class="version-main">
@@ -229,12 +235,6 @@ function openVersion(versionId: string) {
   font-weight: 600;
   margin: 24px 0 12px;
   color: var(--color-text-secondary);
-}
-
-.empty-state {
-  padding: 16px 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
 }
 
 .version-list {
