@@ -19,6 +19,7 @@
 import { ref, watch } from "vue";
 import type { CompositionOption } from "../lib/directoryEdit";
 import { useEscapeKey } from "../composables/useEscapeKey";
+import { useFocusTrap } from "../composables/useFocusTrap";
 
 const props = defineProps<{
   open: boolean;
@@ -81,19 +82,30 @@ function handleClose() {
 }
 
 useEscapeKey(() => props.open, handleClose);
+const dialogOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
   <div
     v-if="open"
+    ref="dialogOverlayEl"
     class="dialog-overlay"
     @click.self="handleClose"
     @keydown.esc.prevent="handleClose"
   >
-    <div class="dialog">
+    <dialog open class="dialog" aria-modal="true" aria-labelledby="dir-add-item-title">
       <div class="dialog-header">
-        <h2>Add item reference</h2>
-        <button type="button" class="close-btn" title="Close" @click="handleClose">&times;</button>
+        <h2 id="dir-add-item-title">Add item reference</h2>
+        <button
+          type="button"
+          class="close-btn"
+          aria-label="Close"
+          data-tooltip="Close"
+          @click="handleClose"
+        >
+          &times;
+        </button>
       </div>
 
       <div class="dialog-body">
@@ -108,7 +120,7 @@ useEscapeKey(() => props.open, handleClose);
               :key="composition.uid"
               type="button"
               class="composition-row"
-              :title="composition.uid"
+              :data-tooltip="composition.uid"
               @click="addComposition(composition)"
             >
               <span class="composition-row-text">
@@ -189,7 +201,7 @@ useEscapeKey(() => props.open, handleClose);
           + Add reference
         </button>
       </div>
-    </div>
+    </dialog>
   </div>
 </template>
 

@@ -25,6 +25,8 @@ pub struct EhrDetail {
     pub is_queryable: Option<bool>,
     pub subject_id: Option<String>,
     pub subject_namespace: Option<String>,
+    /// The full EHR_STATUS as the CDR returned it, including `other_details`.
+    pub ehr_status: Option<Value>,
     pub compositions: Vec<CompositionSummary>,
 }
 
@@ -241,6 +243,14 @@ pub async fn list_ehrs(
     })
 }
 
+/// The EHR_STATUS embedded in an EHR resource, if the CDR inlined it. The
+/// openEHR REST API only promises an OBJECT_REF there (EHRBase sends one), in
+/// which case the status has to be fetched from `/ehr/{ehr_id}/ehr_status`.
+fn inline_ehr_status(ehr: &Value) -> Option<&Value> {
+    ehr.get("ehr_status")
+        .filter(|status| status.get("is_modifiable").is_some())
+}
+
 #[tauri::command]
 pub async fn get_ehr_detail(
     app: tauri::AppHandle,
@@ -285,34 +295,36 @@ pub async fn get_ehr_detail(
         .and_then(|v| v.as_str())
         .map(String::from);
 
-    let is_modifiable = ehr_json
-        .get("ehr_status")
-        .and_then(|s| s.get("is_modifiable"))
-        .and_then(|v| v.as_bool());
+    let ehr_status = match inline_ehr_status(&ehr_json) {
+        Some(status) => Some(status.clone()),
+        None if ehr_resp.is_success => {
+            let url = build_ehr_status_url(base, &ehr_id, None, None);
+            // A failed status fetch leaves the flags unknown rather than
+            // hiding the rest of the EHR.
+            fetch_ehr_status(&app, &client, &url, &profile.auth_method)
+                .await
+                .unwrap_or_default()
+        }
+        None => None,
+    };
 
-    let is_queryable = ehr_json
-        .get("ehr_status")
-        .and_then(|s| s.get("is_queryable"))
-        .and_then(|v| v.as_bool());
+    let status_bool = |key: &str| ehr_status.as_ref()?.get(key)?.as_bool();
+    let is_modifiable = status_bool("is_modifiable");
+    let is_queryable = status_bool("is_queryable");
 
     // Extract subject identity from EHR status
-    let subject_id = ehr_json
-        .get("ehr_status")
-        .and_then(|s| s.get("subject"))
-        .and_then(|s| s.get("external_ref"))
-        .and_then(|r| r.get("id"))
-        .and_then(|id| id.get("value"))
-        .and_then(|v| v.as_str())
-        .map(String::from);
-
-    let subject_namespace = ehr_json
-        .get("ehr_status")
-        .and_then(|s| s.get("subject"))
-        .and_then(|s| s.get("external_ref"))
-        .and_then(|r| r.get("id"))
-        .and_then(|id| id.get("scheme"))
-        .and_then(|v| v.as_str())
-        .map(String::from);
+    let subject_str = |pointer: &str| {
+        ehr_status
+            .as_ref()?
+            .pointer(pointer)?
+            .as_str()
+            .map(String::from)
+    };
+    let subject_id = subject_str("/subject/external_ref/id/value");
+    let subject_namespace = resolve_subject_namespace(
+        subject_str("/subject/external_ref/namespace"),
+        subject_str("/subject/external_ref/id/scheme"),
+    );
 
     // Fetch compositions via AQL
     let aql = format!(
@@ -369,6 +381,7 @@ pub async fn get_ehr_detail(
         is_queryable,
         subject_id,
         subject_namespace,
+        ehr_status,
         compositions,
     })
 }
@@ -387,6 +400,53 @@ pub struct CreateEhrResponse {
     pub ehr_id: String,
     pub system_id: Option<String>,
     pub time_created: Option<String>,
+}
+
+/// Stands in for `external_ref.namespace` when the user's namespace can't go
+/// there; `external_ref.id.scheme` then holds the real one. Releases up to
+/// 0.16.0 wrote every subject this way.
+const PLACEHOLDER_SUBJECT_NAMESPACE: &str = "external";
+
+/// Whether EHRBase accepts `namespace` as `external_ref.namespace`. It is
+/// stricter than the openEHR specification: dots and `=` are refused too.
+fn is_valid_ref_namespace(namespace: &str) -> bool {
+    namespace.starts_with(|c: char| c.is_ascii_alphabetic())
+        && namespace
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_:/&+?".contains(c))
+}
+
+/// The subject namespace of an EHR: `external_ref.namespace`, except for
+/// subjects carrying the placeholder, where it is the id's scheme.
+fn resolve_subject_namespace(namespace: Option<String>, scheme: Option<String>) -> Option<String> {
+    match namespace.as_deref() {
+        Some(PLACEHOLDER_SUBJECT_NAMESPACE) => scheme.or(namespace),
+        _ => namespace,
+    }
+}
+
+/// The EHR_STATUS `subject` for an external identity. CDRs look subjects up
+/// by `external_ref.namespace`, so the namespace goes there when it is valid.
+fn build_subject_json(subject_id: &str, subject_namespace: &str) -> Value {
+    let ref_namespace = if is_valid_ref_namespace(subject_namespace) {
+        subject_namespace
+    } else {
+        PLACEHOLDER_SUBJECT_NAMESPACE
+    };
+
+    serde_json::json!({
+        "_type": "PARTY_SELF",
+        "external_ref": {
+            "_type": "PARTY_REF",
+            "id": {
+                "_type": "GENERIC_ID",
+                "value": subject_id,
+                "scheme": subject_namespace
+            },
+            "namespace": ref_namespace,
+            "type": "PERSON"
+        }
+    })
 }
 
 /// Builds the EHR_STATUS JSON object for an EHR creation request.
@@ -424,19 +484,7 @@ fn build_ehr_status_json(request: &CreateEhrRequest) -> serde_json::Value {
     if let (Some(subject_id), Some(subject_namespace)) =
         (&request.subject_id, &request.subject_namespace)
     {
-        ehr_status["subject"] = serde_json::json!({
-            "_type": "PARTY_SELF",
-            "external_ref": {
-                "_type": "PARTY_REF",
-                "id": {
-                    "_type": "GENERIC_ID",
-                    "value": subject_id,
-                    "scheme": subject_namespace
-                },
-                "namespace": "external",
-                "type": "PERSON"
-            }
-        });
+        ehr_status["subject"] = build_subject_json(subject_id, subject_namespace);
     }
 
     ehr_status
@@ -569,17 +617,7 @@ pub async fn update_ehr_status(
     if let (Some(subject_id), Some(subject_namespace)) =
         (request.subject_id, request.subject_namespace)
     {
-        updated_status["subject"] = serde_json::json!({
-            "_type": "PARTY_SELF",
-            "external_ref": {
-                "id": {
-                    "_type": "GENERIC_ID",
-                    "value": subject_id,
-                    "scheme": subject_namespace
-                },
-                "namespace": "external"
-            }
-        });
+        updated_status["subject"] = build_subject_json(&subject_id, &subject_namespace);
     }
 
     // PUT request with If-Match header
@@ -1277,25 +1315,8 @@ pub async fn get_directory_version_contribution(
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EhrSearchCriteria {
-    /// EHR ID prefix ("starts with") match. Unlike `subject_id` below, this
-    /// can't be expressed as a working `LIKE` predicate: confirmed against a
-    /// real EHRBase instance, `WHERE e/ehr_id/value LIKE '<prefix>%'`
-    /// consistently returns zero rows even when a matching EHR exists.
-    /// `ehr_id` is an EHR-level attribute — the same class of path EHRBase
-    /// already rejects outright for `time_created` in WHERE clauses (see
-    /// `build_ehr_search_aql`) and for `ORDER BY` (see `list_ehrs`) — except
-    /// here it fails silently instead of returning an error.
-    ///
-    /// When the whole value is a full, valid EHR ID (a UUID), equality
-    /// *does* work reliably (see `get_ehr_detail`'s composition lookup,
-    /// which already relies on `e/ehr_id/value = '<id>'`), so
-    /// `build_ehr_search_aql` uses that instead — a complete ID always
-    /// finds its EHR in one query, regardless of how many EHRs exist on the
-    /// server. A genuine partial prefix has no working predicate at all, so
-    /// it's applied as a scanning post-filter in `search_ehrs` instead,
-    /// bounded by a scan cap rather than the CDR's own `LIMIT` — see
-    /// `search_ehrs` for that loop, and `has_directory` below for the
-    /// simpler version of the same post-filter pattern.
+    /// The start of an EHR ID. A full ID is matched by equality, anything
+    /// shorter with `LIKE '<prefix>*'`.
     pub ehr_id_prefix: Option<String>,
     pub subject_id: Option<String>,
     pub subject_namespace: Option<String>,
@@ -1333,32 +1354,28 @@ pub struct EhrSearchResponse {
 }
 
 /// Escape a string value for safe interpolation into AQL single-quoted literals.
-/// Doubles any embedded single quotes (' -> '').
+/// AQL escapes with a backslash; EHRBase rejects a doubled quote ('').
 fn escape_aql_string(s: &str) -> String {
-    s.replace('\'', "''")
+    s.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
-/// Row cap shared by every `search_ehrs` search dimension: the single-shot
-/// `LIMIT` `build_ehr_search_aql` appends, and the number of matches the
-/// `ehr_id_prefix` scanning loop in `search_ehrs` collects before stopping.
+/// Escape `value` so an AQL `LIKE` pattern matches it literally. AQL's
+/// wildcards are `*` and `?`, not SQL's `%` and `_`. The result still needs
+/// `escape_aql_string`.
+fn escape_aql_like(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('*', "\\*")
+        .replace('?', "\\?")
+}
+
+/// Row cap of an EHR search.
 const EHR_SEARCH_DISPLAY_LIMIT: usize = 200;
 
 /// Build an AQL query string from the given search criteria, capped at 200
 /// rows. Returns an error if no criteria are provided (to prevent
 /// full-table scans).
 pub fn build_ehr_search_aql(criteria: &EhrSearchCriteria) -> Result<String, String> {
-    build_ehr_search_aql_paged(criteria, EHR_SEARCH_DISPLAY_LIMIT, 0)
-}
-
-/// Same as `build_ehr_search_aql`, but with an explicit `LIMIT`/`OFFSET`
-/// instead of always `LIMIT 200 OFFSET 0`. `search_ehrs` uses this directly
-/// to page through the CDR in chunks when scanning for a partial
-/// `ehr_id_prefix` match (see its doc comment on `EhrSearchCriteria`).
-fn build_ehr_search_aql_paged(
-    criteria: &EhrSearchCriteria,
-    limit: usize,
-    offset: usize,
-) -> Result<String, String> {
     // Determine if we need to include COMPOSITION in the FROM clause
     let has_compositions_filter = criteria.has_compositions == Some(true);
 
@@ -1374,7 +1391,8 @@ e/ehr_status/subject/external_ref/id/value AS subject_id, \
 e/ehr_status/subject/external_ref/namespace AS subject_namespace, \
 e/ehr_status/is_modifiable AS modifiable, \
 e/ehr_status/is_queryable AS queryable, \
-e/system_id/value AS system_id \
+e/system_id/value AS system_id, \
+e/ehr_status/subject/external_ref/id/scheme AS subject_scheme \
 FROM EHR e CONTAINS COMPOSITION c"
     } else {
         // Standard query without composition requirement
@@ -1386,7 +1404,8 @@ s/subject/external_ref/id/value AS subject_id, \
 s/subject/external_ref/namespace AS subject_namespace, \
 s/is_modifiable AS modifiable, \
 s/is_queryable AS queryable, \
-e/system_id/value AS system_id \
+e/system_id/value AS system_id, \
+s/subject/external_ref/id/scheme AS subject_scheme \
 FROM EHR e CONTAINS EHR_STATUS s"
     };
 
@@ -1400,31 +1419,31 @@ FROM EHR e CONTAINS EHR_STATUS s"
         "s"
     };
 
-    // A genuine partial ehr_id_prefix can't be a WHERE predicate at all —
-    // see the doc comment on `EhrSearchCriteria::ehr_id_prefix` — so it's
-    // applied as a scanning post-filter in `search_ehrs` instead. But when
-    // the whole value is a full, valid EHR ID, exact equality works fine
-    // (confirmed by `get_ehr_detail`'s composition lookup, which already
-    // relies on it), so use that instead of falling back to a scan.
     if let Some(ref prefix) = criteria.ehr_id_prefix {
-        if let Ok(id) = Uuid::parse_str(prefix.trim()) {
-            predicates.push(format!("e/ehr_id/value = '{}'", id));
-        }
+        predicates.push(match Uuid::parse_str(prefix.trim()) {
+            Ok(id) => format!("e/ehr_id/value = '{}'", id),
+            Err(_) => format!(
+                "e/ehr_id/value LIKE '{}*'",
+                escape_aql_string(&escape_aql_like(prefix.trim()))
+            ),
+        });
     }
 
     if let Some(ref subject_id) = criteria.subject_id {
         predicates.push(format!(
-            "{}/subject/external_ref/id/value LIKE '%{}%'",
+            "{}/subject/external_ref/id/value LIKE '*{}*'",
             status_prefix,
-            escape_aql_string(subject_id)
+            escape_aql_string(&escape_aql_like(subject_id))
         ));
     }
 
     if let Some(ref ns) = criteria.subject_namespace {
+        let subject_ref = format!("{}/subject/external_ref", status_prefix);
+        let ns = escape_aql_string(ns);
+        // The second branch finds subjects carrying the placeholder.
         predicates.push(format!(
-            "{}/subject/external_ref/namespace = '{}'",
-            status_prefix,
-            escape_aql_string(ns)
+            "({subject_ref}/namespace = '{ns}' OR ({subject_ref}/namespace = \
+             '{PLACEHOLDER_SUBJECT_NAMESPACE}' AND {subject_ref}/id/scheme = '{ns}'))"
         ));
     }
 
@@ -1467,42 +1486,27 @@ FROM EHR e CONTAINS EHR_STATUS s"
         );
     }
 
-    // Check if any criteria was provided (either predicates, has_compositions:true,
-    // or has_directory/ehr_id_prefix — neither of those ever adds a predicate since
-    // both are applied as post-filters in `search_ehrs`, but they're still real
-    // criteria the user asked for).
-    if predicates.is_empty()
-        && !has_compositions_filter
-        && criteria.has_directory.is_none()
-        && criteria.ehr_id_prefix.is_none()
-    {
+    // `has_compositions:true` and `has_directory` count as criteria although
+    // they add no predicate: one is in the FROM clause, the other is applied
+    // as a post-filter in `search_ehrs`.
+    if predicates.is_empty() && !has_compositions_filter && criteria.has_directory.is_none() {
         return Err("At least one search criterion must be provided".to_string());
     }
 
     // Build the final query
     if predicates.is_empty() {
         // Only has_compositions:true, no WHERE clause needed
-        Ok(format!("{} LIMIT {} OFFSET {}", base, limit, offset))
+        Ok(format!(
+            "{} LIMIT {} OFFSET 0",
+            base, EHR_SEARCH_DISPLAY_LIMIT
+        ))
     } else {
         let where_clause = predicates.join(" AND ");
         Ok(format!(
-            "{} WHERE {} LIMIT {} OFFSET {}",
-            base, where_clause, limit, offset
+            "{} WHERE {} LIMIT {} OFFSET 0",
+            base, where_clause, EHR_SEARCH_DISPLAY_LIMIT
         ))
     }
-}
-
-/// Filters `results` down to only the EHRs whose `ehr_id` starts with
-/// `prefix` (case-sensitive, matching the case-sensitive semantics an AQL
-/// `LIKE` predicate would have had). Used by `search_ehrs`'s scanning loop
-/// for a genuine *partial* `ehr_id_prefix` — see the doc comment on
-/// `EhrSearchCriteria::ehr_id_prefix` for why that case has no working
-/// WHERE predicate at all (unlike a full EHR ID, which does).
-fn filter_by_ehr_id_prefix(results: Vec<EhrSearchResult>, prefix: &str) -> Vec<EhrSearchResult> {
-    results
-        .into_iter()
-        .filter(|r| r.ehr_id.starts_with(prefix))
-        .collect()
 }
 
 /// Filters `results` down to only the EHRs whose DIRECTORY presence matches
@@ -1570,9 +1574,7 @@ async fn filter_by_directory_presence(
 }
 
 /// Parses AQL result rows (each a JSON array in the column order
-/// `build_ehr_search_aql`/`build_ehr_search_aql_paged` select) into
-/// `EhrSearchResult`s. Shared by `search_ehrs`'s single-query path and its
-/// `ehr_id_prefix` scanning loop below.
+/// `build_ehr_search_aql` selects) into `EhrSearchResult`s.
 fn parse_ehr_search_rows(rows: &[Value]) -> Vec<EhrSearchResult> {
     rows.iter()
         .filter_map(|row| {
@@ -1581,7 +1583,10 @@ fn parse_ehr_search_rows(rows: &[Value]) -> Vec<EhrSearchResult> {
                 ehr_id: arr.first()?.as_str()?.to_string(),
                 time_created: arr.get(1).and_then(|v| v.as_str()).map(String::from),
                 subject_id: arr.get(2).and_then(|v| v.as_str()).map(String::from),
-                subject_namespace: arr.get(3).and_then(|v| v.as_str()).map(String::from),
+                subject_namespace: resolve_subject_namespace(
+                    arr.get(3).and_then(|v| v.as_str()).map(String::from),
+                    arr.get(7).and_then(|v| v.as_str()).map(String::from),
+                ),
                 is_modifiable: arr.get(4).and_then(|v| v.as_bool()),
                 is_queryable: arr.get(5).and_then(|v| v.as_bool()),
                 system_id: arr.get(6).and_then(|v| v.as_str()).map(String::from),
@@ -1590,8 +1595,7 @@ fn parse_ehr_search_rows(rows: &[Value]) -> Vec<EhrSearchResult> {
         .collect()
 }
 
-/// Fires one AQL query against `url` and returns its `rows` array. Shared by
-/// `search_ehrs`'s single-query path and its `ehr_id_prefix` scanning loop.
+/// Fires one AQL query against `url` and returns its `rows` array.
 async fn fetch_aql_rows(
     app: &tauri::AppHandle,
     client: &reqwest::Client,
@@ -1625,87 +1629,6 @@ async fn fetch_aql_rows(
         .unwrap_or_default())
 }
 
-/// Page size used when scanning for a partial `ehr_id_prefix` match (see
-/// `search_ehrs`) — one request per chunk, same size as the single-shot
-/// `LIMIT 200` every other search dimension uses.
-const EHR_ID_SCAN_CHUNK: usize = 200;
-
-/// Upper bound on how many EHRs `search_ehrs` will scan through looking for
-/// partial `ehr_id_prefix` matches before giving up. A *full* EHR ID never
-/// needs this — it's matched exactly in one query regardless of how many
-/// EHRs exist on the server (see `build_ehr_search_aql_paged`) — but a
-/// genuine partial prefix has no working WHERE predicate on EHRBase, so the
-/// only option left is to page through the CDR's own default ordering and
-/// filter client-side. 2000 is a pragmatic tradeoff: enough to cover most
-/// real dev/test CDRs in a handful of requests, while still bounded so a
-/// search on a huge, mostly-non-matching CDR doesn't scan indefinitely.
-const EHR_ID_SCAN_CAP: usize = 2000;
-
-/// Pages through `fetch_page` (given an offset, returns that page's *raw*
-/// row count from the CDR alongside whatever matches the caller found
-/// within it — ehr_id prefix, has_directory, or both, already filtered)
-/// collecting matches until it has `EHR_SEARCH_DISPLAY_LIMIT` of them, the
-/// source runs out of rows (a *raw* page shorter than `chunk_size` means
-/// there's nothing left to fetch), or it has scanned `scan_cap` rows —
-/// whichever comes first. Returns the matches plus whether the scan stopped
-/// *without* exhausting the source — mirroring the other search dimensions'
-/// `limit_reached`, which likewise means "refine your search", not "this is
-/// exhaustive".
-///
-/// The raw row count and the filtered match count are deliberately kept
-/// separate: the stopping decision must be driven by how many *matches*
-/// were found (so a filter that's more selective than ehr_id prefix alone —
-/// namely `has_directory`, combined in by `search_ehrs` — doesn't cause an
-/// early, wrong stop) while "has the CDR run out of data" must be driven by
-/// the *raw* count regardless of how much filtering culled it. Collapsing
-/// the two was exactly the bug CodeRabbit caught in review: applying
-/// `has_directory` only after this whole scan finished meant a page of 200
-/// raw prefix matches with the wrong directory state looked like "done,
-/// limit reached" even though the very next page held the real match.
-///
-/// Kept generic over `fetch_page` — rather than calling `fetch_aql_rows`
-/// directly — specifically so this loop (the part that broke on a real
-/// EHRBase instance with ~1,500 EHRs: see `search_ehrs` and
-/// `EhrSearchCriteria::ehr_id_prefix`) can be unit tested against canned
-/// pages, without a live CDR or an HTTP mock.
-async fn scan_for_ehr_id_prefix<F, Fut>(
-    chunk_size: usize,
-    scan_cap: usize,
-    mut fetch_page: F,
-) -> Result<(Vec<EhrSearchResult>, bool), String>
-where
-    F: FnMut(usize) -> Fut,
-    Fut: std::future::Future<Output = Result<(usize, Vec<EhrSearchResult>), String>>,
-{
-    let mut matches: Vec<EhrSearchResult> = Vec::new();
-    let mut offset = 0usize;
-    let mut limit_reached = false;
-
-    loop {
-        let (raw_page_len, page_matches) = fetch_page(offset).await?;
-        matches.extend(page_matches);
-
-        offset += chunk_size;
-
-        if matches.len() >= EHR_SEARCH_DISPLAY_LIMIT {
-            matches.truncate(EHR_SEARCH_DISPLAY_LIMIT);
-            limit_reached = true;
-            break;
-        }
-        if raw_page_len < chunk_size {
-            // The source ran out of rows before the scan cap — we've now
-            // seen everything it has, so no further matches exist.
-            break;
-        }
-        if offset >= scan_cap {
-            limit_reached = true;
-            break;
-        }
-    }
-
-    Ok((matches, limit_reached))
-}
-
 #[tauri::command]
 pub async fn search_ehrs(
     app: tauri::AppHandle,
@@ -1718,91 +1641,26 @@ pub async fn search_ehrs(
     let base = api_root.as_str();
     let url = format!("{}/query/aql", base);
 
-    // A genuine *partial* ehr_id_prefix (i.e. not a full, valid EHR ID) has
-    // no working AQL predicate on EHRBase — see the doc comment on
-    // `EhrSearchCriteria::ehr_id_prefix` — so it can't just ride along in
-    // the single query every other criterion uses. Instead, page through
-    // the CDR (still applying whatever other predicates were given) and
-    // filter client-side, up to `EHR_ID_SCAN_CAP` rows.
-    let partial_ehr_id_prefix = criteria
-        .ehr_id_prefix
-        .as_deref()
-        .filter(|p| Uuid::parse_str(p.trim()).is_err());
+    let aql = build_ehr_search_aql(&criteria)?;
+    let rows = fetch_aql_rows(&app, &client, &url, &profile.auth_method, &aql).await?;
+    let results = parse_ehr_search_rows(&rows);
 
-    let (results, limit_reached) = if let Some(prefix) = partial_ehr_id_prefix {
-        let prefix = prefix.to_string();
-        // Applied *inside* the scan loop (per page), not once after it —
-        // see `scan_for_ehr_id_prefix`'s doc comment on why folding
-        // has_directory in here, rather than post-filtering the scan's
-        // final result afterward like the single-query branch below does,
-        // is required for correctness once a partial prefix is also
-        // scanning multiple pages.
-        let want_directory = criteria.has_directory;
-        scan_for_ehr_id_prefix(EHR_ID_SCAN_CHUNK, EHR_ID_SCAN_CAP, |offset| {
-            // Cloned per page (cheap — AppHandle/Client are Arc-backed, and
-            // AuthMethod is already cloned this way elsewhere, e.g.
-            // `filter_by_directory_presence` below) so the async block can
-            // own everything it needs without moving `app`/`client`/
-            // `profile` out from under the rest of `search_ehrs`, which
-            // still needs them after the scan completes.
-            let aql = build_ehr_search_aql_paged(&criteria, EHR_ID_SCAN_CHUNK, offset);
-            let app = app.clone();
-            let client = client.clone();
-            let url = url.clone();
-            let auth = profile.auth_method.clone();
-            let base = base.to_string();
-            let prefix = prefix.clone();
-            async move {
-                let rows = fetch_aql_rows(&app, &client, &url, &auth, &aql?).await?;
-                let raw_page_len = rows.len();
-                let page_matches = filter_by_ehr_id_prefix(parse_ehr_search_rows(&rows), &prefix);
-                let page_matches = match want_directory {
-                    Some(want) => {
-                        filter_by_directory_presence(
-                            &app,
-                            &client,
-                            &base,
-                            &auth,
-                            page_matches,
-                            want,
-                        )
-                        .await
-                    }
-                    None => page_matches,
-                };
-                Ok((raw_page_len, page_matches))
-            }
-        })
-        .await?
+    // Computed before the directory post-filter, so "showing first 200,
+    // refine your search" still holds after that filter narrows the count.
+    let limit_reached = results.len() >= EHR_SEARCH_DISPLAY_LIMIT;
+
+    let results = if let Some(want_directory) = criteria.has_directory {
+        filter_by_directory_presence(
+            &app,
+            &client,
+            base,
+            &profile.auth_method,
+            results,
+            want_directory,
+        )
+        .await
     } else {
-        let aql = build_ehr_search_aql(&criteria)?;
-        let rows = fetch_aql_rows(&app, &client, &url, &profile.auth_method, &aql).await?;
-        let results = parse_ehr_search_rows(&rows);
-
-        // `limit_reached` reflects the raw AQL result set (capped at 200
-        // rows by the query's own LIMIT) — computed before the directory
-        // post-filter so "showing first 200, refine your search" still
-        // means what it says even after that filter narrows the count
-        // further. Unlike the scanning branch above, there's only ever one
-        // page here, so applying has_directory after the fact (rather than
-        // inside some loop) can't cause it to miss anything.
-        let limit_reached = results.len() >= EHR_SEARCH_DISPLAY_LIMIT;
-
-        let results = if let Some(want_directory) = criteria.has_directory {
-            filter_by_directory_presence(
-                &app,
-                &client,
-                base,
-                &profile.auth_method,
-                results,
-                want_directory,
-            )
-            .await
-        } else {
-            results
-        };
-
-        (results, limit_reached)
+        results
     };
 
     let total = results.len();
@@ -1817,6 +1675,20 @@ pub async fn search_ehrs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inline_ehr_status_ignores_object_refs() {
+        let by_ref = serde_json::json!({
+            "ehr_status": { "_type": "OBJECT_REF", "type": "EHR_STATUS" }
+        });
+        assert!(inline_ehr_status(&by_ref).is_none());
+
+        let inline = serde_json::json!({ "ehr_status": { "is_modifiable": false } });
+        assert_eq!(
+            inline_ehr_status(&inline),
+            Some(&serde_json::json!({ "is_modifiable": false }))
+        );
+    }
 
     #[test]
     fn test_build_ehr_list_aql_defaults_to_time_created_desc() {
@@ -1964,18 +1836,11 @@ mod tests {
     }
 
     #[test]
-    fn test_ehr_id_prefix_alone_is_a_valid_criterion_but_not_an_aql_predicate() {
-        // ehr_id_prefix can't become a working AQL predicate — EHRBase
-        // silently returns zero rows for LIKE on this EHR-level path (see
-        // EhrSearchCriteria::ehr_id_prefix) — so it's applied as a
-        // post-filter in search_ehrs instead. It must still count as "a
-        // criterion was provided" so the query isn't rejected.
+    fn test_ehr_id_prefix_uses_like_with_an_aql_wildcard() {
         let mut c = empty_criteria();
-        c.ehr_id_prefix = Some("fde80e0e".to_string());
+        c.ehr_id_prefix = Some(" eec* ".to_string());
         let aql = build_ehr_search_aql(&c).unwrap();
-        assert!(!aql.contains("ehr_id/value LIKE"));
-        assert!(!aql.contains("WHERE"));
-        assert!(aql.contains("LIMIT 200"));
+        assert!(aql.contains(r"WHERE e/ehr_id/value LIKE 'eec\\**'"));
     }
 
     #[test]
@@ -1984,9 +1849,8 @@ mod tests {
         c.ehr_id_prefix = Some("fde80e0e".to_string());
         c.subject_namespace = Some("patnr".to_string());
         let aql = build_ehr_search_aql(&c).unwrap();
+        assert!(aql.contains("e/ehr_id/value LIKE 'fde80e0e*' AND "));
         assert!(aql.contains("s/subject/external_ref/namespace = 'patnr'"));
-        // ehr_id_prefix itself never appears as a predicate.
-        assert!(!aql.contains("ehr_id/value LIKE"));
     }
 
     #[test]
@@ -2023,27 +1887,6 @@ mod tests {
     }
 
     #[test]
-    fn test_build_ehr_search_aql_paged_uses_given_limit_and_offset() {
-        let mut c = empty_criteria();
-        c.subject_namespace = Some("patnr".to_string());
-        let aql = build_ehr_search_aql_paged(&c, 50, 400).unwrap();
-        assert!(aql.contains("LIMIT 50 OFFSET 400"));
-        assert!(!aql.contains("LIMIT 200"));
-    }
-
-    fn search_result(ehr_id: &str) -> EhrSearchResult {
-        EhrSearchResult {
-            ehr_id: ehr_id.to_string(),
-            time_created: None,
-            subject_id: None,
-            subject_namespace: None,
-            is_modifiable: None,
-            is_queryable: None,
-            system_id: None,
-        }
-    }
-
-    #[test]
     fn test_parse_ehr_search_rows() {
         let rows: Vec<Value> = serde_json::from_str(
             r#"[
@@ -2067,210 +1910,11 @@ mod tests {
     }
 
     #[test]
-    fn test_filter_by_ehr_id_prefix_keeps_matches_only() {
-        let results = vec![
-            search_result("eecf24e0-5ac9-4bfc-b958-475162940444"),
-            search_result("72916ac9-a81c-4bd4-8bee-b173e5ecce77"),
-            search_result("eec12345-0000-0000-0000-000000000000"),
-        ];
-        let filtered = filter_by_ehr_id_prefix(results, "eec");
-        assert_eq!(filtered.len(), 2);
-        assert!(filtered.iter().all(|r| r.ehr_id.starts_with("eec")));
-    }
-
-    #[test]
-    fn test_filter_by_ehr_id_prefix_is_case_sensitive() {
-        let results = vec![search_result("ABCDEF00-0000-0000-0000-000000000000")];
-        let filtered = filter_by_ehr_id_prefix(results, "abc");
-        assert!(filtered.is_empty());
-    }
-
-    // --- scan_for_ehr_id_prefix ---------------------------------------
-    //
-    // These are the regression tests for the actual bug reported against a
-    // real EHRBase instance: a match sitting beyond the first page was never
-    // found because the old implementation only ever looked at one 200-row
-    // fetch. Each test below drives `scan_for_ehr_id_prefix` against canned
-    // pages (no network, no CDR) so the scanning/stopping logic itself is
-    // covered directly, rather than only the AQL string it builds.
-
-    /// Builds a `fetch_page` closure over pre-canned pages, keyed by
-    /// `offset / chunk_size` (matching how `scan_for_ehr_id_prefix` calls
-    /// it), and counts how many pages were actually requested — so a test
-    /// can assert the scan stopped as early as it should have, not just
-    /// that it eventually returned the right rows. Applies `filter_by_ehr_id_prefix`
-    /// itself, mirroring what `search_ehrs`'s real closure does before
-    /// handing a page back to `scan_for_ehr_id_prefix` — the raw page
-    /// length returned alongside it is the *unfiltered* page size, exactly
-    /// as `search_ehrs` reports it.
-    fn paged_fetcher(
-        pages: Vec<Vec<EhrSearchResult>>,
-        chunk_size: usize,
-        prefix: &'static str,
-        call_count: std::rc::Rc<std::cell::RefCell<usize>>,
-    ) -> impl FnMut(usize) -> std::future::Ready<Result<(usize, Vec<EhrSearchResult>), String>>
-    {
-        move |offset: usize| {
-            *call_count.borrow_mut() += 1;
-            let page = pages.get(offset / chunk_size).cloned().unwrap_or_default();
-            let raw_len = page.len();
-            std::future::ready(Ok((raw_len, filter_by_ehr_id_prefix(page, prefix))))
-        }
-    }
-
-    #[tokio::test]
-    async fn test_scan_for_ehr_id_prefix_finds_match_on_a_later_page() {
-        // This is the exact shape of the original bug: the matching EHR
-        // isn't on the first page at all.
-        let pages = vec![
-            vec![search_result("00000000-0000-0000-0000-000000000000")],
-            vec![search_result("11111111-0000-0000-0000-000000000000")],
-            vec![search_result("eecf24e0-5ac9-4bfc-b958-475162940444")],
-        ];
-        let calls = std::rc::Rc::new(std::cell::RefCell::new(0));
-        let (matches, limit_reached) =
-            scan_for_ehr_id_prefix(1, 10, paged_fetcher(pages, 1, "eec", calls.clone()))
-                .await
-                .unwrap();
-
-        assert_eq!(matches.len(), 1);
-        assert_eq!(matches[0].ehr_id, "eecf24e0-5ac9-4bfc-b958-475162940444");
-        assert!(
-            !limit_reached,
-            "the source wasn't exhausted, so this should not claim a truncated result"
-        );
-        // 3 pages, then one more empty call that signals "nothing left"
-        // (a short/empty page — see the exhaustion test below for the
-        // precise semantics); either 3 or 4 calls is fine here, so just
-        // check it didn't scan needlessly far past the match.
-        assert!(*calls.borrow() <= 4);
-    }
-
-    #[tokio::test]
-    async fn test_scan_for_ehr_id_prefix_stops_once_display_limit_reached() {
-        // A single page with more than EHR_SEARCH_DISPLAY_LIMIT (200)
-        // matches should be truncated, and the scan should stop immediately
-        // rather than requesting further pages it doesn't need.
-        let big_page: Vec<EhrSearchResult> = (0..250)
-            .map(|i| search_result(&format!("eec{:05}-0000-0000-0000-000000000000", i)))
-            .collect();
-        let calls = std::rc::Rc::new(std::cell::RefCell::new(0));
-        let (matches, limit_reached) = scan_for_ehr_id_prefix(
-            EHR_ID_SCAN_CHUNK,
-            EHR_ID_SCAN_CAP,
-            paged_fetcher(vec![big_page], EHR_ID_SCAN_CHUNK, "eec", calls.clone()),
-        )
-        .await
-        .unwrap();
-
-        assert_eq!(matches.len(), EHR_SEARCH_DISPLAY_LIMIT);
-        assert!(limit_reached);
-        assert_eq!(*calls.borrow(), 1);
-    }
-
-    #[tokio::test]
-    async fn test_scan_for_ehr_id_prefix_stops_when_source_is_exhausted() {
-        // A page shorter than chunk_size signals "no more rows" — the scan
-        // should stop there rather than requesting another page, and since
-        // it genuinely saw everything, limit_reached should be false even
-        // though it found nothing.
-        let pages = vec![
-            vec![search_result("00000000-0000-0000-0000-000000000000"); 3],
-            vec![search_result("11111111-0000-0000-0000-000000000000")], // short page: 1 < chunk_size (3)
-        ];
-        let calls = std::rc::Rc::new(std::cell::RefCell::new(0));
-        let (matches, limit_reached) =
-            scan_for_ehr_id_prefix(3, 100, paged_fetcher(pages, 3, "zzz", calls.clone()))
-                .await
-                .unwrap();
-
-        assert!(matches.is_empty());
-        assert!(!limit_reached);
-        assert_eq!(*calls.borrow(), 2);
-    }
-
-    #[tokio::test]
-    async fn test_scan_for_ehr_id_prefix_stops_at_scan_cap() {
-        // Every page is full (chunk_size rows) and none match, so without a
-        // cap this would loop forever. It should give up once it has
-        // scanned `scan_cap` rows and report limit_reached, not "no
-        // matches, search exhausted".
-        let full_non_matching_page =
-            vec![search_result("00000000-0000-0000-0000-000000000000"); 10];
-        let calls = std::rc::Rc::new(std::cell::RefCell::new(0));
-        // Reuse the same page for every offset the fetcher is asked for by
-        // ignoring `pages` indexing — build a fetcher directly here instead
-        // of via `paged_fetcher`, since every page must be identical and
-        // "full" however many times it's requested.
-        let calls_for_closure = calls.clone();
-        let fetch_page = move |_offset: usize| {
-            *calls_for_closure.borrow_mut() += 1;
-            let raw_len = full_non_matching_page.len();
-            std::future::ready(Ok((
-                raw_len,
-                filter_by_ehr_id_prefix(full_non_matching_page.clone(), "zzz"),
-            )))
-        };
-
-        let (matches, limit_reached) = scan_for_ehr_id_prefix(10, 50, fetch_page).await.unwrap();
-
-        assert!(matches.is_empty());
-        assert!(limit_reached);
-        assert_eq!(*calls.borrow(), 5); // scan_cap / chunk_size
-    }
-
-    #[tokio::test]
-    async fn test_scan_for_ehr_id_prefix_propagates_fetch_errors() {
-        let result = scan_for_ehr_id_prefix(200, 2000, |_offset| {
-            std::future::ready(Err("boom".to_string()))
-        })
-        .await;
-
-        assert_eq!(result.unwrap_err(), "boom");
-    }
-
-    #[tokio::test]
-    async fn test_scan_for_ehr_id_prefix_does_not_stop_early_on_raw_matches_alone() {
-        // Regression test for the has_directory interaction CodeRabbit
-        // flagged in review: if the stopping decision were based on raw
-        // ehr_id-prefix matches (200 of them) rather than the fully
-        // filtered per-page match count, the scan would wrongly stop after
-        // page 1 and never see page 2's real match — exactly mirroring
-        // "200 EHRs whose ehr_id matches but have the wrong directory
-        // state, followed by the one EHR that actually qualifies".
-        let calls = std::rc::Rc::new(std::cell::RefCell::new(0));
-        let calls_for_closure = calls.clone();
-        let fetch_page = move |offset: usize| {
-            *calls_for_closure.borrow_mut() += 1;
-            // Page 1 (offset 0): 200 raw rows, but the caller's combined
-            // filter (ehr_id prefix AND has_directory) rejects all of them
-            // — simulating "matched the prefix, wrong directory state".
-            // Page 2 (offset 200): a single row that passes every filter.
-            let (raw_len, page_matches) = if offset == 0 {
-                (200, Vec::new())
-            } else {
-                (
-                    1,
-                    vec![search_result("eecf24e0-5ac9-4bfc-b958-475162940444")],
-                )
-            };
-            std::future::ready(Ok((raw_len, page_matches)))
-        };
-
-        let (matches, limit_reached) = scan_for_ehr_id_prefix(200, 2000, fetch_page).await.unwrap();
-
-        assert_eq!(matches.len(), 1);
-        assert_eq!(matches[0].ehr_id, "eecf24e0-5ac9-4bfc-b958-475162940444");
-        assert!(!limit_reached);
-        assert_eq!(*calls.borrow(), 2);
-    }
-
-    #[test]
     fn test_subject_id_contains() {
         let mut c = empty_criteria();
         c.subject_id = Some("6f4b5848".to_string());
         let aql = build_ehr_search_aql(&c).unwrap();
-        assert!(aql.contains("s/subject/external_ref/id/value LIKE '%6f4b5848%'"));
+        assert!(aql.contains("s/subject/external_ref/id/value LIKE '*6f4b5848*'"));
     }
 
     #[test]
@@ -2431,11 +2075,19 @@ mod tests {
     }
 
     #[test]
+    fn subject_id_wildcards_are_matched_literally() {
+        assert_eq!(
+            escape_aql_string(&escape_aql_like(r"a*b?c\d'e")),
+            r"a\\*b\\?c\\\\d\'e"
+        );
+    }
+
+    #[test]
     fn test_escape_single_quotes() {
         let mut c = empty_criteria();
         c.subject_id = Some("O'Brien".to_string());
         let aql = build_ehr_search_aql(&c).unwrap();
-        assert!(aql.contains("O''Brien"));
+        assert!(aql.contains(r"O\'Brien"));
         assert!(!aql.contains("O'B")); // unescaped single quote should not appear
     }
 
@@ -2565,11 +2217,31 @@ mod tests {
     fn test_ehr_status_with_subject_identity() {
         let mut req = empty_create_ehr_request();
         req.subject_id = Some("Testtest".to_string());
-        req.subject_namespace = Some("ch.ahv".to_string());
+        req.subject_namespace = Some("ch-ahv".to_string());
         let status = build_ehr_status_json(&req);
         let external_ref = &status["subject"]["external_ref"];
         assert_eq!(external_ref["id"]["value"], "Testtest");
-        assert_eq!(external_ref["id"]["scheme"], "ch.ahv");
+        assert_eq!(external_ref["id"]["scheme"], "ch-ahv");
+        assert_eq!(external_ref["namespace"], "ch-ahv");
+    }
+
+    #[test]
+    fn subject_namespace_the_cdr_would_refuse_stays_in_the_scheme() {
+        for ns in ["ch.ahv", "2.16.756.5.32", "a=b", "my ns", ""] {
+            let external_ref = &build_subject_json("1", ns)["external_ref"];
+            assert_eq!(external_ref["namespace"], "external", "{ns}");
+            assert_eq!(external_ref["id"]["scheme"], ns);
+        }
+    }
+
+    #[test]
+    fn subject_namespace_falls_back_to_scheme_only_for_placeholders() {
+        let resolve = |ns: &str, scheme: &str| {
+            resolve_subject_namespace(Some(ns.to_string()), Some(scheme.to_string()))
+        };
+        assert_eq!(resolve("external", "ch.ahv").as_deref(), Some("ch.ahv"));
+        assert_eq!(resolve("patients", "ch.ahv").as_deref(), Some("patients"));
+        assert_eq!(resolve_subject_namespace(None, Some("x".to_string())), None);
     }
 
     // --- EHR_STATUS version fetch / at-time (OEH-47) ---

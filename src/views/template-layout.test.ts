@@ -5,9 +5,9 @@ import copyButtonSfc from "../components/CopyButton.vue?raw";
 import templateBrowserSfc from "./TemplateBrowser.vue?raw";
 
 // Regression guard for OEH-96: after OEH-95 removed the 300px cap on .aql-path, the
-// copy button (and its hidden tooltip) moved to the row's right edge and made the
-// Templates detail panel scroll sideways; the search/download buttons' centered
-// [data-tooltip] chips at the panel's right edge overflow the same way. This renders the *real* stylesheets of
+// copy button moved to the row's right edge and made the Templates detail panel scroll
+// sideways (its in-flow tooltip chip overflowed; tooltips are now a fixed-position
+// AppTooltip, ADR-0040, so this guards the remaining layout). This renders the *real* stylesheets of
 // TemplateBrowser.vue / CopyButton.vue in Chromium and asserts the panel has no
 // horizontal overflow however long the paths are.
 // Needs Chromium (CI installs it before `npm run test`); skipped locally if absent.
@@ -28,9 +28,9 @@ const longPath = `/context/other_context[at0001]/items[openEHR-EHR-CLUSTER.${"ca
 const row = (depth: number): string => `
   <div class="wt-node"><div class="wt-node-header" style="padding-left:${depth * 20}px">
     <span class="toggle"><svg width="12" height="12" viewBox="0 0 16 16"></svg></span><span class="wt-name">Case identification</span>
-    <span class="badge rm-type">CLUSTER</span><span class="aql-path">${longPath}</span>
+    <span class="rm-type">CLUSTER</span><span class="aql-path">${longPath}</span>
     <span class="copy-icon-wrap"><button class="copy-icon-btn">c</button>
-    <span class="copy-tooltip">Copy AQL path</span></span>
+    </span>
   </div></div>`;
 const page = `<style>*{box-sizing:border-box}html,body{margin:0;height:100%}${css}</style>
   <div style="height:600px"><div class="template-browser"><div class="panel-left"></div>

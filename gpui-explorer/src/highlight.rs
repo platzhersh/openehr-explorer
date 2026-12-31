@@ -273,7 +273,7 @@ pub fn markup_line(line: &str, st: &mut MarkupState) -> Runs {
 }
 
 /// Split markup into (is_tag, text) parts; text parts are trimmed and blank ones dropped.
-fn split_markup(body: &str) -> Vec<(bool, String)> {
+pub(crate) fn split_markup(body: &str) -> Vec<(bool, String)> {
     let mut parts: Vec<(bool, String)> = Vec::new();
     let mut cur = String::new();
     let mut in_tag = false;

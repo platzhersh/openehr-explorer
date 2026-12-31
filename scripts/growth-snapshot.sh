@@ -7,7 +7,10 @@ set -euo pipefail
 REPO="${REPO:-platzhersh/openehr-explorer}"
 
 stars=$(gh api "repos/${REPO}" --jq '.stargazers_count')
-downloads=$(gh api "repos/${REPO}/releases" --paginate --jq '.[].assets[].download_count' \
+# Installer assets only: latest.json (update checks) and .sig/.zsync/.app.tar.gz
+# (updater files) are not user downloads. Keep in sync with downloads-snapshot.yml.
+downloads=$(gh api "repos/${REPO}/releases" --paginate \
+  --jq '.[].assets[] | select(.name | test("(\\.(dmg|msi|deb|AppImage|zip)|-setup\\.exe)$")) | .download_count' \
   | awk '{s+=$1} END {print s+0}')
 
 printf '### %s\n- Stars: %s · Downloads: %s\n' "$(date -u +%Y-%m)" "$stars" "$downloads"

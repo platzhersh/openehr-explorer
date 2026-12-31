@@ -10,7 +10,7 @@ import { APP_INTRO_TOUR_ID } from "../lib/tours";
 // FeatureTourOverlay reads everything from the `tour` Pinia store and finds
 // its step targets with `document.querySelector`, so the story supplies a
 // stand-in app chrome carrying the same `data-tour` attributes the real
-// App.vue does (the app-intro tour's five steps), plus a button that starts
+// App.vue does (the app-intro tour's six steps), plus a button that starts
 // the tour — the button is the "opener" that focus returns to afterwards.
 const meta: Meta<typeof FeatureTourOverlay> = {
   title: "Components/FeatureTourOverlay",
@@ -48,6 +48,7 @@ export const AppIntro: Story = {
       <div class="story-chrome" style="display:flex;flex-direction:column;min-height:100vh;color:var(--color-text)">
         <component :is="'style'">.story-chrome a { color: var(--color-primary); }</component>
         <header style="display:flex;gap:16px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--color-border)">
+          <button data-tour="command-palette" type="button" class="btn btn-sm">Quick actions</button>
           <select data-tour="server-select" aria-label="Server"><option>Local EHRBase</option></select>
           <nav data-tour="nav-tabs" style="display:flex;gap:12px">
             <a href="#dashboard">Dashboard</a><a href="#ehrs">EHRs</a><a href="#templates">Templates</a><a href="#aql">AQL</a>

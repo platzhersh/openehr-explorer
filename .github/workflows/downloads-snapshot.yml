@@ -1,8 +1,17 @@
 name: Snapshot download totals
 
-# Runs daily: sums assets[].download_count across every GitHub Release and
-# appends {date, total} to docs/downloads-history.json — committed to the
-# dedicated `data` branch, never to `main`.
+# Runs daily: sums assets[].download_count of the *installer* assets across
+# every GitHub Release and appends {date, total, installers} to
+# docs/downloads-history.json — committed to the dedicated `data` branch,
+# never to `main`.
+#
+# Only real installers count (.dmg, .msi, -setup.exe, .deb, .AppImage and the
+# portable .zip). Updater plumbing is excluded: latest.json is fetched on every
+# in-app update check, and .sig/.zsync/.app.tar.gz are updater side files.
+# `total` keeps the old all-assets sum for continuity; the sparkline and badge
+# use `installers`. The same number is written to docs/downloads-badge.json, a
+# shields.io endpoint badge (shields' own /github/downloads can't filter by
+# asset), which the website and README use instead of the stock badge.
 #
 # GitHub's download_count is a live cumulative number with no history API
 # (see OEH-25), so this is the only way to build a downloads-over-time
@@ -54,7 +63,10 @@ jobs:
           # still prints 0 via awk's uninitialized `s`.
           TOTAL=$(gh api "repos/${REPO}/releases" --paginate --jq '.[].assets[].download_count' \
             | awk '{s+=$1} END {print s+0}')
-          echo "Total downloads across all releases: ${TOTAL}"
+          INSTALLERS=$(gh api "repos/${REPO}/releases" --paginate \
+            --jq '.[].assets[] | select(.name | test("(\\.(dmg|msi|deb|AppImage|zip)|-setup\\.exe)$")) | .download_count' \
+            | awk '{s+=$1} END {print s+0}')
+          echo "All-asset downloads: ${TOTAL}; installer downloads: ${INSTALLERS}"
 
           # Work in a throwaway clone of just the `data` branch — it holds
           # nothing but this one JSON file, so there's no reason to touch
@@ -79,19 +91,25 @@ jobs:
           # Upsert today's entry (re-running the same day, e.g. via
           # workflow_dispatch, overwrites rather than duplicates) and keep
           # the array sorted by date.
-          jq --arg date "$TODAY" --argjson total "$TOTAL" \
-            '(map(select(.date != $date))) + [{date: $date, total: $total}] | sort_by(.date)' \
+          jq --arg date "$TODAY" --argjson total "$TOTAL" --argjson installers "$INSTALLERS" \
+            '(map(select(.date != $date))) + [{date: $date, total: $total, installers: $installers}] | sort_by(.date)' \
             "$HISTORY_PATH" > "${HISTORY_PATH}.tmp"
           mv "${HISTORY_PATH}.tmp" "$HISTORY_PATH"
 
+          # shields.io endpoint badge (https://shields.io/badges/endpoint-badge)
+          MESSAGE=$(awk -v n="$INSTALLERS" 'BEGIN { if (n >= 1000) { s = sprintf("%.1fk", n/1000); sub(/\.0k$/, "k", s); print s } else print n }')
+          jq -n --arg message "$MESSAGE" \
+            '{schemaVersion: 1, label: "downloads", message: $message, color: "brightgreen"}' \
+            > docs/downloads-badge.json
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$HISTORY_PATH"
+          git add "$HISTORY_PATH" docs/downloads-badge.json
 
           if git diff --cached --quiet; then
             echo "No change for ${TODAY} — skipping commit."
             exit 0
           fi
 
-          git commit -q -m "chore(downloads): record snapshot for ${TODAY} (${TOTAL} total)"
+          git commit -q -m "chore(downloads): record snapshot for ${TODAY} (${INSTALLERS} installers)"
           git push -q origin HEAD:data

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { storeToRefs } from "pinia";
 import {
   useInspectorStore,
   extractPath,
@@ -8,7 +9,7 @@ import {
   entryStatusLabel,
   methodClass,
 } from "../stores/inspector";
-import type { RequestLogEntry } from "../stores/inspector";
+import type { DrawerState, RequestLogEntry } from "../stores/inspector";
 import { useAnalytics } from "../composables/useAnalytics";
 import { useTourStore } from "../stores/tour";
 import JsonTreeNode from "./JsonTreeNode.vue";
@@ -25,8 +26,7 @@ import DrawerStateIcon from "./DrawerStateIcon.vue";
 import CopyButton from "./CopyButton.vue";
 import { useModifierHeld } from "../composables/useModifierHeld";
 import { isMacPlatform } from "../lib/navShortcuts";
-
-type DrawerState = "collapsed" | "half" | "expanded";
+import ReadableTime from "./ReadableTime.vue";
 
 const DRAWER_STATES: { state: DrawerState; label: string }[] = [
   { state: "collapsed", label: "Collapse" },
@@ -42,9 +42,8 @@ const { held: modifierHeld } = useModifierHeld(isMac);
 const analytics = useAnalytics();
 const tourStore = useTourStore();
 
-const drawerState = ref<DrawerState>(
-  (localStorage.getItem("inspector-drawer-state") as DrawerState) || "collapsed",
-);
+// Shared with the command palette, which can toggle the drawer and ask to clear it.
+const { drawerState, clearRequested } = storeToRefs(store);
 const detailTab = ref<"request" | "response">("response");
 const bodyViewTab = ref(localStorage.getItem("inspector-body-tab") || "tree");
 const treeSearch = ref("");
@@ -90,10 +89,15 @@ onUnmounted(() => {
 });
 
 function toggleDrawer() {
-  if (drawerState.value === "collapsed") drawerState.value = "half";
-  else if (drawerState.value === "half") drawerState.value = "expanded";
-  else drawerState.value = "collapsed";
+  store.cycleDrawer();
 }
+
+// "Clear Request Inspector history" from the command palette: same confirmation as the Clear button.
+watch(clearRequested, (requested) => {
+  if (!requested) return;
+  clearRequested.value = false;
+  showClearConfirm.value = true;
+});
 
 function setDrawerState(state: DrawerState) {
   drawerState.value = state;
@@ -278,7 +282,8 @@ function doClear() {
         <button
           type="button"
           class="tour-trigger-btn"
-          title="Take a tour of the Request Inspector"
+          aria-label="Take a tour of the Request Inspector"
+          data-tooltip="Take a tour of the Request Inspector"
           @click="replayTour"
         >
           <CompassIcon />
@@ -287,6 +292,9 @@ function doClear() {
           v-if="store.entries.length > 0"
           type="button"
           class="btn btn-sm clear-btn"
+          data-tooltip="Clear request history"
+          data-tooltip-desc="Remove all logged requests from the inspector (asks first)"
+          data-tooltip-placement="top"
           @click="confirmClear"
         >
           <TrashIcon />
@@ -315,7 +323,8 @@ function doClear() {
             type="button"
             class="state-btn"
             :class="{ active: drawerState === option.state }"
-            :title="option.label"
+            :aria-label="option.label"
+            :data-tooltip="option.label"
             :aria-pressed="drawerState === option.state"
             @click="setDrawerState(option.state)"
           >
@@ -347,12 +356,12 @@ function doClear() {
             <span :class="['method-badge', methodClass(entry.method)]">
               {{ entry.method }}
             </span>
-            <span class="entry-path" :title="entry.url">
+            <span class="entry-path" :data-tooltip="entry.url">
               {{ extractPath(entry.url) }}
             </span>
             <span
               :class="['entry-status', entryStatusClass(entry)]"
-              :title="entry.error ?? entryStatusLabel(entry)"
+              :data-tooltip="entry.error ?? entryStatusLabel(entry)"
             >
               {{ entryStatusLabel(entry) }}
             </span>
@@ -402,7 +411,9 @@ function doClear() {
                     selected.state === "pending" ? "In progress…" : `${selected.duration_ms}ms`
                   }}</span>
                   <span class="summary-label">Time</span>
-                  <span class="summary-value">{{ formatTimestamp(selected.timestamp_ms) }}</span>
+                  <span class="summary-value"
+                    ><ReadableTime :value="formatTimestamp(selected.timestamp_ms)" seconds
+                  /></span>
                 </div>
               </div>
 
@@ -838,8 +849,7 @@ function doClear() {
 }
 
 .log-entry.selected {
-  background: var(--color-bg-tertiary);
-  border-left: 2px solid var(--color-primary);
+  background: var(--color-surface-selected);
 }
 
 .method-badge {
@@ -977,10 +987,8 @@ function doClear() {
 .section-header {
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
   color: var(--color-text-muted);
   margin-bottom: 6px;
-  letter-spacing: 0.5px;
 }
 
 .header-count {

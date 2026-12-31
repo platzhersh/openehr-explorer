@@ -5,6 +5,7 @@
 // custom URLs always work and saving is never blocked — if the registry list
 // is empty (offline + no bundled data) this is just a text input.
 import { computed, nextTick, onUnmounted, ref, useId, watch } from "vue";
+import PlugIcon from "./PlugIcon.vue";
 import { invoke } from "@tauri-apps/api/core";
 import { useTxServers } from "../composables/useTxServers";
 import { useAnalytics } from "../composables/useAnalytics";
@@ -177,6 +178,7 @@ async function testServer() {
         :disabled="!targetUrl || testing"
         @click="testServer"
       >
+        <PlugIcon />
         {{ testing ? "Testing…" : "Test" }}
       </button>
     </div>
@@ -201,7 +203,7 @@ async function testServer() {
             <span class="tx-option-main">
               <span class="tx-option-name">{{ row.server.name }}</span>
               <span class="tx-option-meta">
-                <span class="badge">{{ row.server.fhir_version }}</span>
+                <span class="tx-option-version">{{ row.server.fhir_version }}</span>
                 <span v-if="row.server.requires_auth" class="badge badge-auth">Auth required</span>
               </span>
             </span>
@@ -282,6 +284,10 @@ async function testServer() {
   display: flex;
   gap: 4px;
   flex-shrink: 0;
+}
+.tx-option-version {
+  font-size: 11px;
+  color: var(--color-text-secondary);
 }
 .tx-option-sub {
   display: block;

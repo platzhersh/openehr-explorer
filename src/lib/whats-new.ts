@@ -27,6 +27,130 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    version: "0.16.1",
+    date: "2026-12-27",
+    highlights: [
+      {
+        title: "More EHR details",
+        description:
+          "Modifiable and Queryable show their values on EHRBase, and the EHR Detail tab lists the status's other details.",
+        tourId: "ehrs",
+        routePath: "/ehrs",
+      },
+      {
+        title: "EHR search",
+        description:
+          "Searching by subject ID works on EHRBase, and values with an apostrophe no longer break the search.",
+      },
+      {
+        title: "Search the EHR JSON",
+        description: "Press Ctrl/Cmd+F on an EHR's JSON tab to find a key or value.",
+      },
+      {
+        title: "Easier template selection",
+        description: "Click anywhere on a template in the list to select it.",
+      },
+    ],
+  },
+  {
+    version: "0.16.0",
+    date: "2026-12-27",
+    highlights: [
+      {
+        title: "Composition form fixes",
+        description:
+          "Invalid forms are no longer saved as empty compositions, the Time field is saved, updates work on EHRBase again and drafts come back with their values.",
+      },
+      {
+        title: "Guides",
+        description:
+          "Open the website guides from the sidebar or with Ctrl/Cmd+Shift+G, starting with a beginner's guide.",
+      },
+      {
+        title: "First steps",
+        description:
+          "Empty views now offer the next step, from adding a server to creating your first composition.",
+      },
+      {
+        title: "Cleaner screens",
+        description:
+          "Readable timestamps, composition names in the directory, fewer badges and explanations moved into tooltips. Views also fit small windows.",
+      },
+    ],
+  },
+  {
+    version: "0.15.1",
+    date: "2026-12-19",
+    highlights: [
+      {
+        title: "Keyboard navigation",
+        description:
+          "A clear focus ring, a skip-to-content link and arrow-key navigation in trees and lists let you work without a mouse. Dialogs keep focus inside them.",
+      },
+      {
+        title: "Shortcuts list",
+        description:
+          "Press ? at any time to see every keyboard shortcut, or open the list from the command palette.",
+      },
+      {
+        title: "Consistent tooltips",
+        description:
+          "Tooltips now look and behave the same everywhere: they appear after a short delay, stay inside the window and show the shortcut where there is one.",
+      },
+    ],
+  },
+  {
+    version: "0.15.0",
+    date: "2026-12-14",
+    highlights: [
+      {
+        title: "Command palette",
+        description:
+          "Press Ctrl/Cmd+K to jump to any view or action from the keyboard. Commands adapt to the view you are in, such as the AQL Runner or the Composition Viewer.",
+        tourId: "app-intro",
+        routePath: "/dashboard",
+      },
+      {
+        title: "Collapsible sidebar",
+        description:
+          "Collapse the sidebar to an icon-only rail when you want more room for the main view.",
+      },
+      {
+        title: "Colored server badges",
+        description:
+          "Server types now show in vendor colors, so you can tell your CDRs apart at a glance.",
+      },
+      {
+        title: "Choose whether to see tours",
+        description:
+          "The app now asks once whether you want product tours, and the app tour covers the new quick actions.",
+      },
+    ],
+  },
+  {
+    version: "0.14.2",
+    date: "2026-12-12",
+    highlights: [
+      {
+        title: "Parent and child codes",
+        description:
+          "The concept description modal now lists a code's parent and child codes, so you can see where it sits in the terminology.",
+        tourId: "terminology",
+        routePath: "/terminology",
+      },
+      {
+        title: "More terminology lookups succeed",
+        description:
+          "UCUM units, openEHR code sets and LOINC (LNC) tags now map to the right FHIR code system.",
+      },
+      {
+        title: "Linux polish",
+        description:
+          "Dropdown menus match the app's styling, and the updater no longer offers an in-app install on systems without dpkg.",
+      },
+    ],
+  },
+  {
     version: "0.14.1",
     date: "2026-12-11",
     highlights: [

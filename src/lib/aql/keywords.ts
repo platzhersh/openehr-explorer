@@ -68,7 +68,7 @@ export const AQL_KEYWORDS: AqlKeywordItem[] = [
   {
     label: "LIKE",
     insertText: "LIKE ",
-    documentation: "LIKE — pattern matching with wildcards (% and _)",
+    documentation: "LIKE — pattern matching with wildcards (* and ?)",
   },
   {
     label: "MATCHES",

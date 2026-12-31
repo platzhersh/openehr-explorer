@@ -220,6 +220,117 @@ pub fn chips(c: &Criteria) -> Vec<String> {
     out
 }
 
+/// `c` without the criterion behind the `idx`-th chip (same order as [`chips`]); removing a chip re-runs the search with the rest.
+pub fn without_chip(c: &Criteria, idx: usize) -> Criteria {
+    let mut out = c.clone();
+    let present = [
+        c.ehr_id_prefix.is_some(),
+        c.subject_id.is_some(),
+        c.subject_namespace.is_some(),
+        c.system_id.is_some(),
+        c.modifiable.is_some(),
+        c.has_compositions.is_some(),
+        c.has_directory.is_some(),
+        c.created_on.is_some(),
+        c.created_before.is_some(),
+        c.created_after.is_some(),
+    ];
+    let Some(slot) = present.iter().enumerate().filter(|(_, p)| **p).nth(idx).map(|(i, _)| i) else { return out };
+    match slot {
+        0 => out.ehr_id_prefix = None,
+        1 => out.subject_id = None,
+        2 => out.subject_namespace = None,
+        3 => out.system_id = None,
+        4 => out.modifiable = None,
+        5 => out.has_compositions = None,
+        6 => out.has_directory = None,
+        7 => out.created_on = None,
+        8 => out.created_before = None,
+        _ => out.created_after = None,
+    }
+    out
+}
+
+/// A yes/no/any choice of the Filters form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tri {
+    Any,
+    Yes,
+    No,
+}
+
+impl Tri {
+    pub fn label(self) -> &'static str {
+        match self {
+            Tri::Any => "Any",
+            Tri::Yes => "Yes",
+            Tri::No => "No",
+        }
+    }
+
+    /// Next value when clicked; `allow_no = false` (has compositions: "No" can't be expressed in AQL) toggles Any/Yes only.
+    pub fn next(self, allow_no: bool) -> Tri {
+        match (self, allow_no) {
+            (Tri::Any, _) => Tri::Yes,
+            (Tri::Yes, true) => Tri::No,
+            (Tri::Yes, false) | (Tri::No, _) => Tri::Any,
+        }
+    }
+
+    pub fn from_opt(v: Option<bool>) -> Tri {
+        match v {
+            Some(true) => Tri::Yes,
+            Some(false) => Tri::No,
+            None => Tri::Any,
+        }
+    }
+
+    pub fn to_opt(self) -> Option<bool> {
+        match self {
+            Tri::Any => None,
+            Tri::Yes => Some(true),
+            Tri::No => Some(false),
+        }
+    }
+}
+
+/// The Filters form's fields as `Criteria` (`EhrFilterModal.vue: buildCriteria`/`handleApply`). Text fields are trimmed; an
+/// empty form is an error, like in the Tauri modal. `texts` = [EHR id prefix, subject id, subject namespace, system id].
+pub fn criteria_from_form(texts: [&str; 4], modifiable: Tri, has_compositions: Tri, has_directory: Tri) -> Result<Criteria, String> {
+    let t = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+    let c = Criteria {
+        ehr_id_prefix: t(texts[0]),
+        subject_id: t(texts[1]),
+        subject_namespace: t(texts[2]),
+        system_id: t(texts[3]),
+        modifiable: modifiable.to_opt(),
+        has_compositions: (has_compositions == Tri::Yes).then_some(true),
+        has_directory: has_directory.to_opt(),
+        ..Criteria::default()
+    };
+    if is_empty(&c) {
+        return Err("Add at least one filter, or close this dialog to browse without filters.".to_string());
+    }
+    Ok(c)
+}
+
+/// Whether no criterion is set.
+pub fn is_empty(c: &Criteria) -> bool {
+    *c == Criteria::default()
+}
+
+/// Search-box history: newest first, no duplicates, at most [`HISTORY_LIMIT`] entries (as in the Tauri EHR Browser).
+pub const HISTORY_LIMIT: usize = 10;
+
+pub fn push_history(history: &mut Vec<String>, raw: &str) {
+    let raw = raw.trim();
+    if raw.is_empty() || history.iter().any(|h| h == raw) {
+        return;
+    }
+    history.insert(0, raw.to_string());
+    history.truncate(HISTORY_LIMIT);
+}
+
 // ---------------------------------------------------------------------------
 // Search AQL (ehr.rs: build_ehr_search_aql_paged)
 // ---------------------------------------------------------------------------
@@ -354,6 +465,45 @@ mod tests {
     fn chips_use_the_tauri_wording() {
         let c = parse("ab subject:P modifiable:false hasDirectory:true");
         assert_eq!(chips(&c), vec!["ID starts with \"ab\"", "Subject contains \"P\"", "Modifiable: No", "Has directory entries: Yes"]);
+    }
+
+    #[test]
+    fn removing_a_chip_drops_exactly_that_criterion() {
+        let c = parse("ab subject:P modifiable:false hasDirectory:true");
+        let c2 = without_chip(&c, 1);
+        assert_eq!(chips(&c2), vec!["ID starts with \"ab\"", "Modifiable: No", "Has directory entries: Yes"]);
+        assert_eq!(chips(&without_chip(&c, 3)), vec!["ID starts with \"ab\"", "Subject contains \"P\"", "Modifiable: No"]);
+        assert_eq!(without_chip(&c, 9), c, "an out-of-range chip changes nothing");
+        assert!(is_empty(&without_chip(&parse("ab"), 0)));
+    }
+
+    #[test]
+    fn history_is_newest_first_unique_and_capped() {
+        let mut h = Vec::new();
+        for q in ["a", "b", "a", "  ", "c"] {
+            push_history(&mut h, q);
+        }
+        assert_eq!(h, vec!["c", "b", "a"]);
+        for i in 0..20 {
+            push_history(&mut h, &format!("q{i}"));
+        }
+        assert_eq!(h.len(), HISTORY_LIMIT);
+        assert_eq!(h[0], "q19");
+    }
+
+    #[test]
+    fn filter_form_builds_criteria_like_the_tauri_modal() {
+        let c = criteria_from_form([" ab ", "", " nhs ", ""], Tri::No, Tri::Yes, Tri::Any).unwrap();
+        assert_eq!((c.ehr_id_prefix.as_deref(), c.subject_namespace.as_deref(), c.modifiable, c.has_compositions, c.has_directory), (Some("ab"), Some("nhs"), Some(false), Some(true), None));
+        assert!(criteria_from_form(["", " ", "", ""], Tri::Any, Tri::Any, Tri::Any).unwrap_err().starts_with("Add at least one filter"));
+        assert_eq!(criteria_from_form(["", "", "", ""], Tri::Any, Tri::No, Tri::Yes).unwrap().has_compositions, None, "has-compositions 'No' is never sent");
+    }
+
+    #[test]
+    fn tri_state_cycles() {
+        assert_eq!(Tri::Any.next(true).next(true).next(true), Tri::Any);
+        assert_eq!(Tri::Any.next(false).next(false), Tri::Any);
+        assert_eq!(Tri::from_opt(Some(false)).to_opt(), Some(false));
     }
 
     #[test]

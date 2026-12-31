@@ -15,19 +15,30 @@ import {
   updateCheckResult,
   upgradedFromVersion,
 } from "./lib/analyticsProps";
-import { pathForShortcutKey } from "./lib/navShortcuts";
+import { useSidebarCollapsed } from "./composables/useSidebarCollapsed";
+import { recordRecent } from "./composables/useRecentItems";
+import { recentItemForRoute } from "./lib/commandPalette";
+import { isMacPlatform, pathForShortcutKey } from "./lib/navShortcuts";
 import AppSidebar from "./components/AppSidebar.vue";
 import ServerSwitcher from "./components/ServerSwitcher.vue";
 import RequestInspector from "./components/RequestInspector.vue";
 import UpdateNotification from "./components/UpdateNotification.vue";
 import AnalyticsConsentDialog from "./components/AnalyticsConsentDialog.vue";
+import CommandPaletteButton from "./components/CommandPaletteButton.vue";
+import CommandPalette from "./components/CommandPalette.vue";
+import { newCompositionRequest } from "./composables/useNewComposition";
 import DeepLinkDialog from "./components/DeepLinkDialog.vue";
 import HeardAboutDialog from "./components/HeardAboutDialog.vue";
+import ToursPreferenceDialog from "./components/ToursPreferenceDialog.vue";
 import { heardAboutProps } from "./lib/attribution";
 import { useDeepLinkStore } from "./stores/deepLink";
 import { getCurrent, onOpenUrl } from "@tauri-apps/plugin-deep-link";
+import AppTooltip from "./components/AppTooltip.vue";
 import FeatureTourOverlay from "./components/FeatureTourOverlay.vue";
 import WhatsNewModal from "./components/WhatsNewModal.vue";
+import KeyboardShortcutsDialog from "./components/KeyboardShortcutsDialog.vue";
+import { useShortcutsDialog } from "./composables/useShortcutsDialog";
+import { isEditableTarget } from "./lib/shortcuts";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { reportFailure } from "./lib/failureReport";
 
@@ -36,6 +47,26 @@ import { reportFailure } from "./lib/failureReport";
 // and the dialog never appears again.
 const showAnalyticsConsent = ref(false);
 const showHeardAbout = ref(false);
+// Sidebar collapsed to an icon rail (Ctrl/Cmd+B, palette, or the footer toggle).
+const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
+// Delegated tooltip listeners now live in AppTooltip (ADR-0040).
+/** Skip link target: focus the main pane (an href="#…" would fight the router). */
+function focusMain() {
+  document.getElementById("main-content")?.focus();
+}
+// Ctrl/Cmd+K quick-actions palette.
+const showPalette = ref(false);
+
+function openPalette(source: "shortcut" | "sidebar") {
+  showPalette.value = true;
+  // Which entry point only — never anything typed into the palette.
+  void analytics.track("command_palette_opened", { source });
+}
+
+// A view asked for a new composition: the palette opens on its template picker.
+watch(newCompositionRequest, (request) => {
+  if (request) showPalette.value = true;
+});
 
 // App version, fetched once on launch — feeds both the What's New gate and
 // the modal's "dismiss up to this version" call.
@@ -49,6 +80,13 @@ const settingsStore = useSettingsStore();
 const updateStore = useUpdateStore();
 const tourStore = useTourStore();
 const whatsNewStore = useWhatsNewStore();
+
+// Remember the EHRs and templates opened on each server so the command palette can offer them again.
+router.afterEach((to) => {
+  const serverId = serverStore.activeServerId;
+  const item = recentItemForRoute(to.name, to.params);
+  if (serverId && item) recordRecent(serverId, item);
+});
 const analytics = useAnalytics();
 
 // Unlisten handle for the native "Check for Updates…" menu item (see
@@ -59,23 +97,64 @@ let unlistenMenuCheckForUpdates: UnlistenFn | null = null;
 let unlistenDeepLinks: UnlistenFn | null = null;
 const deepLinkStore = useDeepLinkStore();
 
+// Ctrl/Cmd + K (command palette) and Ctrl/Cmd + B (sidebar) — no Shift/Alt.
+// Returns true when the key was one of them.
+function handlePlainShortcut(e: KeyboardEvent): boolean {
+  if (e.shiftKey || e.altKey) return false;
+  const key = e.key.toLowerCase();
+  if (key === "k") {
+    if (showPalette.value) showPalette.value = false;
+    else openPalette("shortcut");
+  } else if (key === "b") {
+    // Command on macOS, Control elsewhere — Control+B is caret-left in macOS text fields.
+    if (e.ctrlKey && isMacPlatform()) return false;
+    toggleSidebar();
+  } else {
+    return false;
+  }
+  e.preventDefault();
+  return true;
+}
+
+const shortcutsDialog = useShortcutsDialog();
+
+// `?` opens the shortcuts list, unless it is just a character being typed or
+// another modal is already on screen.
+function handleHelpKey(e: KeyboardEvent): boolean {
+  if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (isEditableTarget(e.target as Element | null)) return false;
+  if (document.querySelector("dialog:modal")) return false;
+  e.preventDefault();
+  shortcutsDialog.show();
+  return true;
+}
+
 // Global keyboard shortcuts for navigation
 function handleKeydown(e: KeyboardEvent) {
-  if (e.metaKey || e.ctrlKey) {
-    // Ctrl/Cmd + Shift + D: Open Documentation
-    if (e.shiftKey && (e.key === "D" || e.key === "d")) {
-      e.preventDefault();
-      openUrl("https://openehr-explorer.dev/docs.html");
-      void analytics.track("documentation_opened");
-    }
-    // Ctrl/Cmd + 1..N: jump to the Nth sidebar tab; Ctrl/Cmd + ,: Settings
-    else {
-      const path = pathForShortcutKey(e.key);
-      if (path) {
-        e.preventDefault();
-        router.push(path);
-      }
-    }
+  if (handleHelpKey(e)) return;
+  if (!e.metaKey && !e.ctrlKey) return;
+  if (handlePlainShortcut(e)) return;
+  // Ctrl/Cmd + Shift + D: Open Documentation
+  if (e.shiftKey && e.key.toLowerCase() === "d") {
+    e.preventDefault();
+    if (e.repeat) return; // holding the keys would open a tab per repeat
+    openUrl("https://openehr-explorer.dev/docs.html");
+    void analytics.track("documentation_opened");
+    return;
+  }
+  // Ctrl/Cmd + Shift + G: Open Guides
+  if (e.shiftKey && e.key.toLowerCase() === "g") {
+    e.preventDefault();
+    if (e.repeat) return; // holding the keys would open a tab per repeat
+    openUrl("https://openehr-explorer.dev/guides.html");
+    void analytics.track("guides_opened");
+    return;
+  }
+  // Ctrl/Cmd + 1..N: jump to the Nth sidebar tab; Ctrl/Cmd + ,: Settings
+  const path = pathForShortcutKey(e.key);
+  if (path) {
+    e.preventDefault();
+    router.push(path);
   }
 }
 
@@ -218,6 +297,38 @@ function maybeAutoStartRoute(name: string | null | undefined) {
   tourStore.maybeAutoStart(name);
 }
 
+// Set when the answer could not be saved: the choice made, and the folder the
+// app tried to write to (only for write failures, so the user can fix it by hand).
+const toursPreferenceFailure = ref<{ enabled: boolean; dir: string | null } | null>(null);
+
+async function answerToursPreference(enabled: boolean) {
+  toursPreferenceFailure.value = null;
+  try {
+    await tourStore.answerPreference(enabled);
+  } catch (e) {
+    console.error("Failed to save tours preference:", e);
+    // Only the numeric OS error code is reported, never the message (it holds paths).
+    const osError = Number(/os error (\d+)/i.exec(String(e))?.[1] ?? 0);
+    void analytics.track("storage_error", { operation: "save_settings", os_error: osError });
+    const dir = /cannot (create config dir|write) /.test(String(e))
+      ? await invoke<string>("get_config_dir").catch(() => null)
+      : null;
+    toursPreferenceFailure.value = { enabled, dir };
+    return;
+  }
+  void analytics.track("tours_preference", { enabled: enabled ? "yes" : "no" });
+  if (enabled) offerNextTour();
+}
+
+/** The settings file can't be written: never block the app on the question. */
+function continueWithoutSavingToursPreference() {
+  const failure = toursPreferenceFailure.value;
+  if (!failure) return;
+  toursPreferenceFailure.value = null;
+  tourStore.answerPreferenceForSession(failure.enabled);
+  if (failure.enabled) offerNextTour();
+}
+
 /**
  * Try the app-wide intro tour first — it auto-starts once, ever, ahead of
  * any route-aware tour. Once it's been seen/skipped (or is disabled), fall
@@ -255,7 +366,11 @@ onMounted(async () => {
   // analytics consent — have loaded.
   const profilesLoad = serverStore.loadProfiles().then(
     () => null,
-    (e: unknown) => e,
+    (e: unknown) => {
+      // Log now: if `loadSettings()` rejects below, the report is never reached.
+      console.error("Failed to load server profiles:", e);
+      return e;
+    },
   );
   inspectorStore.startListening();
   serverStore.startTrackingRequests();
@@ -278,8 +393,10 @@ onMounted(async () => {
     !settingsStore.settings.heard_about_us_asked;
   showHeardAbout.value = askHeardAboutAtStartup;
   void profilesLoad.then((err) => {
-    if (err === null) return;
-    console.error("Failed to load server profiles:", err);
+    if (err === null) {
+      serverStore.reportUnreadableCredentials();
+      return;
+    }
     reportFailure("startup_error", { stage: "profiles", reason: classifyConnectionError(err) });
   });
   document.addEventListener("keydown", handleKeydown);
@@ -376,16 +493,60 @@ watch(
 
 <template>
   <div class="app-layout">
-    <aside class="app-sidebar">
+    <a class="skip-link" href="#main-content" @click.prevent="focusMain">Skip to main content</a>
+    <aside class="app-sidebar" :class="{ collapsed: sidebarCollapsed }">
       <div class="app-logo">
-        <h1>openEHR Explorer</h1>
+        <!-- Collapsed: the logo mark is the expand button. Expanded: wordmark + collapse button. -->
+        <button
+          v-if="sidebarCollapsed"
+          type="button"
+          class="logo-toggle"
+          data-tooltip="Expand sidebar"
+          data-tooltip-desc="Show the full navigation with labels"
+          data-tooltip-keys="Mod+B"
+          data-tooltip-placement="right"
+          aria-label="Expand sidebar"
+          :aria-expanded="false"
+          @click="toggleSidebar"
+        >
+          <img class="app-logo-mark" src="/favicon.svg" alt="" />
+        </button>
+        <template v-else>
+          <h1>openEHR Explorer</h1>
+          <button
+            type="button"
+            class="sidebar-toggle"
+            data-tooltip="Collapse sidebar"
+            data-tooltip-desc="Shrink the navigation to an icon rail for more room"
+            data-tooltip-keys="Mod+B"
+            data-tooltip-placement="bottom"
+            aria-label="Collapse sidebar"
+            :aria-expanded="true"
+            @click="toggleSidebar"
+          >
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect
+                x="2.5"
+                y="3.5"
+                width="15"
+                height="13"
+                rx="2"
+                stroke="currentColor"
+                stroke-width="1.5"
+              />
+              <path d="M7.5 3.5v13" stroke="currentColor" stroke-width="1.5" />
+            </svg>
+          </button>
+        </template>
       </div>
-      <ServerSwitcher />
-      <AppSidebar />
+      <CommandPaletteButton :collapsed="sidebarCollapsed" @open="openPalette('sidebar')" />
+      <ServerSwitcher :collapsed="sidebarCollapsed" @expand="toggleSidebar" />
+      <AppSidebar :collapsed="sidebarCollapsed" />
     </aside>
+    <AppTooltip />
     <div class="app-content-area">
       <UpdateNotification />
-      <main class="app-main">
+      <main id="main-content" class="app-main" tabindex="-1">
         <router-view />
       </main>
       <RequestInspector />
@@ -401,7 +562,17 @@ watch(
       @skip="finishHeardAbout(null)"
     />
     <WhatsNewModal v-if="whatsNewStore.visible && appVersion" :current-version="appVersion" />
+    <KeyboardShortcutsDialog v-if="shortcutsDialog.open.value" />
+    <ToursPreferenceDialog
+      v-if="tourStore.preferencePending && !deepLinkStore.pending"
+      :failure="toursPreferenceFailure"
+      @accept="answerToursPreference(true)"
+      @decline="answerToursPreference(false)"
+      @retry="answerToursPreference(toursPreferenceFailure?.enabled ?? true)"
+      @continue="continueWithoutSavingToursPreference"
+    />
     <FeatureTourOverlay />
+    <CommandPalette v-if="showPalette" @close="showPalette = false" />
     <!-- A launching link waits (queued in the store) until the first-run consent and
          referral questions are answered, so the two modals never stack and block each other's clicks. -->
     <DeepLinkDialog v-if="settingsStore.loaded && !showAnalyticsConsent && !showHeardAbout" />
@@ -409,7 +580,7 @@ watch(
 </template>
 
 <style>
-/* .btn, .badge, .input, .error-msg, .empty-state, etc. — a separate
+/* .btn, .badge, .input, .error-msg, etc. — a separate
    stylesheet (rather than inline here) so .storybook/preview.css can
    import the exact same file instead of duplicating it. */
 @import "./styles/tokens.css";
@@ -454,11 +625,66 @@ body {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  transition:
+    width 0.15s,
+    min-width 0.15s;
+}
+
+.app-sidebar.collapsed {
+  width: var(--sidebar-width-collapsed);
+  min-width: var(--sidebar-width-collapsed);
+}
+
+.app-sidebar.collapsed .app-logo {
+  padding: 12px 0;
+  justify-content: center;
+}
+
+.logo-toggle {
+  background: none;
+  border: none;
+  padding: 2px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  display: flex;
+}
+.logo-toggle:hover,
+.logo-toggle:focus-visible {
+  background: var(--color-surface);
+}
+
+.sidebar-toggle {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.sidebar-toggle:hover,
+.sidebar-toggle:focus-visible {
+  color: var(--color-primary);
+  background: var(--color-surface);
+}
+
+.app-logo-mark {
+  width: 28px;
+  height: 28px;
+  display: block;
 }
 
 .app-logo {
   padding: 16px;
   border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .app-logo h1 {
@@ -479,5 +705,32 @@ body {
   flex: 1;
   overflow: auto;
   background: var(--color-bg);
+}
+/* Programmatic focus target of the skip link: an inset ring, only for keyboard focus. */
+.app-main:focus {
+  outline: none;
+}
+.app-main:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 3000;
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
 }
 </style>

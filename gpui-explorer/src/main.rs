@@ -6,7 +6,7 @@
 //! Without `--server` the data is in-process demo data. With `--server URL` it talks to a real openEHR CDR
 //! (credentials via env: OEH_USER/OEH_PASSWORD or OEH_TOKEN; never on the command line).
 //!
-//! Flags:  --view dashboard|ehrs|templates|aql   --ehrs N   --rows N
+//! Flags:  --view dashboard|ehrs|templates|aql|terminology   --server-type ehrbase|better_platform|ferro_ehr|generic   --ehrs N   --rows N
 //!         --server URL  [--api-prefix /rest/openehr/v1]  [--query "AQL..."]
 //!         --analytics   [--analytics-host URL]   (opt-in Aptabase events; needs APTABASE_APP_KEY)
 //!         --select              (open first EHR / first template detail)
@@ -15,9 +15,9 @@
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    div, point, px, rgb, size, uniform_list, App, AppContext, Application, Bounds, ClickEvent, Context, Div, ElementId, FocusHandle, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, MouseButton, Stateful,
+    div, point, px, rgb, size, uniform_list, App, AppContext, Application, Bounds, ClickEvent, Context, Div, ElementId, FocusHandle, FontWeight, InteractiveElement, KeyDownEvent, Keystroke, ModifiersChangedEvent, MouseButton, Stateful,
     IntoElement, ParentElement, Render, ScrollStrategy, SharedString, StatefulInteractiveElement, Styled,
-    TitlebarOptions, UniformListScrollHandle, Window, WindowBounds, WindowOptions,
+    ListHorizontalSizingBehavior, TitlebarOptions, UniformListScrollHandle, Window, WindowBounds, WindowOptions,
     ClipboardItem, FontStyle, HighlightStyle, TextRun, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollHandle, StyledText,
 };
 mod analytics;
@@ -30,15 +30,40 @@ mod paths;
 mod net;
 mod profiles;
 mod search;
+mod contributions;
+mod contrib_view;
+mod stored;
+mod stored_view;
+mod filters;
 mod aql_syntax;
 mod editor;
 mod highlight;
+mod opt_meta;
 mod inspector;
 mod inspector_ui;
 mod settings;
 mod saved_queries;
 mod export;
 mod features;
+mod icons;
+mod ui_state;
+mod sidebar_view;
+mod palette;
+mod palette_view;
+mod shortcuts;
+mod comp_edit;
+mod comp_tree;
+mod comp_tree_view;
+mod comp_edit_view;
+mod terminology;
+mod terminology_view;
+mod directory;
+mod directory_history;
+mod directory_view;
+mod hscroll;
+mod flat_paths;
+mod template_upload;
+mod status_edit;
 
 use analytics::Analytics;
 use search::{Criteria, SortDir, SortField};
@@ -58,6 +83,7 @@ const TEXT: u32 = 0xe0e0e0;
 const TEXT2: u32 = 0xb4bedb;
 const MUTED: u32 = 0x9aa6c6;
 const PRIMARY: u32 = 0x64ffda;
+const PRIMARY_DIM: u32 = 0x2a7d68;
 const SUCCESS: u32 = 0x6bff8e;
 // A monospace face that exists on each OS: the editor's caret and selection are placed by glyph advance,
 // so a silent fall-back to a proportional font would put the caret in the wrong place.
@@ -68,13 +94,15 @@ const MONO: &str = "Consolas";
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 const MONO: &str = "DejaVu Sans Mono";
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum View {
     Dashboard,
     Ehrs,
     Composition,
+    Compose,
     Templates,
     Aql,
+    Terminology,
     Servers,
     Settings,
 }
@@ -138,6 +166,7 @@ struct SearchState {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CompTab {
+    Tree,
     Json,
     Flat,
     Versions,
@@ -201,12 +230,13 @@ fn demo_tree() -> Vec<TreeRow> {
     DEMO_TREE.iter().map(|(d, l, r, p)| TreeRow { depth: *d, label: (*l).into(), rm: (*r).into(), path: (*p).into() }).collect()
 }
 
-const NAV: [(View, &str); 5] = [
-    (View::Dashboard, "Dashboard"),
-    (View::Ehrs, "EHR Browser"),
-    (View::Templates, "Templates"),
-    (View::Aql, "AQL Runner"),
-    (View::Servers, "Servers"),
+const NAV: [(View, &str, &str); 6] = [
+    (View::Dashboard, "Dashboard", "dashboard"),
+    (View::Ehrs, "EHR Browser", "database"),
+    (View::Templates, "Templates", "template"),
+    (View::Aql, "AQL Runner", "query"),
+    (View::Terminology, "Terminology", "book"),
+    (View::Servers, "Servers", "server"),
 ];
 
 const QUERY: &str = "SELECT c/uid/value,\n       o/data[at0001]/events[at0006]/data[at0003]/items[at0004]/value/magnitude AS systolic\nFROM EHR e\nCONTAINS COMPOSITION c\nCONTAINS OBSERVATION o[openEHR-EHR-OBSERVATION.vital_signs.v2]";
@@ -339,6 +369,8 @@ struct Explorer {
     table: Option<AqlTable>,
     row_target: usize,
     ehr_scroll: UniformListScrollHandle,
+    /// The EHR detail pane's scroll position (reset when another EHR is selected).
+    detail_scroll: ScrollHandle,
     aql_scroll: UniformListScrollHandle,
     tree_scroll: UniformListScrollHandle,
     tpl_scroll: UniformListScrollHandle,
@@ -512,12 +544,29 @@ fn btn<F>(id: impl Into<ElementId>, label: impl Into<SharedString>, accent: bool
 where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
+    let label = label.into();
+    btn_with(id, icons::icon_for_label(&label), label, accent, on_click)
+}
+
+/// A button with a leading icon (see `icons.rs`).
+fn ibtn<F>(id: impl Into<ElementId>, icon: &'static str, label: impl Into<SharedString>, accent: bool, on_click: F) -> Stateful<Div>
+where
+    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+{
+    btn_with(id, Some(icon), label, accent, on_click)
+}
+
+fn btn_with<F>(id: impl Into<ElementId>, icon: Option<&'static str>, label: impl Into<SharedString>, accent: bool, on_click: F) -> Stateful<Div>
+where
+    F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+{
     div()
         .id(id)
         .h(px(28.))
         .px_3()
         .flex()
         .items_center()
+        .gap_2()
         .rounded(px(6.))
         .cursor_pointer()
         .text_size(px(12.))
@@ -525,7 +574,12 @@ where
         .text_color(rgb(if accent { BG } else { TEXT2 }))
         .bg(rgb(if accent { PRIMARY } else { SURFACE_HOVER }))
         .hover(|s| s.opacity(0.85))
-        .on_click(on_click)
+        // Buttons sit inside clickable tiles (server profiles); a click on the button must not also click the tile.
+        .on_click(move |ev, window, cx| {
+            on_click(ev, window, cx);
+            cx.stop_propagation();
+        })
+        .children(icon.map(|i| icons::icon(i, px(14.), if accent { BG } else { TEXT2 })))
         .child(label.into())
 }
 
@@ -617,20 +671,7 @@ impl AqlEd {
     /// Scroll so the caret line is visible.
     fn reveal_cursor(&mut self) {
         let (line, _) = self.ed.line_col(self.ed.cursor);
-        let top = Self::PAD + line as f32 * Self::LINE_H;
-        let view_h = f32::from(self.scroll.bounds().size.height);
-        if view_h <= 0.0 {
-            return;
-        }
-        let off = -f32::from(self.scroll.offset().y);
-        let new = if top < off {
-            top - Self::PAD
-        } else if top + Self::LINE_H + Self::PAD > off + view_h {
-            top + Self::LINE_H + Self::PAD - view_h
-        } else {
-            return;
-        };
-        self.scroll.set_offset(point(px(0.), px(-new.max(0.0))));
+        comp_edit_view::reveal_line(&self.scroll, line);
     }
 }
 
@@ -721,7 +762,7 @@ impl Explorer {
             counts_error: None,
             server_version: None,
             comp_sel: None,
-            comp_tab: CompTab::Json,
+            comp_tab: CompTab::Tree,
             comp_json: Vec::new(),
             comp_flat: Vec::new(),
             comp_json_err: None,
@@ -759,6 +800,7 @@ impl Explorer {
             table: None,
             row_target: o.rows,
             ehr_scroll: UniformListScrollHandle::new(),
+            detail_scroll: ScrollHandle::new(),
             aql_scroll: UniformListScrollHandle::new(),
             tree_scroll: UniformListScrollHandle::new(),
             tpl_scroll: UniformListScrollHandle::new(),
@@ -895,6 +937,7 @@ impl Explorer {
         if !problems.is_empty() {
             self.error = Some(problems.join(" — ").into());
         }
+        self.init_tag_filter(cx);
         if !self.templates.is_empty() {
             self.select_template(0, cx);
         }
@@ -932,6 +975,7 @@ impl Explorer {
         let Some(id) = self.shown().get(i).map(|e| e.id.to_string()) else { return };
         self.reset_selection();
         self.selected_ehr = Some(i);
+        self.load_ehr_status(cx);
         let Some(server) = self.server.clone() else {
             self.comps = demo_comps(self.shown()[i].compositions.min(3) as usize);
             return;
@@ -966,6 +1010,7 @@ impl Explorer {
         // Show nothing (not the previous template's tree) until this template's answer arrives.
         self.tree.clear();
         self.tmpl_req += 1;
+        self.load_template_tags(cx);
         let req = self.tmpl_req;
         self.spawn_net(cx, async move { server.web_template(&id).await }, move |this, res, _cx| {
             if this.tmpl_req != req {
@@ -1017,22 +1062,27 @@ impl Explorer {
             match res {
                 Ok(o) => {
                     this.analytics.track("aql_run", Some(json!({ "mode": "server", "rows": o.rows.len() })));
-                    let ncols = o.columns.len();
-                    let cells: Vec<SharedString> = o
-                        .rows
-                        .into_iter()
-                        .flat_map(|mut r| {
-                            r.resize(ncols, String::new());
-                            r.into_iter().map(SharedString::from)
-                        })
-                        .collect();
-                    let columns = o.columns.into_iter().map(SharedString::from).collect();
-                    this.table = Some(AqlTable::new(columns, cells, t.elapsed().as_secs_f64() * 1000.0));
-                    this.run_clicked_at = Some(t);
+                    this.show_aql_out(o, t);
                 }
                 Err(e) => this.error = Some(e.into()),
             }
         });
+    }
+
+    /// Put an executed query's result on screen (ad-hoc and stored queries share this).
+    fn show_aql_out(&mut self, o: net::AqlOut, t: Instant) {
+        let ncols = o.columns.len();
+        let cells: Vec<SharedString> = o
+            .rows
+            .into_iter()
+            .flat_map(|mut r| {
+                r.resize(ncols, String::new());
+                r.into_iter().map(SharedString::from)
+            })
+            .collect();
+        let columns = o.columns.into_iter().map(SharedString::from).collect();
+        self.table = Some(AqlTable::new(columns, cells, t.elapsed().as_secs_f64() * 1000.0));
+        self.run_clicked_at = Some(t);
     }
 
     fn run_query_demo(&mut self) {
@@ -1262,10 +1312,14 @@ impl Explorer {
         let Some(stored) = self.profiles_ui.profiles.iter().find(|p| p.id == id).cloned() else { return };
         match profiles::resolve(&stored) {
             Ok(p) => {
-                self.server = Some(net::Profile::from_server(&p));
+                let mut np = net::Profile::from_server(&p);
+                np.terminology_url = stored.terminology_url.clone().filter(|u| !u.trim().is_empty());
+                self.server = Some(np);
                 // Drop everything still in flight for the previous server.
                 self.server_epoch += 1;
+                self.x.upload = None;
                 self.aql_req += 1;
+                self.reset_stored();
                 self.tmpl_req += 1;
                 self.list_req += 1;
                 self.aql_loading = false;
@@ -1501,6 +1555,11 @@ impl Explorer {
             .child(Self::form_buttons(form, cx))
     }
 
+    /// A small status tag with a leading icon, e.g. the "default" star or the "active" check on a profile tile.
+    fn tag_with_icon(icon: &'static str, text: &'static str, colour: u32) -> Div {
+        div().flex().items_center().gap_1().text_size(px(11.)).text_color(rgb(colour)).child(icons::icon(icon, px(12.), colour)).child(text)
+    }
+
     fn card_header(p: &profiles::StoredProfile, active: bool) -> Div {
         div()
             .flex()
@@ -1511,8 +1570,8 @@ impl Explorer {
                 div()
                     .flex()
                     .gap_2()
-                    .children(p.is_default.then(|| div().text_size(px(11.)).text_color(rgb(0xffd93d)).child("★ default")))
-                    .children(active.then(|| div().text_size(px(11.)).text_color(rgb(PRIMARY)).child("● active")))
+                    .children(p.is_default.then(|| Self::tag_with_icon("star-filled", "default", 0xffd93d)))
+                    .children(active.then(|| Self::tag_with_icon("check", "active", PRIMARY)))
                     .child(div().text_size(px(11.)).font_family(MONO).text_color(rgb(MUTED)).child(p.server_type.as_str())),
             )
     }
@@ -1561,14 +1620,16 @@ impl Explorer {
         })
     }
 
-    fn profile_card(&self, p: &profiles::StoredProfile, cx: &mut Context<Self>) -> Div {
+    fn profile_card(&self, p: &profiles::StoredProfile, cx: &mut Context<Self>) -> Stateful<Div> {
         let active = self.active_profile.as_deref() == Some(p.id.as_str());
         let auth = match &p.auth_method {
             profiles::StoredAuthMethod::None => "no auth".to_string(),
             profiles::StoredAuthMethod::Basic { username } => format!("basic · {username}"),
             profiles::StoredAuthMethod::Bearer => "bearer".to_string(),
         };
+        let id = p.id.clone();
         div()
+            .id(SharedString::from(format!("profile-{id}")))
             .p_3()
             .rounded(px(6.))
             .bg(rgb(SURFACE))
@@ -1577,6 +1638,13 @@ impl Explorer {
             .flex()
             .flex_col()
             .gap_2()
+            // Clicking a tile makes it the active server (the buttons inside stop their own clicks from reaching it).
+            .when(!active, |tile| {
+                tile.cursor_pointer().hover(|s| s.bg(rgb(SURFACE_HOVER)).border_color(rgb(PRIMARY))).on_click(cx.listener(move |this, _, _, cx| {
+                    this.use_profile(&id, cx);
+                    cx.notify();
+                }))
+            })
             .child(Self::card_header(p, active))
             .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(TEXT2)).whitespace_nowrap().overflow_hidden().text_ellipsis().child(p.base_url.clone()))
             .child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(auth))
@@ -1635,12 +1703,16 @@ impl Explorer {
     fn reset_composition(&mut self) {
         self.comp_req += 1;
         self.comp_sel = None;
-        self.comp_json.clear();
+        self.clear_comp_value();
         self.comp_flat.clear();
         self.comp_json_err = None;
         self.comp_flat_err = None;
         self.comp_json_loading = false;
         self.comp_flat_loading = false;
+        self.x.comp_state = None;
+        self.x.comp_state_err = None;
+        self.x.restoring = None;
+        self.x.viewing_uid = None;
     }
 
     fn json_lines(v: &serde_json::Value) -> Vec<SharedString> {
@@ -1670,18 +1742,23 @@ impl Explorer {
         self.comp_req += 1;
         let req = self.comp_req;
         self.comp_sel = Some(i);
+        self.x.viewing_uid = Some(c.uid.clone());
         self.x.confirm_delete_comp = false;
         self.comp_json_err = None;
         self.comp_flat_err = None;
+        self.reset_paths();
+        self.load_paths_template(cx);
         self.load_versions(cx);
+        self.load_comp_state(cx);
         let Some(server) = self.server.clone() else {
             let (j, f) = Self::demo_composition(&c);
-            self.comp_json = Self::json_lines(&j);
+            self.set_comp_value(&j);
             self.comp_flat = Self::json_lines(&f);
+            self.set_flat_paths(&f);
             return;
         };
         let Some(ehr) = self.selected_ehr_ref().map(|e| e.id.to_string()) else { return };
-        self.comp_json.clear();
+        self.clear_comp_value();
         self.comp_flat.clear();
         self.comp_json_loading = true;
         self.comp_flat_loading = true;
@@ -1690,13 +1767,17 @@ impl Explorer {
         // Two independent requests: JSON shows as soon as it arrives, and FLAT (optional per server/template)
         // reports its own error without blocking or failing the other.
         let (s2, e2, u2) = (server.clone(), ehr.clone(), uid.clone());
+        let (row, uid_for_row) = (i, uid.clone());
         self.spawn_net(cx, async move { server.composition(&ehr, &uid).await }, move |this, res, _cx| {
             if this.comp_req != req {
                 return;
             }
             this.comp_json_loading = false;
             match res {
-                Ok(v) => this.comp_json = Self::json_lines(&v),
+                Ok(v) => {
+                    this.refresh_comp_row(row, &uid_for_row, &v);
+                    this.set_comp_value(&v);
+                }
                 Err(e) => this.comp_json_err = Some(e.into()),
             }
         });
@@ -1706,7 +1787,10 @@ impl Explorer {
             }
             this.comp_flat_loading = false;
             match res {
-                Ok(v) => this.comp_flat = Self::json_lines(&v),
+                Ok(v) => {
+                    this.comp_flat = Self::json_lines(&v);
+                    this.set_flat_paths(&v);
+                }
                 Err(e) => this.comp_flat_err = Some(e.into()),
             }
         });
@@ -1953,25 +2037,56 @@ impl Explorer {
     }
 
     /// The composition screen: opened by clicking a composition in EHR Browser, Back returns there.
-    fn compositions_view(&mut self, cx: &mut Context<Self>) -> Div {
-        div().flex().size_full().child(self.composition_viewer(cx))
+    fn compositions_view(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
+        div().flex().size_full().child(self.composition_viewer(window, cx))
     }
 
     fn back_to_ehrs(cx: &mut Context<Self>) -> Stateful<Div> {
-        btn("back-ehrs", "← EHR Browser", false, cx.listener(|this, _, _, cx| {
+        ibtn("back-ehrs", "arrow-left", "EHR Browser", false, cx.listener(|this, _, _, cx| {
             this.view = View::Ehrs;
             cx.notify();
         }))
     }
 
-    fn composition_viewer(&mut self, cx: &mut Context<Self>) -> Div {
-        let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else {
-            return div().flex_1().p_6().flex().flex_col().gap_3().child(Self::back_to_ehrs(cx)).child(div().text_color(rgb(MUTED)).child("Open a composition from an EHR in EHR Browser"));
-        };
+    /// The id line under the title: the version on screen, else the listed uid, else the template.
+    fn composition_id_label(&self, c: &Composition) -> SharedString {
+        if let Some(u) = self.x.viewing_uid.as_ref().filter(|u| !u.is_empty()) {
+            return u.clone();
+        }
+        if c.uid.is_empty() { c.template.clone() } else { c.uid.clone() }
+    }
+
+    /// Editing needs a server and a composition that is not deleted.
+    fn can_edit_composition(&self) -> bool {
+        self.server.is_some() && !self.x.comp_state.as_ref().is_some_and(|s| s.deleted)
+    }
+
+    fn composition_header(&mut self, c: &Composition, ehr_short: &str, cx: &mut Context<Self>) -> Div {
+        let c = c.clone();
+        div()
+                    .flex()
+                    .items_start()
+                    .justify_between()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(c.name.clone()))
+                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(self.composition_id_label(&c)))
+                            .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
+                    )
+                    .child(div().flex().items_center().gap_3().children(self.can_edit_composition().then(|| ibtn("comp-edit", "pencil", "Edit", false, cx.listener(|this, _, _, cx| {
+                        this.open_compose_edit(cx);
+                        cx.notify();
+                    })))).child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx)))
+    }
+
+    /// The composition screen's body for the active tab.
+    fn composition_body(&mut self, cx: &mut Context<Self>) -> Div {
         let tab = self.comp_tab;
-        let ehr_short: String = self.selected_ehr_ref().map(|e| e.id.chars().take(8).collect()).unwrap_or_default();
         let (lines, err, loading) = match tab {
-            CompTab::Json | CompTab::Versions => (&self.comp_json, &self.comp_json_err, self.comp_json_loading),
+            CompTab::Tree | CompTab::Json | CompTab::Versions => (&self.comp_json, &self.comp_json_err, self.comp_json_loading),
             CompTab::Flat => (&self.comp_flat, &self.comp_flat_err, self.comp_flat_loading),
         };
         let body: Div = if tab == CompTab::Versions {
@@ -1979,7 +2094,9 @@ impl Explorer {
         } else if loading {
             div().p_4().text_color(rgb(MUTED)).child("Loading…")
         } else if let Some(e) = err {
-            div().p_4().text_size(px(13.)).text_color(rgb(0xff7b7b)).child(format!("{} view unavailable: {e}", if tab == CompTab::Json { "JSON" } else { "FLAT" }))
+            div().p_4().text_size(px(13.)).text_color(rgb(0xff7b7b)).child(format!("{} view unavailable: {e}", if tab == CompTab::Flat { "FLAT" } else { "JSON" }))
+        } else if tab == CompTab::Tree {
+            self.tree_body(cx)
         } else {
             let n = lines.len();
             div().flex().flex_col().flex_1().child(
@@ -1988,17 +2105,29 @@ impl Explorer {
                     n,
                     cx.processor(|this, range: Range<usize>, _w, _cx| {
                         let lines = if this.comp_tab == CompTab::Json { &this.comp_json } else { &this.comp_flat };
-                        range.map(|i| div().h(px(20.)).px_3().font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)).whitespace_nowrap().child(inspector_ui::highlighted(&lines[i], &highlight::json_line(&lines[i])))).collect()
+                        let marked = this.x.paths.hover.as_deref().filter(|_| this.comp_tab == CompTab::Flat).and_then(|k| flat_paths::flat_line_for_key(lines, k));
+                        range.map(|i| div().h(px(20.)).px_3().when(marked == Some(i), |d| d.bg(rgb(SURFACE_HOVER))).font_family(MONO).text_size(px(12.)).text_color(rgb(TEXT)).whitespace_nowrap().child(inspector_ui::highlighted(&lines[i], &highlight::json_line(&lines[i])))).collect()
                     }),
                 )
+                .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+                .with_width_from_item(hscroll::widest(lines.iter().map(|l| hscroll::width(l))))
                 .track_scroll(self.comp_scroll.clone())
                 .w_full()
                 .flex_1(),
             )
         };
-        let tabs = div()
+        body
+    }
+
+    fn composition_tabs(&self, cx: &mut Context<Self>) -> Div {
+        let tab = self.comp_tab;
+        div()
             .flex()
             .gap_2()
+            .child(btn("tab-tree", "Tree", tab == CompTab::Tree, cx.listener(|this, _, _, cx| {
+                this.comp_tab = CompTab::Tree;
+                cx.notify();
+            })))
             .child(btn("tab-json", "JSON", tab == CompTab::Json, cx.listener(|this, _, _, cx| {
                 this.comp_tab = CompTab::Json;
                 cx.notify();
@@ -2010,31 +2139,26 @@ impl Explorer {
             .child(btn("tab-versions", "Versions", tab == CompTab::Versions, cx.listener(|this, _, _, cx| {
                 this.comp_tab = CompTab::Versions;
                 cx.notify();
-            })));
+            })))
+    }
+
+    fn composition_viewer(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let Some(c) = self.comp_sel.and_then(|i| self.comps.get(i)).cloned() else {
+            return div().flex_1().p_6().flex().flex_col().gap_3().child(Self::back_to_ehrs(cx)).child(div().text_color(rgb(MUTED)).child("Open a composition from an EHR in EHR Browser"));
+        };
+        let ehr_short: String = self.selected_ehr_ref().map(|e| e.id.chars().take(8).collect()).unwrap_or_default();
+        let body = self.composition_body(cx);
+        let tabs = self.composition_tabs(cx);
         div()
             .flex_1()
             .p_6()
             .flex()
             .flex_col()
             .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(c.name))
-                            .child(div().text_size(px(12.)).font_family(MONO).text_color(rgb(MUTED)).child(if c.uid.is_empty() { c.template.clone() } else { c.uid.clone() }))
-                            .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(format!("EHR {} · {}", ehr_short, self.server_label()))),
-                    )
-                    .child(div().flex().items_center().gap_3().child(self.composition_delete_controls(cx)).child(Self::back_to_ehrs(cx))),
-            )
-            .child(tabs)
-            .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(body))
+            .child(self.composition_header(&c, &ehr_short, cx))
+            .children(self.composition_state_banner(cx))
+            .child(div().flex().items_center().justify_between().child(tabs).child(self.paths_button(cx)))
+            .child(div().flex().flex_1().min_h_0().gap_3().child(div().flex().flex_col().flex_1().min_w_0().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(body)).children(self.paths_panel(window, cx)))
     }
 
     fn dashboard_numbers(&self) -> (String, String, String) {
@@ -2097,6 +2221,8 @@ impl Explorer {
         self.selected_ehr = None;
         self.comps.clear();
         self.reset_composition();
+        self.reset_status();
+        self.detail_scroll.set_offset(gpui::point(px(0.), px(0.)));
     }
 
     fn clear_search(&mut self) {
@@ -2145,6 +2271,13 @@ impl Explorer {
                 return;
             }
         };
+        search::push_history(&mut self.x.history, &raw);
+        self.x.history_open = false;
+        self.run_criteria(criteria, warning, cx);
+    }
+
+    /// Shared tail of every search path (search box, Filters form, chip removal, history).
+    fn run_criteria(&mut self, criteria: Criteria, warning: Option<String>, cx: &mut Context<Self>) {
         self.search_warning = warning.map(SharedString::from);
         self.reset_selection();
         self.search_run += 1;
@@ -2266,7 +2399,6 @@ impl Explorer {
                 cx.notify();
             }))
         });
-        let chips = self.search.as_ref().map(|s| search::chips(&s.criteria)).unwrap_or_default();
         div()
             .px_4()
             .pb_3()
@@ -2275,11 +2407,11 @@ impl Explorer {
             .gap_2()
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| this.search_key(ev, window, cx)))
             .child(div().flex().gap_2().child(div().flex_1().min_w_0().child(Self::input_box(f, ElementId::from("ehr-search"), window))).children(clear.map(|c| c.flex_none())))
+            .child(self.filter_buttons(cx))
+            .children(self.history_list(cx))
             .children(self.search_error.clone().map(|e| div().text_size(px(12.)).text_color(rgb(0xff7b7b)).child(e)))
             .children(self.search_warning.clone().map(|w| div().text_size(px(12.)).text_color(rgb(0xffd93d)).child(w)))
-            .children((!chips.is_empty()).then(|| {
-                div().flex().flex_wrap().gap_1().children(chips.into_iter().map(|c| div().px_2().h(px(22.)).flex().items_center().rounded(px(11.)).bg(rgb(BG3)).text_size(px(11.)).text_color(rgb(PRIMARY)).child(c)))
-            }))
+            .children(self.criteria_chips(cx))
     }
 
     /// "Sort by [Created date | EHR ID | System ID] [↑ Asc/↓ Desc]"; disabled with a banner when the CDR rejected ORDER BY.
@@ -2446,7 +2578,7 @@ impl Explorer {
             .gap_2()
             .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child("Default terminology server URL"))
             .child(Self::input_box(&ui.terminology, ElementId::from("settings-terminology"), window))
-            .child(Self::help("Used for resolving external codes (SNOMED CT, LOINC, etc.) unless a server profile overrides it. Leave empty to disable code resolution globally. This PoC has no terminology browser, so the value is only stored (the Tauri app uses it)."));
+            .child(Self::help("Used for resolving external codes (SNOMED CT, LOINC, etc.) unless a server profile overrides it. Leave empty to disable code resolution globally. The Terminology view queries it."));
         let updates = div()
             .flex()
             .flex_col()
@@ -2512,69 +2644,28 @@ impl Explorer {
         )
     }
 
-    fn nav_item(&self, label: &'static str, view: View, cx: &mut Context<Self>) -> Stateful<Div> {
-        // The composition viewer is a screen inside EHR Browser (as in the Tauri app), not a tab of its own.
-        let active = self.view == view || (view == View::Ehrs && self.view == View::Composition);
+    /// "Compositions (n)" with the New composition button (server mode only).
+    fn compositions_heading(&self, cx: &mut Context<Self>) -> Div {
+        let title = if self.comps_loading {
+            "Compositions (loading…)".to_string()
+        } else {
+            let more = if self.comps.len() >= COMPS_LIMIT { "+" } else { "" };
+            format!("Compositions ({}{})", self.comps.len(), more)
+        };
+        let new = ibtn("comp-new", "plus-circle", "New composition", false, cx.listener(|this, _, _, cx| {
+            this.open_compose_create(cx);
+            cx.notify();
+        }));
         div()
-            .id(label)
             .flex()
             .items_center()
-            .h(px(38.))
-            .px_3()
-            .rounded(px(6.))
-            .cursor_pointer()
-            .text_size(px(14.))
-            .text_color(rgb(if active { PRIMARY } else { TEXT2 }))
-            .bg(rgb(if active { BG3 } else { BG2 }))
-            .hover(|s| s.bg(rgb(SURFACE_HOVER)))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.view = view;
-                this.analytics.track("view_opened", Some(json!({ "view": label })));
-                cx.notify();
-            }))
-            .child(label)
-    }
-
-    fn sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut nav = div().flex().flex_col().gap_1().p_3();
-        for (view, label) in NAV {
-            nav = nav.child(self.nav_item(label, view, cx));
-        }
-        let (dot, text) = match &self.conn {
-            Conn::Demo => (MUTED, SharedString::from("Demo data (no server)")),
-            Conn::Connecting => (0xffd93d, SharedString::from("Connecting…")),
-            Conn::Connected(d) => (SUCCESS, d.clone()),
-            Conn::Failed(_) => (0xff7b7b, SharedString::from("Connection failed")),
-        };
-        let footer = div()
-            .flex()
-            .flex_col()
-            .child(div().px_3().pb_1().child(self.nav_item("Settings", View::Settings, cx)))
-            .child(
-                div()
-                    .p_4()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(div().flex().items_center().gap_2().child(div().size(px(8.)).flex_none().rounded_full().bg(rgb(dot))).child(div().text_size(px(12.)).text_color(rgb(TEXT2)).child(text)))
-                    .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(if self.analytics.enabled() { "v0.10.3 · gpui · analytics on" } else { "v0.10.3 · gpui" })),
-            );
-        div()
-            .w(px(240.))
-            .h_full()
-            .flex_none()
-            .flex()
-            .flex_col()
             .justify_between()
-            .bg(rgb(BG2))
-            .border_r_1()
-            .border_color(rgb(BORDER))
-            .child(div().flex().flex_col().child(div().px_4().py_4().text_size(px(17.)).font_weight(FontWeight::BOLD).text_color(rgb(PRIMARY)).child("openEHR Explorer")).child(nav))
-            .child(footer)
+            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(title))
+            .children(self.server.is_some().then_some(new))
     }
 
     /// A stat card that links to the view it counts (as in the Tauri dashboard).
-    fn stat_card(label: &'static str, value: String, target: View, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn stat_card(label: &'static str, icon: &'static str, value: String, target: View, cx: &mut Context<Self>) -> Stateful<Div> {
         div()
             .id(SharedString::from(format!("stat-{label}")))
             .flex_1()
@@ -2584,7 +2675,8 @@ impl Explorer {
             .border_1()
             .border_color(rgb(BORDER))
             .flex()
-            .flex_col()
+            .items_center()
+            .justify_between()
             .gap_1()
             .cursor_pointer()
             .hover(|s| s.bg(rgb(SURFACE_HOVER)).border_color(rgb(PRIMARY)))
@@ -2592,8 +2684,16 @@ impl Explorer {
                 this.view = target;
                 cx.notify();
             }))
-            .child(div().text_size(px(30.)).font_weight(FontWeight::BOLD).text_color(rgb(PRIMARY)).child(value))
-            .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(label))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(div().text_size(px(30.)).font_weight(FontWeight::BOLD).text_color(rgb(PRIMARY)).child(value))
+                    .child(div().text_size(px(12.)).text_color(rgb(MUTED)).child(label)),
+            )
+            // The Tauri dashboard's 40px tinted tile (rgba(100, 255, 218, 0.12)).
+            .child(div().size(px(40.)).flex_none().flex().items_center().justify_center().rounded(px(8.)).bg(gpui::rgba(0x64ffda1f)).child(icons::icon(icon, px(20.), PRIMARY)))
     }
 
     /// Shown instead of live data when no profile is active: send the user to Servers.
@@ -2649,7 +2749,7 @@ impl Explorer {
                 this.view = View::Servers;
                 cx.notify();
             }))
-            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child("Connected Server"))
+            .child(div().flex().items_center().gap_2().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(icons::icon("server", px(16.), PRIMARY)).child("Connected Server"))
             .child(row("Name", text(self.server_name.as_ref().map(|n| n.to_string()).unwrap_or_else(|| "(from --server)".to_string()))))
             .child(row("URL", div().text_size(px(13.)).font_family(MONO).text_color(rgb(TEXT)).child(url)))
             .child(row("Type", div().text_size(px(11.)).font_family(MONO).text_color(rgb(MUTED)).child(stype)))
@@ -2673,9 +2773,9 @@ impl Explorer {
                 div()
                     .flex()
                     .gap_4()
-                    .child(Self::stat_card("EHRs", ehr_count, View::Ehrs, cx))
-                    .child(Self::stat_card("Compositions", comps, View::Ehrs, cx))
-                    .child(Self::stat_card("Templates", tpl_count, View::Templates, cx)),
+                    .child(Self::stat_card("EHRs", "database", ehr_count, View::Ehrs, cx))
+                    .child(Self::stat_card("Compositions", "document", comps, View::Ehrs, cx))
+                    .child(Self::stat_card("Templates", "template", tpl_count, View::Templates, cx)),
             )
             .children((!demo).then(|| self.server_card(cx)))
     }
@@ -2809,8 +2909,15 @@ impl Explorer {
                             ),
                     );
                 }
+                div().flex_1().min_w_0().flex().flex_col().child(
                 div()
+                    .id("ehr-detail")
+                    .track_scroll(&self.detail_scroll)
                     .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    // The raw status JSON, directory and compositions can be taller than the window: scroll the whole pane.
+                    .overflow_y_scroll()
                     .p_6()
                     .flex()
                     .flex_col()
@@ -2825,15 +2932,19 @@ impl Explorer {
                             .child(kv("Created", e.created.clone()))
                             .child(kv("Subject", e.subject.clone().unwrap_or_else(|| "—".into()))),
                     )
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(TEXT)).child(if self.comps_loading { "Compositions (loading…)".to_string() } else { format!("Compositions ({}{})", self.comps.len(), if self.comps.len() >= COMPS_LIMIT { "+" } else { "" }) }))
+                    .child(self.ehr_status_card(cx))
+                    .child(self.directory_card(window, cx))
+                    .child(self.contributions_card(cx))
+                    .child(self.compositions_heading(cx))
                     .child(comps)
+                )
             }
         };
-        let detail = if self.x.ehr_form.is_some() { self.ehr_form_view(window, cx) } else { detail };
+        let detail = if self.x.ehr_form.is_some() { self.ehr_form_view(window, cx) } else if self.x.status_form.is_some() { self.status_form_view(window, cx) } else if self.x.filter_form.is_some() { self.filter_form_view(window, cx) } else if self.x.dir_form.is_some() { self.directory_form_view(window, cx) } else { detail };
         div().flex().size_full().child(list_pane).child(detail)
     }
 
-    fn template_browser(&mut self, cx: &mut Context<Self>) -> Div {
+    fn template_browser(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
         let list = uniform_list(
             "tpl-list",
             self.templates.len(),
@@ -2899,7 +3010,6 @@ impl Explorer {
         .track_scroll(self.tree_scroll.clone())
         .w_full()
         .flex_1();
-        let opt_tab = self.x.tpl_tab == features::TplTab::Opt;
         let opt = self.opt_body(cx);
         div()
             .flex()
@@ -2914,6 +3024,8 @@ impl Explorer {
                     .border_r_1()
                     .border_color(rgb(BORDER))
                     .child(div().p_4().child(Self::page_title("Templates", format!("{} templates · {}", self.templates.len(), self.server_label()))))
+                    .child(self.upload_panel(window, cx))
+                    .child(self.tag_filter_bar(window, cx))
                     .child(list),
             )
             .child(
@@ -2923,9 +3035,10 @@ impl Explorer {
                     .flex()
                     .flex_col()
                     .gap_3()
-                    .child(div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(format!("{concept} — {}", if opt_tab { "OPT" } else { "Web Template" })))
+                    .child(div().flex().items_center().justify_between().gap_3().child(div().min_w_0().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(rgb(PRIMARY)).child(format!("{concept} — {}", match self.x.tpl_tab { features::TplTab::Opt => "OPT", features::TplTab::Example => "Example", features::TplTab::Tree => "Web Template" }))).child(self.template_lifecycle_controls(cx)))
+                    .children(self.template_tag_chips())
                     .child(self.template_tabs(cx))
-                    .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(if opt_tab { opt } else { div().flex().flex_col().flex_1().child(tree) })),
+                    .child(div().flex().flex_col().flex_1().rounded(px(6.)).border_1().border_color(rgb(BORDER)).bg(rgb(SURFACE)).overflow_hidden().child(match self.x.tpl_tab { features::TplTab::Opt => opt, features::TplTab::Example => self.example_body(cx), features::TplTab::Tree => div().flex().flex_col().flex_1().child(tree) })),
             )
     }
 
@@ -2937,6 +3050,7 @@ impl Explorer {
             .h(px(34.))
             .flex()
             .items_center()
+            .gap_2()
             .rounded(px(6.))
             .cursor_pointer()
             .bg(rgb(PRIMARY))
@@ -2947,6 +3061,7 @@ impl Explorer {
                 this.run_from_editor(cx);
                 cx.notify();
             }))
+            .child(icons::icon("play", px(14.), BG))
             .child(if self.aql_loading { "Running…" } else { "Run (Ctrl+Enter)" });
         let format_btn = btn("format-aql", "Format", false, cx.listener(|this, _, _, cx| {
             this.format_query();
@@ -3027,9 +3142,11 @@ impl Render for Explorer {
         let content = match self.view {
             View::Dashboard => self.dashboard(cx),
             View::Ehrs => self.ehr_browser(window, cx),
-            View::Composition => self.compositions_view(cx),
-            View::Templates => self.template_browser(cx),
+            View::Composition => self.compositions_view(window, cx),
+            View::Templates => self.template_browser(window, cx),
             View::Aql => self.aql_runner(window, cx),
+            View::Terminology => self.terminology_view(window, cx),
+            View::Compose => self.compose_view(window, cx),
             View::Servers => self.servers_view(window, cx),
             View::Settings => self.settings_view(window, cx),
         };
@@ -3040,9 +3157,22 @@ impl Render for Explorer {
         let root = div()
             .id("root")
             .track_focus(&self.root_focus)
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
-                if is_inspector_shortcut(&ev.keystroke) {
-                    this.inspector_cycle();
+            // Global shortcuts run in the capture phase so focused fields (which stop propagation) cannot swallow them.
+            .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                if let Some(s) = shortcuts::classify(&ev.keystroke) {
+                    this.run_shortcut(s, window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                if this.x.palette.is_some() {
+                    this.palette_key(ev, window, cx);
+                }
+            }))
+            .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
+                let held = ev.modifiers.secondary();
+                if this.x.mod_held != held {
+                    this.x.mod_held = held;
                     cx.notify();
                 }
             }))
@@ -3078,6 +3208,7 @@ impl Render for Explorer {
                 let drawer = self.inspector_drawer(window, cx);
                 div().flex_1().h_full().min_w_0().flex().flex_col().child(main).child(drawer)
             });
+        let root = root.relative().children(self.palette_overlay(window, cx));
 
         if let Some(b) = self.bench.as_mut() {
             let now = Instant::now();
@@ -3129,7 +3260,12 @@ fn server_from_env() -> Option<net::Profile> {
     } else {
         net::Auth::None
     };
-    Some(net::Profile::new(&url, arg("--api-prefix"), auth))
+    let mut profile = net::Profile::new(&url, arg("--api-prefix"), auth);
+    // `--server-type ehrbase|better_platform|ferro_ehr|generic` (default generic): selects the vendor-specific routes without a stored profile.
+    if let Some(t) = arg("--server-type").and_then(|n| profiles::ServerType::ALL.into_iter().find(|t| t.as_str() == n)) {
+        profile.set_server_type(t);
+    }
+    Some(profile)
 }
 
 fn main() {
@@ -3139,6 +3275,7 @@ fn main() {
         Some("ehrs") => View::Ehrs,
         Some("templates") => View::Templates,
         Some("aql") => View::Aql,
+        Some("terminology") => View::Terminology,
         Some("servers") => View::Servers,
         Some("settings") => View::Settings,
         _ => View::Dashboard,
@@ -3156,7 +3293,9 @@ fn main() {
         if let Some(sp) = profiles::initial_active(&stored) {
             match profiles::resolve(sp) {
                 Ok(p) => {
-                    server = Some(net::Profile::from_server(&p));
+                    let mut np = net::Profile::from_server(&p);
+                    np.terminology_url = sp.terminology_url.clone().filter(|u| !u.trim().is_empty());
+                    server = Some(np);
                     server_name = Some(p.name);
                     active_profile = Some(p.id);
                 }
@@ -3170,7 +3309,7 @@ fn main() {
     // Opt-in only (Settings toggle or --analytics); never during benchmarks.
     let analytics = Analytics::init((flag("--analytics") || settings.analytics_enabled) && !bench_scroll, arg("--analytics-host"));
     let max_seconds: Option<u64> = arg("--max-seconds").and_then(|s| s.parse().ok()).or(bench_scroll.then_some(120));
-    Application::new().run(move |cx: &mut App| {
+    Application::new().with_assets(icons::Assets).run(move |cx: &mut App| {
         let bounds = Bounds { origin: point(px(0.), px(0.)), size: size(px(1440.), px(960.)) };
         let opts = Opts { boot, view, ehr_count: ehrs, rows, select, run, bench_scroll, server, server_name, active_profile, startup_error, query, analytics: analytics.clone(), settings: settings.clone() };
         let handle = cx
@@ -3184,6 +3323,10 @@ fn main() {
                     cx.new(|cx| {
                         let mut this = Explorer::new(opts, cx);
                         this.start(cx);
+                        // `--demo --select` pre-selects an EHR without going through `select_ehr`.
+                        if this.selected_ehr.is_some() {
+                            this.load_ehr_status(cx);
+                        }
                         this
                     })
                 },

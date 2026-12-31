@@ -12,6 +12,8 @@
 import { ref, watch } from "vue";
 import type { EhrSearchCriteria } from "../stores/ehr";
 import { useEscapeKey } from "../composables/useEscapeKey";
+import { useFocusTrap } from "../composables/useFocusTrap";
+import InfoTip from "./InfoTip.vue";
 
 const props = defineProps<{
   open: boolean;
@@ -118,19 +120,30 @@ function handleClose() {
 }
 
 useEscapeKey(() => props.open, handleClose);
+const dialogOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
   <div
     v-if="open"
+    ref="dialogOverlayEl"
     class="dialog-overlay"
     @click.self="handleClose"
     @keydown.esc.prevent="handleClose"
   >
-    <div class="dialog">
+    <dialog open class="dialog" aria-modal="true" aria-labelledby="ehr-filter-title">
       <div class="dialog-header">
-        <h2>Filter EHRs</h2>
-        <button type="button" class="close-btn" title="Close" @click="handleClose">&times;</button>
+        <h2 id="ehr-filter-title">Filter EHRs</h2>
+        <button
+          type="button"
+          class="close-btn"
+          aria-label="Close"
+          data-tooltip="Close"
+          @click="handleClose"
+        >
+          &times;
+        </button>
       </div>
 
       <div class="dialog-body">
@@ -207,27 +220,33 @@ useEscapeKey(() => props.open, handleClose);
                 </select>
               </div>
               <div class="form-field">
-                <label for="filter-has-compositions">Has compositions</label>
+                <span class="field-label">
+                  <label for="filter-has-compositions">Has compositions</label>
+                  <InfoTip
+                    label="About Has compositions"
+                    text='There&apos;s no "No" option: AQL has no clean way to ask for it.'
+                  />
+                </span>
                 <select id="filter-has-compositions" v-model="hasCompositions" class="input">
                   <option value="">Any</option>
                   <option value="true">Yes</option>
                 </select>
-                <span class="field-hint"
-                  >"No" isn't supported yet — AQL has no clean way to say it</span
-                >
               </div>
             </div>
             <div class="form-row">
               <div class="form-field">
-                <label for="filter-has-directory">Has directory entries</label>
+                <span class="field-label">
+                  <label for="filter-has-directory">Has directory entries</label>
+                  <InfoTip
+                    label="About Has directory entries"
+                    text="Checks each matching EHR individually, so it can be slow on large result sets."
+                  />
+                </span>
                 <select id="filter-has-directory" v-model="hasDirectory" class="input">
                   <option value="">Any</option>
                   <option value="true">Yes</option>
                   <option value="false">No</option>
                 </select>
-                <span class="field-hint">
-                  Checks each matching EHR individually, so this can be slower on large result sets.
-                </span>
               </div>
             </div>
           </div>
@@ -294,7 +313,7 @@ useEscapeKey(() => props.open, handleClose);
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   </div>
 </template>
 
@@ -391,10 +410,10 @@ useEscapeKey(() => props.open, handleClose);
   color: var(--color-text-secondary);
 }
 
-.field-hint {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  line-height: 1.4;
+.field-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .error-banner {

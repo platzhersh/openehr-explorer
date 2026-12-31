@@ -146,7 +146,7 @@ const screenshots = [
         "keywords": "openEHR, openEHR Explorer, openEHR Postman, Postman alternative for openEHR, EHRBase, AQL, openEHR REST API",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Windows, Linux",
-        "softwareVersion": "0.14.1",
+        "softwareVersion": "0.16.1",
         "image": "https://openehr-explorer.dev/assets/og-image.png",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "license": "https://www.apache.org/licenses/LICENSE-2.0",
@@ -159,12 +159,17 @@ const screenshots = [
 
   <main>
     <section class="hero">
-      <div class="hero-logo" data-snow-toggle role="button" tabindex="0" aria-label="Toggle snowfall" aria-pressed="false">
+      <div class="hero-logo" data-effect-toggle>
         <Logo size={80} />
         <svg class="santa-hat" viewBox="0 0 64 40" width="44" height="28" aria-hidden="true">
           <path d="M6 36 C10 10 30 2 50 12 C44 14 40 22 40 36 Z" fill="#e53935"></path>
           <rect x="3" y="31" width="40" height="8" rx="4" fill="#fff"></rect>
           <circle cx="52" cy="12" r="6" fill="#fff"></circle>
+        </svg>
+        <svg class="party-hat" viewBox="0 0 32 40" width="28" height="35" aria-hidden="true">
+          <path d="M16 6 L30 37 Q16 42 2 37 Z" fill="#8e5cf7"></path>
+          <path d="M11.5 16 L20.5 16 L23 21.5 L9 21.5 Z M6.5 27 L25.5 27 L28 32.5 L4 32.5 Z" fill="#ffd54f"></path>
+          <circle cx="16" cy="6" r="5" fill="#ffd54f"></circle>
         </svg>
       </div>
       <h1>openEHR Explorer</h1>
@@ -173,10 +178,10 @@ const screenshots = [
         <DownloadButton client:load />
         <a href="https://github.com/platzhersh/openehr-explorer" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">View on GitHub</a>
       </div>
-      <p class="version-badge">v0.14.1 &middot; macOS &middot; Windows &middot; Linux &middot; <a href={`${BASE}docs.html#installation`}>Installation guide</a> &middot; <a href={`${BASE}docs.html#changelog`}>Changelog</a></p>
+      <p class="version-badge">v0.16.1 &middot; macOS &middot; Windows &middot; Linux &middot; <a href={`${BASE}docs.html#installation`}>Installation guide</a> &middot; <a href={`${BASE}docs.html#changelog`}>Changelog</a></p>
       <p class="downloads-badge">
         <a href="https://github.com/platzhersh/openehr-explorer/releases"
-          ><img src="https://img.shields.io/github/downloads/platzhersh/openehr-explorer/total" alt="Total downloads" /></a
+          ><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fplatzhersh%2Fopenehr-explorer%2Fdata%2Fdocs%2Fdownloads-badge.json" alt="Total downloads" /></a
         >
         <a href="https://github.com/platzhersh/openehr-explorer"
           ><img src="https://img.shields.io/github/stars/platzhersh/openehr-explorer" alt="GitHub stars" /></a
@@ -275,6 +280,9 @@ const screenshots = [
     margin-bottom: 32px;
     position: relative;
     display: inline-block;
+  }
+  /* lib/seasonal.ts makes the logo a button, in season only. */
+  .hero-logo:global([role="button"]) {
     cursor: pointer;
   }
   .hero-logo:focus-visible {
@@ -282,8 +290,41 @@ const screenshots = [
     outline-offset: 6px;
     border-radius: var(--radius);
   }
-  /* Santa hat: only shown in December (see Layout.astro). */
-  .santa-hat {
+  .hero-logo:global([data-tooltip])::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    padding: 8px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-size: 0.875rem;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 0.15s,
+      visibility 0.15s;
+    z-index: 10;
+  }
+  @media (hover: hover) {
+    .hero-logo:global([data-tooltip]):hover::after {
+      visibility: visible;
+      opacity: 1;
+    }
+  }
+  .hero-logo:global([data-tooltip]):focus-visible::after {
+    visibility: visible;
+    opacity: 1;
+  }
+  /* Seasonal hats, switched on by html.xmas / html.newyear (see lib/seasonal.ts). */
+  .santa-hat,
+  .party-hat {
     display: none;
     position: absolute;
     top: -14px;
@@ -291,7 +332,13 @@ const screenshots = [
     transform: rotate(18deg);
     pointer-events: none;
   }
-  :global(html.xmas) .santa-hat {
+  .party-hat {
+    top: -22px;
+    right: -8px;
+    transform: rotate(28deg);
+  }
+  :global(html.xmas) .santa-hat,
+  :global(html.newyear) .party-hat {
     display: block;
   }
   .hero h1 {

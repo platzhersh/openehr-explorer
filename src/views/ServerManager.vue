@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ServerTypeBadge from "../components/ServerTypeBadge.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { apiRoot, customApiPrefixLabel } from "../lib/apiPath";
 import { ref, onMounted, watch, nextTick } from "vue";
@@ -16,12 +18,14 @@ import {
 import { useSandboxStarter, type SandboxVia } from "../composables/useSandboxStarter";
 import { useAnalytics } from "../composables/useAnalytics";
 import ServerFormDialog from "../components/ServerFormDialog.vue";
+import EmptyState from "../components/EmptyState.vue";
 import TourReplayButton from "../components/TourReplayButton.vue";
 import PlusIcon from "../components/PlusIcon.vue";
 import EditButton from "../components/EditButton.vue";
 import DeleteButton from "../components/DeleteButton.vue";
 import LockIcon from "../components/LockIcon.vue";
 import KeyIcon from "../components/KeyIcon.vue";
+import { AUTH_TYPE_LABELS } from "../lib/serverLabels";
 import PlugIcon from "../components/PlugIcon.vue";
 import CheckIcon from "../components/CheckIcon.vue";
 import StarIcon from "../components/StarIcon.vue";
@@ -108,7 +112,33 @@ async function applySandboxQuery(id: unknown) {
   await selectPreset(preset, "link");
 }
 
+// Command palette hand-offs (Ctrl/Cmd+K): `?new=1` opens the add-server dialog and
+// `?test=1` tests the active server on its card. Each is dropped once consumed.
+async function applyPaletteQuery(query: typeof route.query) {
+  const { new: wantsNew, test: wantsTest, ...rest } = query;
+  if (wantsNew === undefined && wantsTest === undefined) return;
+  await router.replace({ path: route.path, query: rest });
+  if (wantsNew !== undefined) {
+    // The dialog only re-initialises when `open` flips, so close an open one first.
+    if (dialogOpen.value) {
+      dialogOpen.value = false;
+      await nextTick();
+    }
+    newProfile();
+  }
+  if (wantsTest !== undefined) {
+    await serverStore.loadProfiles();
+    const active = serverStore.profiles.find((p) => p.id === serverStore.activeServerId);
+    if (active) await testProfileConnection(active);
+  }
+}
+
 onMounted(() => applySandboxQuery(route.query.sandbox));
+onMounted(() => applyPaletteQuery(route.query));
+watch(
+  () => route.query,
+  (query) => void applyPaletteQuery(query),
+);
 watch(
   () => route.query.sandbox,
   (id) => void applySandboxQuery(id),
@@ -144,7 +174,12 @@ function closeDialog() {
   dialogProfile.value = null;
 }
 
-async function remove(id: string) {
+const profileToDelete = ref<ServerProfile | null>(null);
+
+async function remove() {
+  const id = profileToDelete.value?.id;
+  profileToDelete.value = null;
+  if (!id) return;
   await serverStore.deleteProfile(id);
   void analytics.track("server_profile_deleted");
 }
@@ -310,14 +345,14 @@ async function openApiRoot(profile: ServerProfile) {
             <div class="profile-name">{{ profile.name }}</div>
             <div class="profile-url">{{ profile.base_url }}</div>
             <div class="profile-meta">
-              <span class="badge">{{ profile.server_type }}</span>
-              <span class="badge auth-badge" :data-tooltip="authTooltip(profile)">
+              <ServerTypeBadge :server-type="profile.server_type" />
+              <span class="meta-item" :data-tooltip="authTooltip(profile)">
                 <KeyIcon />
-                {{ profile.auth_method.type }}
+                {{ AUTH_TYPE_LABELS[profile.auth_method.type] }}
               </span>
               <a
                 v-if="customApiPrefixLabel(profile.api_path_prefix)"
-                class="badge prefix-badge"
+                class="prefix-link"
                 :href="apiRoot(profile.base_url, profile.api_path_prefix)"
                 :data-tooltip="`Custom API path prefix — opens ${apiRoot(profile.base_url, profile.api_path_prefix)} in your browser`"
                 @click.prevent="openApiRoot(profile)"
@@ -326,7 +361,7 @@ async function openApiRoot(profile: ServerProfile) {
               </a>
               <span
                 v-if="serverStore.versionInfo[profile.id]?.server_version"
-                class="badge version-badge"
+                class="meta-item"
                 :data-tooltip="`Server version ${serverStore.versionInfo[profile.id]?.server_version ?? ''}`"
               >
                 v{{ serverStore.versionInfo[profile.id]?.server_version }}
@@ -336,7 +371,7 @@ async function openApiRoot(profile: ServerProfile) {
                 class="badge warning-badge"
                 data-tooltip="Using HTTP for a remote server (credentials sent unencrypted)"
               >
-                ⚠️ HTTP
+                HTTP
               </span>
               <output
                 v-if="profile.credentials_unavailable"
@@ -346,7 +381,7 @@ async function openApiRoot(profile: ServerProfile) {
                 Credentials unavailable
               </output>
               <span
-                class="badge secure-badge"
+                class="meta-item"
                 :data-tooltip="`Credentials stored via ${credentialBackendLabel(profile.credential_backend)}`"
               >
                 <LockIcon />
@@ -417,24 +452,30 @@ async function openApiRoot(profile: ServerProfile) {
               title="Delete server profile"
               variant="bordered"
               size="md"
-              @click="remove(profile.id)"
+              @click="profileToDelete = profile"
             />
           </div>
         </div>
 
-        <div v-if="serverStore.profiles.length === 0" class="empty-state">
-          <h3>No servers configured</h3>
-          <p>Add a server profile to connect to an openEHR CDR.</p>
-          <p>
-            No CDR of your own yet? Start with a sandbox below, or see{{ " " }}
-            <a :href="SANDBOX_DOCS_URL" @click.prevent="openSandboxDocs">Setting Up a Sandbox</a>.
-          </p>
-          <p v-if="presetError" class="error-msg" role="alert">{{ presetError }}</p>
-          <SandboxPresets
-            :busy="presetBusy"
-            @select="(preset) => selectPreset(preset, 'welcome')"
-          />
-        </div>
+        <EmptyState
+          v-if="serverStore.profiles.length === 0"
+          title="No servers configured"
+          description="Add a server profile to connect to an openEHR CDR."
+        >
+          <template #extra>
+            <p>
+              No CDR of your own yet? Start with a sandbox below, or see{{ " " }}
+              <a class="sandbox-docs" :href="SANDBOX_DOCS_URL" @click.prevent="openSandboxDocs"
+                >Setting Up a Sandbox</a
+              >.
+            </p>
+            <p v-if="presetError" class="error-msg" role="alert">{{ presetError }}</p>
+            <SandboxPresets
+              :busy="presetBusy"
+              @select="(preset) => selectPreset(preset, 'welcome')"
+            />
+          </template>
+        </EmptyState>
       </div>
     </div>
 
@@ -445,6 +486,18 @@ async function openApiRoot(profile: ServerProfile) {
       :preset-via="dialogVia"
       @close="closeDialog"
     />
+
+    <ConfirmDialog
+      v-if="profileToDelete"
+      title="Delete server profile?"
+      confirm-label="Delete profile"
+      id-prefix="delete-server"
+      @confirm="remove"
+      @cancel="profileToDelete = null"
+    >
+      <strong>{{ profileToDelete.name }}</strong> and its saved credentials will be removed from
+      this computer. Data on the server isn't affected.
+    </ConfirmDialog>
   </div>
 </template>
 
@@ -514,49 +567,30 @@ async function openApiRoot(profile: ServerProfile) {
 }
 .profile-meta {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 4px 16px;
   flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--color-text-secondary);
 }
-/* Badges are labels, not text to select or click: arrow cursor, no selection.
-   The prefix badge is the one link, and keeps its pointer. */
+/* Labels, not text to select or click: arrow cursor, no selection. */
+.meta-item,
 .profile-meta .badge {
   user-select: none;
   cursor: default;
 }
-.profile-meta .prefix-badge {
-  cursor: pointer;
-}
-.prefix-badge {
-  font-family: var(--font-mono);
-  text-decoration: none;
-}
-.prefix-badge:hover,
-.prefix-badge:focus-visible {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
-}
-/* The URL in the tooltip can be long: anchor it to the badge's left edge
-   (the default centering pokes out of the card) and let it wrap. */
-.prefix-badge[data-tooltip]::after {
-  left: 0;
-  transform: translateY(-2px);
-  font-family: var(--font-sans);
-  width: max-content;
-  max-width: min(480px, 70vw);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.prefix-badge[data-tooltip]:hover::after,
-.prefix-badge[data-tooltip]:focus-visible::after {
-  transform: translateY(0);
-}
-.auth-badge {
+.meta-item {
+  display: inline-flex;
+  align-items: center;
   gap: 5px;
 }
-.version-badge {
-  background: var(--color-primary-dim);
-  color: #fff;
-  font-weight: 600;
+.prefix-link {
+  font-family: var(--font-mono);
+  color: var(--color-text-secondary);
+}
+.prefix-link:hover,
+.prefix-link:focus-visible {
+  color: var(--color-primary);
 }
 .btn-active-toggle {
   border-color: #eab308;
@@ -579,15 +613,6 @@ async function openApiRoot(profile: ServerProfile) {
   color: #f59e0b;
   font-weight: 600;
   border: 1px solid #fbbf24;
-}
-.secure-badge {
-  /* The icon is a real element now, not a glyph inside the label text, so
-     the badge needs to space it from the label itself. */
-  gap: 5px;
-  background: rgba(34, 197, 94, 0.1);
-  color: #22c55e;
-  font-weight: 600;
-  border: 1px solid rgba(34, 197, 94, 0.3);
 }
 /* Mirrors `.test-result` in ServerFormDialog.vue so the card and the dialog
    present connection-test outcomes identically. */
@@ -645,19 +670,7 @@ async function openApiRoot(profile: ServerProfile) {
   flex-shrink: 0;
 }
 
-.empty-state {
-  padding: 40px 20px;
-  text-align: center;
-  color: var(--color-text-secondary);
-}
-.empty-state h3 {
-  margin-bottom: 8px;
-}
-.empty-state a {
+.sandbox-docs {
   color: var(--color-primary);
-  text-decoration: none;
-}
-.empty-state a:hover {
-  text-decoration: underline;
 }
 </style>

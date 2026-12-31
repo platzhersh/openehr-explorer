@@ -25,6 +25,7 @@ export interface EhrDetail {
   is_queryable: boolean | null;
   subject_id: string | null;
   subject_namespace: string | null;
+  ehr_status?: Record<string, unknown> | null;
   compositions: CompositionSummary[];
 }
 

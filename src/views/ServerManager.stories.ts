@@ -179,9 +179,22 @@ export const InsecureHttpWarning: Story = {
     docs: {
       description: {
         story:
-          "A profile using plain HTTP against a non-local host shows the ⚠️ HTTP badge — credentials for this profile would be sent unencrypted.",
+          "A profile using plain HTTP against a non-local host shows the HTTP warning badge — credentials for this profile would be sent unencrypted.",
       },
     },
+  },
+};
+
+export const DeleteAsksFirst: Story = {
+  render: withStores({ profiles: [EHRBASE_PROFILE] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Delete server profile" }));
+    const dialog = await body.findByRole("alertdialog", { name: "Delete server profile?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await expect(body.queryByRole("alertdialog")).toBeNull();
+    await expect(canvas.getByText(EHRBASE_PROFILE.name)).toBeVisible();
   },
 };
 

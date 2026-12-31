@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { aqlPathForFlatPath, aqlPathsForFlatPaths, buildArchetypePathMap } from "./aqlPathIndex";
+import {
+  aqlPathForFlatPath,
+  aqlPathsForFlatPaths,
+  buildArchetypePathMap,
+  extractAqlPathIndex,
+} from "./aqlPathIndex";
 
 const BP = "openEHR-EHR-OBSERVATION.blood_pressure.v2";
 const SYSTOLIC = "data[at0001]/events[at0006]/data[at0003]/items[at0004]/value";
@@ -41,6 +46,62 @@ describe("buildArchetypePathMap", () => {
     const bp = template.tree.children[0];
     const twice = { tree: { ...template.tree, children: [bp, bp] } };
     expect(buildArchetypePathMap(twice).get(BP)).toHaveLength(1);
+  });
+});
+
+describe("archetype originators", () => {
+  const CUSTOM = "org.example-EHR-OBSERVATION.pulse.v1";
+  const custom = {
+    tree: {
+      id: "root",
+      name: "Root",
+      nodeId: "openEHR-EHR-COMPOSITION.report.v1",
+      aqlPath: "",
+      children: [
+        {
+          id: "pulse",
+          name: "Pulse",
+          nodeId: CUSTOM,
+          aqlPath: `/content[${CUSTOM}]`,
+          children: [
+            {
+              id: "rate",
+              name: "Rate",
+              nodeId: "at0004",
+              aqlPath: `/content[${CUSTOM}]/data[at0001]`,
+            },
+          ],
+        },
+      ],
+    },
+  };
+
+  it("indexes archetypes whose originator is not openEHR", () => {
+    expect(
+      buildArchetypePathMap(custom)
+        .get(CUSTOM)
+        ?.map((e) => e.aqlPath),
+    ).toEqual(["data[at0001]"]);
+  });
+
+  it("does not treat at-codes as archetypes", () => {
+    expect([...buildArchetypePathMap(custom).keys()]).not.toContain("at0004");
+  });
+});
+
+describe("extractAqlPathIndex", () => {
+  it("labels with localizedName, falling back to name", () => {
+    const entries = extractAqlPathIndex({
+      tree: {
+        id: "root",
+        name: "Root",
+        aqlPath: "/a",
+        localizedName: "Wurzel",
+        children: [{ id: "x", name: "X", aqlPath: "/a/x" }],
+      },
+    });
+    expect(entries.map((e) => e.label)).toEqual(["Wurzel", "X"]);
+    expect(entries[0]).not.toHaveProperty("localizedName");
   });
 });
 

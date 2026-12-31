@@ -6,6 +6,7 @@ import DatabaseIcon from "./DatabaseIcon.vue";
 import TemplateIcon from "./TemplateIcon.vue";
 import QueryIcon from "./QueryIcon.vue";
 import BookIcon from "./BookIcon.vue";
+import GuideIcon from "./GuideIcon.vue";
 import ServerIcon from "./ServerIcon.vue";
 import { ref, onMounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
@@ -19,6 +20,8 @@ import {
   SETTINGS_SHORTCUT_KEY,
   shortcutKeyForIndex,
 } from "../lib/navShortcuts";
+
+defineProps<{ collapsed?: boolean }>();
 
 const route = useRoute();
 const analytics = useAnalytics();
@@ -48,6 +51,11 @@ async function openDocumentation() {
   void analytics.track("documentation_opened");
 }
 
+async function openGuides() {
+  await openUrl("https://openehr-explorer.dev/guides.html");
+  void analytics.track("guides_opened");
+}
+
 function openWhatsNew() {
   whatsNewStore.showLatest();
   void analytics.track("whats_new_shown", {
@@ -66,7 +74,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <nav class="sidebar-nav">
+  <nav class="sidebar-nav" :class="{ collapsed }">
     <div class="nav-main" data-tour="nav-tabs">
       <router-link
         v-for="(item, index) in navItems"
@@ -74,10 +82,16 @@ onMounted(async () => {
         :to="item.path"
         class="nav-item"
         :class="{ active: isActive(item.path) }"
+        :aria-current="isActive(item.path) ? 'page' : undefined"
+        :data-tooltip="item.label"
+        :data-tooltip-desc="item.description"
+        :data-tooltip-keys="`Mod+${shortcutKeyForIndex(index)}`"
+        data-tooltip-placement="right"
+        :aria-label="item.label"
       >
         <span class="nav-icon"><component :is="navIcons[item.path]" /></span>
-        <span class="nav-label">{{ item.label }}</span>
-        <kbd v-if="modifierHeld" class="shortcut-hint" aria-hidden="true">
+        <span v-if="!collapsed" class="nav-label">{{ item.label }}</span>
+        <kbd v-if="modifierHeld && !collapsed" class="shortcut-hint" aria-hidden="true">
           {{ modLabel }}{{ shortcutKeyForIndex(index) }}
         </kbd>
       </router-link>
@@ -88,17 +102,23 @@ onMounted(async () => {
         type="button"
         @click="openWhatsNew"
         class="version-display"
-        title="View What's New"
+        :data-tooltip="`What's New (v${appVersion})`"
+        data-tooltip-desc="See what changed in this version"
+        data-tooltip-placement="right"
       >
-        v{{ appVersion }}
+        {{ collapsed ? appVersion : `v${appVersion}` }}
       </button>
       <div class="nav-divider"></div>
-      <a
+      <button
+        type="button"
         @click="openDocumentation"
         class="nav-item external-link"
-        role="button"
-        tabindex="0"
         data-tour="nav-docs"
+        data-tooltip="Documentation"
+        data-tooltip-desc="Open the docs in your browser"
+        data-tooltip-keys="Mod+Shift+D"
+        data-tooltip-placement="right"
+        aria-label="Documentation"
       >
         <span class="nav-icon doc-icon">
           <svg
@@ -121,8 +141,16 @@ onMounted(async () => {
             />
           </svg>
         </span>
-        <span class="nav-label">Documentation</span>
-        <svg class="external-icon" width="10" height="10" viewBox="0 0 12 12" fill="none">
+        <span v-if="!collapsed" class="nav-label">Documentation</span>
+        <svg
+          v-if="!collapsed"
+          class="external-icon"
+          aria-hidden="true"
+          width="10"
+          height="10"
+          viewBox="0 0 12 12"
+          fill="none"
+        >
           <path
             d="M3 1h8v8M11 1L1 11"
             stroke="currentColor"
@@ -130,12 +158,46 @@ onMounted(async () => {
             stroke-linecap="round"
           />
         </svg>
-      </a>
+      </button>
+      <button
+        type="button"
+        @click="openGuides"
+        class="nav-item external-link"
+        data-tooltip="Guides"
+        data-tooltip-desc="Open tutorials and articles in your browser"
+        data-tooltip-keys="Mod+Shift+G"
+        data-tooltip-placement="right"
+        aria-label="Guides"
+      >
+        <span class="nav-icon doc-icon"><GuideIcon /></span>
+        <span v-if="!collapsed" class="nav-label">Guides</span>
+        <svg
+          v-if="!collapsed"
+          class="external-icon"
+          aria-hidden="true"
+          width="10"
+          height="10"
+          viewBox="0 0 12 12"
+          fill="none"
+        >
+          <path
+            d="M3 1h8v8M11 1L1 11"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
       <router-link
         to="/settings"
         class="nav-item"
         :class="{ active: isActive('/settings') }"
         data-tour="nav-settings"
+        data-tooltip="Settings"
+        data-tooltip-desc="Preferences, updates and tours"
+        data-tooltip-keys="Mod+,"
+        data-tooltip-placement="right"
+        aria-label="Settings"
       >
         <span class="nav-icon gear-icon">
           <svg
@@ -157,8 +219,8 @@ onMounted(async () => {
             />
           </svg>
         </span>
-        <span class="nav-label">Settings</span>
-        <kbd v-if="modifierHeld" class="shortcut-hint" aria-hidden="true">
+        <span v-if="!collapsed" class="nav-label">Settings</span>
+        <kbd v-if="modifierHeld && !collapsed" class="shortcut-hint" aria-hidden="true">
           {{ modLabel }}{{ SETTINGS_SHORTCUT_KEY }}
         </kbd>
       </router-link>
@@ -236,6 +298,11 @@ onMounted(async () => {
 }
 
 .external-link {
+  width: 100%;
+  background: none;
+  border: none;
+  font-family: inherit;
+  text-align: left;
   cursor: pointer;
   position: relative;
 }
@@ -252,7 +319,8 @@ onMounted(async () => {
 
 .version-display {
   display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 8px 12px;
   text-align: left;
   font-size: 11px;
@@ -284,6 +352,16 @@ onMounted(async () => {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.5;
+}
+
+.sidebar-nav.collapsed .nav-item {
+  justify-content: center;
+  padding: 8px 0;
+}
+.sidebar-nav.collapsed .version-display {
+  padding: 6px 0;
+  text-align: center;
+  font-size: 10px;
 }
 
 .nav-divider {

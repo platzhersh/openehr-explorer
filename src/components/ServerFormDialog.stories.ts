@@ -70,7 +70,7 @@ type Story = StoryObj<typeof ServerFormDialog>;
 /** Pick a server type from the (initially empty) Server Type dropdown. */
 async function chooseServerType(canvas: ReturnType<typeof within>, label: string) {
   await userEvent.click(await canvas.findByLabelText("Server Type"));
-  await userEvent.click(await canvas.findByText(label, { selector: "li" }));
+  await userEvent.click(await canvas.findByText(label, { selector: "li .type-option-label" }));
 }
 
 export const NewProfileAdvancedCollapsed: Story = {

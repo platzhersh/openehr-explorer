@@ -101,6 +101,8 @@ export type AnalyticsEvent =
   | "ehr_searched"
   | "ehr_tab_viewed"
   | "ehr_status_version_viewed"
+  // EHR_STATUS edited (OEH-16). `outcome`: `success` | `error`. Never the subject.
+  | "ehr_status_updated"
   | "ehr_list_sorted"
   // --- DIRECTORY (OEH-27) ---
   | "directory_created"
@@ -130,6 +132,8 @@ export type AnalyticsEvent =
   | "aql_results_copied"
   | "aql_stored_query_viewed"
   | "aql_stored_query_executed"
+  // A stored query version was deleted (OEH-40). `outcome`: `success` | `error`.
+  | "aql_stored_query_deleted"
   // --- template ---
   | "template_inspected"
   | "template_uploaded"
@@ -144,7 +148,13 @@ export type AnalyticsEvent =
   | "terminology_template_link_followed"
   // --- settings / engagement ---
   | "settings_saved"
+  // Saving settings threw. No props (never the error message).
+  | "settings_save_failed"
+  // "Open Directory" for the config folder clicked in Settings. No props.
+  | "settings_config_dir_opened"
   | "documentation_opened"
+  // The website's guides were opened (sidebar, palette or shortcut). No props.
+  | "guides_opened"
   // A `openehr-explorer://` link was received (OEH-178). Props: `action`
   // (fixed enum) and `src` (a tag from the fixed `KNOWN_SOURCES` list, else "other").
   | "deep_link_opened"
@@ -167,6 +177,11 @@ export type AnalyticsEvent =
   | "inspector_snippet_copied"
   | "inspector_cleared"
   | "server_switched"
+  // Command palette (Ctrl/Cmd+K). `command_palette_opened { source }`:
+  // `shortcut` | `sidebar`. `command_palette_command_run { command }`: the fixed
+  // command id (e.g. `go:/aql`, `ehr:search`); never what was typed or picked.
+  | "command_palette_opened"
+  | "command_palette_command_run"
   | "panel_search_used"
   | "update_check_triggered"
   | "update_check_completed"
@@ -185,7 +200,8 @@ export type AnalyticsEvent =
   | "tour_replayed"
   | "whats_new_shown"
   | "whats_new_tour_link_clicked"
-  | "tours_reset";
+  | "tours_reset"
+  | "tours_preference";
 
 export function useAnalytics() {
   const settings = useSettingsStore();

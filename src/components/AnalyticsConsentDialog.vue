@@ -15,14 +15,19 @@
  * stuck in an ambiguous "asked but not answered" state.
  */
 
+import { ref } from "vue";
+import { useFocusTrap } from "../composables/useFocusTrap";
+
 defineEmits<{
   (e: "accept"): void;
   (e: "decline"): void;
 }>();
+const dialogOverlayEl = ref<HTMLElement | null>(null);
+useFocusTrap(dialogOverlayEl);
 </script>
 
 <template>
-  <div class="dialog-overlay">
+  <div ref="dialogOverlayEl" class="dialog-overlay">
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="consent-title">
       <div class="dialog-header">
         <h2 id="consent-title">Help shape openEHR Explorer</h2>
@@ -30,13 +35,11 @@ defineEmits<{
 
       <div class="dialog-body">
         <p class="lead">
-          Would you like to share <strong>anonymous</strong> usage data with the openEHR Explorer
-          project? It helps us understand which features matter and where to focus development.
+          Share <strong>anonymous</strong> usage data to help decide where to focus development?
         </p>
 
         <div class="info-block positive">
           <div class="info-heading">
-            <span class="info-icon" aria-hidden="true">✓</span>
             <span>What we collect</span>
           </div>
           <ul class="info-list">
@@ -56,7 +59,6 @@ defineEmits<{
 
         <div class="info-block negative">
           <div class="info-heading">
-            <span class="info-icon" aria-hidden="true">✕</span>
             <span>What we <strong>never</strong> collect</span>
           </div>
           <ul class="info-list">
@@ -70,21 +72,15 @@ defineEmits<{
         </div>
 
         <p class="footnote">
-          <strong>Even if you say no</strong>, the app sends a single <em>session_started</em> ping
-          once per launch so we can count total sessions and see how many people opt in. Its only
-          property is your consent choice (yes/no); it has no feature usage. Like every event, it
-          also carries the standard system info above and a random session ID that is not stored on
-          your device.
+          <strong>Even if you say no</strong>, one <em>session_started</em> ping is sent per launch
+          to count sessions and opt-ins. It holds your yes/no choice, the system info above and a
+          random session ID that isn't stored on your device.
         </p>
         <p class="footnote">
-          Data is sent to
-          <a href="https://aptabase.com" target="_blank" rel="noopener">Aptabase</a>, a
-          privacy-first, GDPR-compliant analytics service. Your IP address reaches Aptabase's server
-          with each request; per Aptabase's published policy it is not stored, and no cookies are
-          used.
-        </p>
-        <p class="footnote hint">
-          You can change this at any time under <strong>Settings → Analytics</strong>.
+          Data goes to
+          <a href="https://aptabase.com" target="_blank" rel="noopener">Aptabase</a> (GDPR
+          compliant, no cookies). Its server sees your IP address, which its published policy says
+          is not stored. Change your choice under <strong>Settings → Analytics</strong>.
         </p>
       </div>
 
@@ -164,26 +160,6 @@ defineEmits<{
   font-weight: 600;
   color: var(--color-text);
   margin-bottom: 6px;
-}
-
-.info-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  font-size: 11px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-.positive .info-icon {
-  background: var(--color-primary-dim);
-  color: #fff;
-}
-.negative .info-icon {
-  background: var(--color-error);
-  color: #fff;
 }
 
 .info-list {

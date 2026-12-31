@@ -198,6 +198,13 @@ signed CDN URLs as "isn't commonly downloaded".
 - **Keep old versions listed** so previous Store submissions stay valid.
 - The file is the byte-identical Certum-signed release asset; nothing is
   committed to the repository.
+- **Download counts:** every `gh release download` increments the asset's
+  public `download_count` (badge, downloads sparkline). The Pages workflow
+  therefore skips this step on PRs and caches the installers
+  (`actions/cache`), so each version is normally fetched once. GitHub evicts a
+  cache unused for 7 days, so a run after a long quiet period downloads the
+  listed versions once more. Don't add other CI steps that download release
+  assets on every run.
 
 ## Windows code signing
 

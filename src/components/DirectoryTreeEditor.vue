@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FolderIcon from "./FolderIcon.vue";
+import DocumentIcon from "./DocumentIcon.vue";
 import { inject, ref } from "vue";
 import type { CompositionOption, DirectoryMutations, EditableFolder } from "../lib/directoryEdit";
 import { DIRECTORY_MUTATIONS_KEY } from "../lib/directoryEdit";
@@ -94,7 +96,7 @@ function compositionLabel(uid: string): string {
       >
         <CaretIcon :direction="expanded ? 'down' : 'right'" :size="12" />
       </button>
-      <span class="folder-icon">📁</span>
+      <FolderIcon class="folder-icon" />
       <input
         :value="folder.name"
         type="text"
@@ -107,7 +109,8 @@ function compositionLabel(uid: string): string {
         v-if="!isRoot"
         type="button"
         class="btn-icon-remove"
-        title="Remove this folder"
+        aria-label="Remove this folder"
+        data-tooltip="Remove this folder"
         @click="handleRemoveSelf"
       >
         ✕
@@ -125,7 +128,7 @@ function compositionLabel(uid: string): string {
       />
 
       <div v-for="item in folder.items" :key="item.key" class="dir-edit-item">
-        <span class="item-icon">📄</span>
+        <DocumentIcon class="item-icon" />
         <span class="item-type">{{ item.type }}</span>
         <input
           :value="item.id"
@@ -133,13 +136,14 @@ function compositionLabel(uid: string): string {
           class="item-id-input mono"
           placeholder="Reference ID"
           aria-label="Reference ID"
-          :title="compositionLabel(item.id)"
+          :data-tooltip="compositionLabel(item.id)"
           @input="handleRenameItem(item.key, $event)"
         />
         <button
           type="button"
           class="btn-icon-remove"
-          title="Remove item"
+          aria-label="Remove item"
+          data-tooltip="Remove item"
           @click="handleRemoveItem(item.key)"
         >
           ✕
@@ -206,7 +210,6 @@ function compositionLabel(uid: string): string {
   font-weight: 500;
 }
 .folder-name-input:focus {
-  outline: none;
   border-color: var(--color-primary);
 }
 
@@ -226,6 +229,8 @@ function compositionLabel(uid: string): string {
 
 .item-icon {
   flex-shrink: 0;
+  width: 14px;
+  height: 14px;
 }
 
 .item-type {
@@ -245,7 +250,6 @@ function compositionLabel(uid: string): string {
   font-size: 12px;
 }
 .item-id-input:focus {
-  outline: none;
   border-color: var(--color-primary);
 }
 .item-id-input.mono {
@@ -258,7 +262,7 @@ function compositionLabel(uid: string): string {
   height: 20px;
   border: none;
   background: none;
-  color: var(--color-text-muted);
+  color: var(--color-error);
   cursor: pointer;
   border-radius: var(--radius);
   font-size: 12px;

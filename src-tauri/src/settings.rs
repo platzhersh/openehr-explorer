@@ -33,6 +33,11 @@ pub struct GlobalSettings {
     /// still trigger either manually. Defaults to `true`.
     #[serde(default = "default_tours_enabled")]
     pub tours_enabled: bool,
+    /// Whether the one-time "Show product tours?" question has been answered.
+    /// Until it is, no tour auto-starts; the frontend asks first and stores the
+    /// answer in `tours_enabled`.
+    #[serde(default)]
+    pub tours_preference_asked: bool,
     /// IDs of feature tours the user has completed or explicitly skipped.
     /// A tour whose ID appears here never auto-starts again, though it can
     /// still be replayed manually from Settings.
@@ -103,6 +108,7 @@ impl Default for GlobalSettings {
             analytics_enabled: false,
             analytics_consent_asked: false,
             tours_enabled: true,
+            tours_preference_asked: false,
             completed_tours: Vec::new(),
             last_seen_version: None,
             last_launched_version: None,
@@ -139,7 +145,8 @@ pub fn load_settings() -> GlobalSettings {
 fn save_settings_to_disk(settings: &GlobalSettings) -> Result<(), String> {
     let path = get_settings_path();
     let data = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    fs::write(&path, data).map_err(|e| e.to_string())
+    // Same message shape as profile saves, so the UI can recognise a write failure.
+    fs::write(&path, data).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
 /// Resolve the effective terminology server URL using the two-level hierarchy:
