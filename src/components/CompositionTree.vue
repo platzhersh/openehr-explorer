@@ -226,7 +226,7 @@ const filteredTree = computed(() => {
 <script lang="ts">
 import { readableTimestamp } from "../lib/timestamps";
 import { defineComponent, h, ref as vueRef, type PropType, type VNode } from "vue";
-import { lookupCode as lookupCodeFn } from "../lib/terminology";
+import { lookupCodeWithStatus } from "../lib/terminology";
 
 /** The displayed form of a date or date-time node, `null` for other nodes. */
 function readableValue(node: { rmType: string | null; value: unknown }): string | null {
@@ -253,6 +253,14 @@ interface TreeNodeType {
 
 const INTERNAL_TERMINOLOGIES = new Set(["openehr", "local"]);
 
+/** Server errors can embed a whole OperationOutcome; keep the tooltip readable. */
+const MAX_LOOKUP_ERROR_LENGTH = 240;
+function shortenLookupError(error: string): string {
+  return error.length > MAX_LOOKUP_ERROR_LENGTH
+    ? `${error.slice(0, MAX_LOOKUP_ERROR_LENGTH)}…`
+    : error;
+}
+
 const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
   name: "TreeNodeComponent",
   props: {
@@ -265,6 +273,7 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
   setup(props): () => VNode {
     const collapsed = vueRef(props.depth > 3);
     const resolvedTerm = vueRef<string | null>(null);
+    const lookupError = vueRef<string | null>(null);
     const resolving = vueRef(false);
     const resolved = vueRef(false);
 
@@ -279,8 +288,9 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
       if (!cv) return;
       resolving.value = true;
       try {
-        const display = await lookupCodeFn(props.serverId, cv.terminology, cv.code);
-        resolvedTerm.value = display;
+        const result = await lookupCodeWithStatus(props.serverId, cv.terminology, cv.code);
+        resolvedTerm.value = result.display;
+        lookupError.value = result.error;
       } finally {
         resolving.value = false;
         resolved.value = true;
@@ -382,6 +392,21 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
                 )
               : h("span", { class: "node-value" }, raw),
           );
+          // The server was asked and could not resolve the term: say so, and why on hover/focus.
+          if (node.codedValue && lookupError.value) {
+            headerChildren.push(
+              h(
+                "span",
+                {
+                  class: "lookup-failed",
+                  tabindex: 0,
+                  "data-tooltip": "Couldn't resolve this term",
+                  "data-tooltip-desc": shortenLookupError(lookupError.value),
+                },
+                "term not resolved",
+              ),
+            );
+          }
         }
       }
 
@@ -513,6 +538,14 @@ const TreeNodeComponent: ReturnType<typeof defineComponent> = defineComponent({
 :deep(.coded-ref) {
   color: var(--color-text-muted);
   font-size: 11px;
+}
+
+:deep(.lookup-failed) {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
 }
 
 /* Search highlighting */

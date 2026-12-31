@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/vue3-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { onUnmounted } from "vue";
+import { expect, userEvent, waitFor, within } from "storybook/test";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { SAMPLE_COMPOSITION } from "../lib/storybook-fixtures";
 import CompositionTree from "./CompositionTree.vue";
 
@@ -127,5 +129,45 @@ export const ArrowLeftUnderSearchGoesToParent: Story = {
     await expect(parent).toHaveFocus();
     // The branch itself was not collapsed.
     await expect(child).toHaveAttribute("aria-expanded", "true");
+  },
+};
+
+/** Hovering an externally coded value asks the terminology server; a failure is explained, not silent. */
+export const TermLookupFailed: Story = {
+  args: {
+    data: SAMPLE_COMPOSITION,
+    webTemplate: null,
+    serverId: "story-server",
+    // The coded value sits in a branch that is collapsed by default; a match expands it.
+    searchQuery: "Standing",
+  },
+  render: (args) => ({
+    components: { CompositionTree },
+    setup() {
+      mockIPC((cmd) => {
+        if (cmd === "lookup_code") {
+          throw new Error(
+            "Terminology server returned HTTP 422 for `LNC205`: CodeSystem not found",
+          );
+        }
+        return null;
+      });
+      onUnmounted(() => clearMocks());
+      return { args };
+    },
+    template: `<CompositionTree v-bind="args" />`,
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const value = await canvas.findByText("Standing");
+    await userEvent.hover(value);
+    const hint = await canvas.findByText("term not resolved");
+    await expect(hint).toBeVisible();
+    await waitFor(() =>
+      expect(hint).toHaveAttribute(
+        "data-tooltip-desc",
+        expect.stringContaining("CodeSystem not found"),
+      ),
+    );
   },
 };

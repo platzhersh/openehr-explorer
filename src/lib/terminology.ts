@@ -46,29 +46,46 @@ export function terminologySystemAnalyticsKey(system: string): string {
   return match ? match.value.toLowerCase() : "other";
 }
 
+/** The outcome of a passive lookup: a display term, or why there is none. */
+export interface CodeLookup {
+  display: string | null;
+  /** Set when the terminology server was asked and the lookup failed; `null` otherwise. */
+  error: string | null;
+}
+
 /**
  * Look up a terminology code's display name via the configured FHIR terminology server.
- * Returns the preferred term string, or null if resolution is unavailable/fails.
+ * Never rejects: a lookup that fails comes back as `{ display: null, error }` so the
+ * caller can say why the term did not resolve. With no terminology server configured
+ * there is nothing to ask, so it resolves to `{ display: null, error: null }`.
  *
- * Used for passive/lazy resolution (composition/template tree hover) — failures are
- * swallowed rather than surfaced, matching the graceful-degradation contract of the
- * `lookup_code` backend command. For user-triggered lookups, use `describeCode` instead,
- * which propagates errors so the caller can show them.
+ * Used for passive/lazy resolution (composition/template tree hover). For
+ * user-triggered lookups, use `describeCode` instead, which rejects so the caller
+ * shows the error itself.
+ */
+export async function lookupCodeWithStatus(
+  serverId: string,
+  system: string,
+  code: string,
+): Promise<CodeLookup> {
+  try {
+    const display = await invoke<string | null>("lookup_code", { serverId, system, code });
+    return { display, error: null };
+  } catch (e) {
+    return { display: null, error: String(e) };
+  }
+}
+
+/**
+ * Like `lookupCodeWithStatus`, but only the display term: failures are swallowed and
+ * resolve to `null`, for callers that have nowhere to show a reason.
  */
 export async function lookupCode(
   serverId: string,
   system: string,
   code: string,
 ): Promise<string | null> {
-  try {
-    return await invoke<string | null>("lookup_code", {
-      serverId,
-      system,
-      code,
-    });
-  } catch {
-    return null; // Graceful degradation
-  }
+  return (await lookupCodeWithStatus(serverId, system, code)).display;
 }
 
 export interface TerminologyProperty {

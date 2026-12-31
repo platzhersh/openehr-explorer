@@ -110,10 +110,11 @@ fn find_param_bool(params: &[FhirParameter], name: &str) -> Option<bool> {
 }
 
 /// Resolves the effective terminology server base URL for a profile, as an
-/// explicit error rather than `None` — unlike `lookup_code`'s graceful
-/// degradation (used for passive/lazy resolution), the Terminology Browser's
-/// operations are user-triggered "run this query" actions, so a clear reason
-/// belongs in the result rather than a silently empty one.
+/// explicit error rather than `None` — unlike `lookup_code`, which treats a
+/// missing terminology server as "nothing to resolve" (passive/lazy
+/// resolution), the Terminology Browser's operations are user-triggered "run
+/// this query" actions, so a clear reason belongs in the result rather than a
+/// silently empty one.
 fn terminology_base_url(server_id: &str) -> Result<String, String> {
     let profile = get_profile_by_id(server_id)?;
     let settings = load_settings();
@@ -167,19 +168,18 @@ pub async fn lookup_code(
 
     let client = terminology_client();
 
-    let resp = match send_instrumented(&app, &client, client.get(&url)).await {
-        Ok(resp) => resp,
-        Err(_) => return Ok(None), // Graceful degradation on network error
-    };
+    // Failures are returned as errors so the UI can say why a term did not resolve; the
+    // frontend `lookupCode` wrapper still swallows them for passive lookups.
+    let resp = send_instrumented(&app, &client, client.get(&url))
+        .await
+        .map_err(|e| format!("Terminology server unreachable: {e}"))?;
 
     if !resp.is_success {
-        return Ok(None); // Graceful degradation on 404/error
+        return Err(terminology_http_error(resp.status, fhir_system, &resp.body));
     }
 
-    let body: FhirParametersResponse = match serde_json::from_str(&resp.body) {
-        Ok(body) => body,
-        Err(_) => return Ok(None),
-    };
+    let body: FhirParametersResponse = serde_json::from_str(&resp.body)
+        .map_err(|e| format!("Unreadable terminology server response: {e}"))?;
 
     let display = body
         .parameter
