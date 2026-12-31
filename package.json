@@ -36,6 +36,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
     "@lezer/highlight": "1.2.5",
+    "@phosphor-icons/vue": "2.2.1",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-deep-link": "2.6.3",
     "@tauri-apps/plugin-dialog": "2.9.0",
